@@ -320,7 +320,7 @@ const guides: Guide[] = [
       { title: 'Dark mode', text: 'Switches the whole app between light and dark. Once it is on, this button turns into Light mode.' },
       { title: 'Log out', text: 'Logs you out straight away, with no extra confirmation. Everything stays saved in your account.' },
     ],
-    advanced: ['The menu closes by itself when you scroll or click outside it.', 'If logging out fails (for example you are offline), the app tells you and keeps you signed in.'],
+    advanced: ['The menu closes by itself when you scroll or click outside it.', 'If logging out fails (for example you are offline), the app tells you and keeps you logged in.'],
   },
   {
     id: 'bottombar', title: 'Bottom bar and More menu', icon: <Smartphone size={16} />,

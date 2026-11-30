@@ -250,7 +250,7 @@ export default function Topbar() {
         title={<>Log out of <span className="font-luxury">Aurafin</span>?</>}
       >
         <p className="text-sm text-slate-500 mb-6">
-          You'll need to sign in again to see your dashboard. Your data stays saved in the cloud.
+          You'll need to log in again to see your dashboard. Your data stays saved in the cloud.
         </p>
         <div className="flex gap-3">
           <button

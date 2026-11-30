@@ -34,7 +34,7 @@ function Privacy() {
       </p>
       <Section title="Information we collect">
         <ul className="list-disc pl-5 space-y-1">
-          <li><b>Account details</b> — when you sign in with Google or email: your name, email address and profile photo.</li>
+          <li><b>Account details</b> — when you log in with Google or email: your name, email address and profile photo.</li>
           <li><b>Financial data you enter</b> — assets, liabilities, goals, transactions, budgets and similar entries you add yourself. We never ask for bank passwords or connect to your bank accounts.</li>
           <li><b>Preferences</b> — settings such as theme, currency, notifications and app lock.</li>
           <li><b>Usage and device data</b> — basic analytics and diagnostics (for example, pages used and errors) to keep the app working.</li>
@@ -50,7 +50,7 @@ function Privacy() {
       <Section title="Services that process data">
         <p>
           Aurafin uses Google Firebase (Authentication, Firestore database, Analytics) to sign you in and
-          store your data, Google Sign-In for login, and Vercel for hosting. Live market prices are fetched
+          store your data, Google authentication for login, and Vercel for hosting. Live market prices are fetched
           from public market data sources (such as NSE, Yahoo Finance and mfapi.in); requests for prices
           contain the symbols being looked up, not your identity or holdings values.
         </p>

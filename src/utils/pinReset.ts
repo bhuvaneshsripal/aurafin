@@ -18,7 +18,7 @@ async function call(kind: ResetKind, action: 'send' | 'check' | 'confirm', body?
     if (signedIn) {
       const { auth } = await import('../firebase/config');
       const token = await auth.currentUser?.getIdToken();
-      if (!token) return { ok: false, error: 'Please sign in again.' };
+      if (!token) return { ok: false, error: 'Please log in again.' };
       headers.Authorization = `Bearer ${token}`;
     }
     const res = await fetch(`/api/push/test?${QUERY[kind]}=${action}`, { method: 'POST', headers, body: JSON.stringify(body ?? {}) });

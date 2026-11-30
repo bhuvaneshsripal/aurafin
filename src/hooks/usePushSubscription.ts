@@ -273,7 +273,7 @@ export async function sendTestPush(): Promise<PushTestResult> {
   try {
     const { auth } = await import('../firebase/config');
     const token = await auth.currentUser?.getIdToken();
-    if (!token) return { ok: false, devices: 0, sent: 0, error: 'Sign in first.' };
+    if (!token) return { ok: false, devices: 0, sent: 0, error: 'Log in first.' };
     const res = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
     const text = await res.text();
     let body: Record<string, unknown> | null = null;

@@ -65,7 +65,7 @@ function exportSteps(
     out.push({
       title: `${opts.web ? 'Option 2' : 'Option 1'}: ${name} mobile app`,
       items: [
-        `Open the ${name} app and sign in`,
+        `Open the ${name} app and log in`,
         opts.app,
         `Download as ${file}, then share/save it to your phone or email it to yourself`,
         'Upload the downloaded file below',

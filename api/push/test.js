@@ -154,7 +154,7 @@ async function resetFlow(req, res, kind) {
     if (action === 'send') {
       if (!mailConfigured()) return res.status(200).json({ ok: false, error: 'Email is not set up on the server yet (add SMTP_USER and SMTP_PASS on Vercel, then redeploy).' });
       const idToken = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
-      if (!idToken) return res.status(401).json({ ok: false, error: 'Sign in first.' });
+      if (!idToken) return res.status(401).json({ ok: false, error: 'Log in first.' });
       const { uid } = await getAuth().verifyIdToken(idToken);
       const user = await getAuth().getUser(uid);
       if (!user.email) return res.status(200).json({ ok: false, error: 'This account has no email address, so a link cannot be sent.' });
@@ -196,7 +196,7 @@ export default async function handler(req, res) {
       if (!mailConfigured()) return res.status(200).json({ ok: false, error: 'Email is not set up on the server yet: add SMTP_USER and SMTP_PASS on Vercel and redeploy (see PUSH_SETUP.md).' });
       initFirebaseAdmin();
       const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
-      if (!token) return res.status(401).json({ ok: false, error: 'Sign in first' });
+      if (!token) return res.status(401).json({ ok: false, error: 'Log in first' });
       const { uid } = await getAuth().verifyIdToken(token);
       const out = await runWeeklyDigest(getFirestore(), { onlyUid: uid, test: true });
       const reason = Object.keys(out.skipped)[0];
@@ -215,7 +215,7 @@ export default async function handler(req, res) {
   try {
     initFirebaseAdmin();
     const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
-    if (!token) return res.status(401).json({ error: 'Sign in first' });
+    if (!token) return res.status(401).json({ error: 'Log in first' });
     const { uid } = await getAuth().verifyIdToken(token);
 
     configureWebPush();

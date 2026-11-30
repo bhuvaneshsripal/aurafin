@@ -25,7 +25,7 @@ import { useUiStore } from '../store/uiStore';
 import ProfileSwitcher from './ProfileSwitcher';
 import AppLogo from './AppLogo';
 import FeedbackModal from './FeedbackModal';
-import { openSupportMail } from '../config/support';
+import { openContactLink, openSupportMail } from '../config/support';
 import UpdateDot from './UpdateDot';
 
 import { handleActiveTabTap } from '../utils/tabTap';
@@ -192,7 +192,7 @@ export default function Sidebar() {
           Developed by Bhuvanesh S ·{' '}
           <button
             type="button"
-            onClick={() => openSupportMail('Aurafin support')}
+            onClick={() => openContactLink()}
             className="text-primary-ink hover:underline font-medium"
           >
             Contact us

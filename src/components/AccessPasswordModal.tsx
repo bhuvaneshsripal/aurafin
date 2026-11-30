@@ -2,18 +2,18 @@ import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import Modal from './Modal';
 import { checkAccessPassword } from '../config/accessGate';
-import { openSupportMail } from '../config/support';
+import { CONTACT_URL, openContactLink, openSupportMail } from '../config/support';
 
 interface AccessPasswordModalProps {
   open: boolean;
   onClose: () => void;
   /** Called once the correct password has been entered. */
   onUnlock: () => void;
-  /** When true, "Contact us, Support" links (open an email to support) are shown below Continue, for people who don't have the password. */
+  /** When true, "Contact us" (LinkedIn) and "Support" (email) links are shown below Continue, for people who don't have the password. */
   contactOnly?: boolean;
 }
 
-export const CONTACT_URL = 'https://www.linkedin.com/in/bhuvaneshs07';
+export { CONTACT_URL };
 
 /** Asks for the access password before login, sign-up or the demo. */
 export default function AccessPasswordModal({ open, onClose, onUnlock, contactOnly = false }: AccessPasswordModalProps) {
@@ -98,7 +98,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
             <p className="text-center text-xs text-muted mt-1">
               <button
                 type="button"
-                onClick={() => { onClose(); openSupportMail('Aurafin support'); }}
+                onClick={() => { onClose(); openContactLink(); }}
                 className="text-primary-ink hover:underline font-medium"
               >
                 Contact us

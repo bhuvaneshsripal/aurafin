@@ -1421,7 +1421,7 @@ function AssetsTab({
 
   const handleDelete = async (id: string) => {
     if (!user) {
-      toast.error('You need to be signed in to delete an asset. Please reload the app and try again.');
+      toast.error('You need to be logged in to delete an asset. Please reload the app and try again.');
       return;
     }
     try {
@@ -1442,7 +1442,7 @@ function AssetsTab({
   // which writes the same holding back.
   const deleteWithUndo = async (asset: Asset) => {
     if (!user) {
-      toast.error('You need to be signed in to delete an asset. Please reload the app and try again.');
+      toast.error('You need to be logged in to delete an asset. Please reload the app and try again.');
       return;
     }
     try {
@@ -1462,7 +1462,7 @@ function AssetsTab({
   // screen, not the edit modal.
   const handleQuickUpdate = async (asset: Asset) => {
     if (!user) {
-      toast.error('You need to be signed in to update this SIP. Please reload the app and try again.');
+      toast.error('You need to be logged in to update this SIP. Please reload the app and try again.');
       return;
     }
     try {
@@ -1512,7 +1512,7 @@ function AssetsTab({
 
   const handleDuplicate = async (a: Asset) => {
     if (!user) {
-      toast.error('You need to be signed in to duplicate an asset. Please reload the app and try again.');
+      toast.error('You need to be logged in to duplicate an asset. Please reload the app and try again.');
       return;
     }
     try {

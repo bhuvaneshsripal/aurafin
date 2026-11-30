@@ -34,7 +34,7 @@ export function isFeedbackConfigured(): boolean {
 }
 
 async function saveToFirestore(p: FeedbackParams) {
-  if (!p.uid) throw new Error('not signed in');
+  if (!p.uid) throw new Error('not logged in');
   await addDoc(collection(db, 'feedback'), {
     message: p.message,
     rating: p.rating,
@@ -56,7 +56,7 @@ async function saveToFirestore(p: FeedbackParams) {
  *  message only (never email, uid or device info). The private `feedback`
  *  document above is untouched and stays the full record. */
 async function saveReview(p: FeedbackParams) {
-  if (!p.uid) throw new Error('not signed in');
+  if (!p.uid) throw new Error('not logged in');
   const first = (p.fromName || '').trim().split(/\s+/)[0];
   await addDoc(collection(db, 'reviews'), {
     name: (first || (p.isGuest ? 'Guest' : 'Aurafin member')).slice(0, 40),

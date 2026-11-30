@@ -55,7 +55,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
     } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setError(friendlyAuthError(e, 'Google sign-in failed. Please try again.'));
+        setError(friendlyAuthError(e, 'Google login failed. Please try again.'));
       }
     } finally {
       setGoogleLoading(false);

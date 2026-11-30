@@ -161,7 +161,7 @@ export default function Login() {
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         // User closed the popup themselves - not really an error worth showing.
       } else {
-        setError(friendlyAuthError(e, 'Google sign-in failed. Please try again.'));
+        setError(friendlyAuthError(e, 'Google login failed. Please try again.'));
       }
     } finally {
       setGoogleLoading(false);
@@ -237,7 +237,7 @@ export default function Login() {
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <button type="button" onClick={() => openAuth('login')} className="btn-press lp-nav-btn lp-nav-outline lp-desk-only">
-            Sign in
+            Log in
           </button>
           <button type="button" onClick={() => openAuth('register')} className="btn-press lp-nav-btn bg-brand-600 hover:bg-brand-700 text-white">
             Get Started
@@ -273,7 +273,7 @@ export default function Login() {
               <a href="#faq" onClick={closeMenu}>FAQ</a>
               <a href="/calculators" onClick={closeMenu}>Calculators</a>
               <div className="lp-menu-sep" />
-              <button type="button" onClick={() => { closeMenu(); openAuth('login'); }}>Sign in</button>
+              <button type="button" onClick={() => { closeMenu(); openAuth('login'); }}>Log in</button>
               <button type="button" onClick={() => { toggleTheme(); closeMenu(); }}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
             </div>
           </>

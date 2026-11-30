@@ -22,7 +22,7 @@ import { handleActiveTabTap } from '../utils/tabTap';
 import { APP_VERSION } from '../config/version';
 import UpdateDot from './UpdateDot';
 import FeedbackModal from './FeedbackModal';
-import { openSupportMail } from '../config/support';
+import { openContactLink, openSupportMail } from '../config/support';
 import { useUiStore } from '../store/uiStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalBackClose } from '../hooks/useModalBackClose';
@@ -632,7 +632,7 @@ export default function BottomNav() {
               Developed by Bhuvanesh S ·{' '}
               <button
                 type="button"
-                onClick={() => { setMoreOpen(false); openSupportMail('Aurafin support'); }}
+                onClick={() => { setMoreOpen(false); openContactLink(); }}
                 className="text-primary-ink hover:underline font-medium"
               >
                 Contact us

@@ -3,7 +3,7 @@ export async function sendTestDigest(): Promise<{ ok: boolean; message: string }
   try {
     const { auth } = await import('../firebase/config');
     const token = await auth.currentUser?.getIdToken();
-    if (!token) return { ok: false, message: 'Sign in first.' };
+    if (!token) return { ok: false, message: 'Log in first.' };
     const res = await fetch('/api/push/test?digest=1', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
     const body = (await res.json().catch(() => null)) as { ok?: boolean; sent?: number; error?: string } | null;
     if (body?.ok) return { ok: true, message: `Sent to ${auth.currentUser?.email ?? 'your email'}. Check your inbox (and spam) in a minute.` };

@@ -210,7 +210,7 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
       // prove who they are again (Google/email), the PIN screen is skipped
       // instead of immediately re-locking them out.
       writeAttempts(0);
-      set({ pinAttemptError: 'Too many incorrect attempts. Signing you out…', failedAttempts: 0 });
+      set({ pinAttemptError: 'Too many incorrect attempts. Logging you out…', failedAttempts: 0 });
       ssSet(LOCKOUT_BYPASS_KEY, 'true');
       // Small delay so the message above is actually readable before the
       // screen switches to Login.
@@ -378,7 +378,7 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
       window.setTimeout(() => {
         void useAuthStore.getState().logout();
       }, 900);
-      return { ok: false, error: 'Too many incorrect attempts. Signing you out…' };
+      return { ok: false, error: 'Too many incorrect attempts. Logging you out…' };
     }
     writeAttempts(attempts);
     set({ failedAttempts: attempts });

@@ -41,7 +41,7 @@ export default function PublicCalculators() {
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <a href="/" className="btn-press lp-nav-btn bg-brand-600 hover:bg-brand-700 text-white">
-            Sign in
+            Log in
           </a>
         </nav>
       </header>

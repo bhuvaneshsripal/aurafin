@@ -1,6 +1,16 @@
 /** Official Aurafin support inbox. Change it here and every Support button follows. */
 export const SUPPORT_EMAIL = 'aurafinsupport@gmail.com';
 
+/** "Contact us" goes to the developer's LinkedIn; the "Support" buttons send an email (openSupportMail). */
+export const CONTACT_URL = 'https://www.linkedin.com/in/bhuvaneshs07';
+
+/** Opens the Contact us page (LinkedIn) in a new tab. Safe to call from any click handler. */
+export function openContactLink(): void {
+  const w = window.open(CONTACT_URL, '_blank', 'noopener,noreferrer');
+  // Pop-up blocked: open it in this tab instead so the click still does something.
+  if (!w) window.location.href = CONTACT_URL;
+}
+
 const isPhone = () =>
   typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
 

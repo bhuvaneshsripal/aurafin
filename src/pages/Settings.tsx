@@ -226,8 +226,8 @@ function SetPasswordCard() {
       <h2 className="text-sm font-semibold text-ink">{hasPasswordProvider ? 'Change Password' : 'Set Password'}</h2>
       <p className="text-sm text-muted mt-1">
         {hasPasswordProvider
-          ? 'We\u2019ll email you a link to choose a new password for signing in with email and password.'
-          : 'Set a password so you can also sign in with email and password, in addition to Google. We\u2019ll email you a link to choose it.'}
+          ? 'We\u2019ll email you a link to choose a new password for logging in with email and password.'
+          : 'Set a password so you can also log in with email and password, in addition to Google. We\u2019ll email you a link to choose it.'}
       </p>
 
       {state === 'sent' ? (
@@ -583,7 +583,7 @@ function SharedAccessCard() {
       </div>
 
       {guest ? (
-        <p className="mt-4 text-sm text-muted">Sign in with an account (not guest mode) to create a view-only link.</p>
+        <p className="mt-4 text-sm text-muted">Log in with an account (not guest mode) to create a view-only link.</p>
       ) : !ready ? (
         <p className="mt-4 text-sm text-muted">Loading…</p>
       ) : !token ? (

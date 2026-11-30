@@ -120,7 +120,7 @@ export default function ResetPasswordPage() {
         {state === 'done' && (
           <>
             <p className="mt-3 mb-6 text-lg text-ink-2">Your password has been set</p>
-            <p className="text-sm text-ink-2 mb-6">You can now sign in to Aurafin with your email and this password, as well as with Google.</p>
+            <p className="text-sm text-ink-2 mb-6">You can now log in to Aurafin with your email and this password, as well as with Google.</p>
             <a href="/" className={openApp}>Open Aurafin</a>
           </>
         )}

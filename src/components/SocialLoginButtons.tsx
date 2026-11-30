@@ -68,7 +68,7 @@ export default function SocialLoginButtons({
     } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        onError(friendlyAuthError(e, `${label} sign-in failed. Please try again.`));
+        onError(friendlyAuthError(e, `${label} login failed. Please try again.`));
       }
     } finally {
       setBusy(null);

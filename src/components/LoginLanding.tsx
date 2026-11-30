@@ -1,4 +1,4 @@
-import { openSupportMail } from '../config/support';
+import { openContactLink, openSupportMail } from '../config/support';
 import { useEffect, useState } from 'react';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
@@ -307,7 +307,7 @@ const FAQ = [
   { q: 'Is Aurafin really free?', a: 'Yes. You can create an account and start tracking your net worth with no credit card required.' },
   { q: 'What Indian assets does Aurafin support?', a: 'Aurafin understands Indian finances deeply. You can track EPF, VPF, PPF, NPS, Sukanya Samriddhi, NSC, KVP, SCSS, Sovereign Gold Bonds, equity, mutual funds, SIPs, fixed deposits, real estate, gold, silver, crypto and more. 50+ asset types covering everything on a typical Indian investor’s balance sheet.' },
   { q: 'Can NRIs use Aurafin with assets in multiple currencies?', a: 'Yes. Add assets in any of 15 currencies (INR, USD, EUR, SGD, GBP, AED and more) and see your consolidated net worth in INR, or whichever base currency you choose.' },
-  { q: 'How is my data secured?', a: 'Your data is stored with Google Firebase and protected by your sign-in, and you can add a PIN lock to the app. We never sell your data or use it for ads. You can export your data anytime and delete your account and all your financial data from Settings.' },
+  { q: 'How is my data secured?', a: 'Your data is stored with Google Firebase and protected by your login, and you can add a PIN lock to the app. We never sell your data or use it for ads. You can export your data anytime and delete your account and all your financial data from Settings.' },
 ];
 
 function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -607,6 +607,7 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
             <h4>Legal</h4>
             <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
             <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+            <button type="button" onClick={openContactLink}>Contact us</button>
             <button type="button" onClick={() => openSupportMail('Aurafin support')}>Support</button>
           </div>
         </div>
