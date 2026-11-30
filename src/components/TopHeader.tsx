@@ -172,6 +172,7 @@ export default function TopHeader() {
           <IconButton
             label={`${privacyMode ? 'Show amounts' : 'Hide amounts'} (${SHORTCUT_HINT.privacy})`}
             onClick={togglePrivacy}
+            className={privacyMode ? 'bg-surface-muted text-ink' : undefined}
           >
             {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
           </IconButton>

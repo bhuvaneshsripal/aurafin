@@ -63,6 +63,7 @@ import { ASSET_CLASS_LABELS, maskAmount, PRIVACY_DOTS } from '../utils/currency'
 import { formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, formatPreciseCurrency } from '../utils/privateFormat';
 import { ASSET_CLASS_TO_CATEGORY } from '../utils/taxonomy';
 import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
+import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import type { Goal, Snapshot, Transaction } from '../types';
 
 const INVESTMENT_CLASSES = new Set([
@@ -721,8 +722,9 @@ function NetWorthOverTimeCard({
         netWorth: liveNetWorth,
       });
     }
-    // Every saved day is shown as saved (no points are filtered out), so real highs show up.
-    return [...byDate.values()];
+    // Every saved day is shown as saved, so real highs show up. The one exception is a Saturday point
+    // the server estimated from an out-of-date portfolio copy that its neighbours clearly contradict.
+    return dropBadAutoSnapshots([...byDate.values()]);
   }, [snapshots, ready, liveNetWorth]);
 
   const data = useMemo(() => {

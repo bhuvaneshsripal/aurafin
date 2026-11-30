@@ -1963,6 +1963,29 @@ function DataTab() {
   );
 }
 
+const MENU_ENTRIES_KEY = 'aurafin-settings-menu-entries';
+function menuEntries(): string[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(MENU_ENTRIES_KEY) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+let menuEntriesMemory: string[] = [];
+function wasMenuEntry(key: string): boolean {
+  return menuEntriesMemory.includes(key) || menuEntries().includes(key);
+}
+function rememberMenuEntry(key: string) {
+  if (wasMenuEntry(key)) return;
+  menuEntriesMemory = [...menuEntriesMemory, key].slice(-50);
+  try {
+    sessionStorage.setItem(MENU_ENTRIES_KEY, JSON.stringify([...menuEntries(), key].slice(-50)));
+  } catch {
+    /* storage unavailable: the in-memory list still covers this visit */
+  }
+}
+
 export default function Settings() {
   const location = useLocation();
   const initialTab = (location.state as { tab?: Tab } | null)?.tab;
@@ -2015,8 +2038,11 @@ export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Arriving straight at a section (a link, a refresh, or "go to Profiles")
   // shows that section; the entry is then tagged open=1 so Back leaves it normally.
+  // The menu's own URL also carries ?tab= (useUrlTab adds it), so a bare ?tab= is not enough to call
+  // something a deep link: coming Back to the menu (e.g. from "New version") would open Basic details.
+  // History entries that showed the menu are remembered by their key and are never treated as deep links.
   const [deepLinked, setDeepLinked] = useState(
-    () => !!initialTab || (searchParams.has('tab') && searchParams.get('open') !== '1')
+    () => !!initialTab || (searchParams.has('tab') && searchParams.get('open') !== '1' && !wasMenuEntry(location.key))
   );
   useEffect(() => {
     if (!deepLinked) return;
@@ -2025,6 +2051,9 @@ export default function Settings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const mobileOpen = searchParams.get('open') === '1' || deepLinked;
+  useEffect(() => {
+    if (!mobileOpen) rememberMenuEntry(location.key);
+  }, [location.key, mobileOpen]);
   const openedFromMenu = useRef(false);
 
   const openItem = (key: Tab) => {

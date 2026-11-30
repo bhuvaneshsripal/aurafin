@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import Modal from './Modal';
 import { checkAccessPassword } from '../config/accessGate';
+import { openSupportMail } from '../config/support';
 
 interface AccessPasswordModalProps {
   open: boolean;
   onClose: () => void;
   /** Called once the correct password has been entered. */
   onUnlock: () => void;
-  /** When true, a "Contact us" button (opens LinkedIn) is shown below Continue, for people who don't have the password. */
+  /** When true, "Contact us, Support" links (open an email to support) are shown below Continue, for people who don't have the password. */
   contactOnly?: boolean;
 }
 
@@ -94,15 +95,23 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
             Continue
           </button>
           {contactOnly && (
-            <a
-              href={CONTACT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onClose}
-              className="btn-press login-btn border border-brand-600 text-brand-600 hover:bg-brand-50 font-medium flex items-center justify-center"
-            >
-              Contact us
-            </a>
+            <p className="text-center text-xs text-muted mt-1">
+              <button
+                type="button"
+                onClick={() => { onClose(); openSupportMail('Aurafin support'); }}
+                className="text-primary-ink hover:underline font-medium"
+              >
+                Contact us
+              </button>
+              ,{' '}
+              <button
+                type="button"
+                onClick={() => { onClose(); openSupportMail('Aurafin support'); }}
+                className="text-primary-ink hover:underline font-medium"
+              >
+                Support
+              </button>
+            </p>
           )}
         </form>
       </div>

@@ -60,6 +60,40 @@ export function useDigestSync() {
   const lastSig = useRef('');
   const lastAt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The newest copy waiting to be saved. The save timer is NOT cancelled when this effect re-runs:
+  // live prices tick every second, so a timer that was cleared on every re-run never got to fire while
+  // the market was open, and the server kept an old copy of the portfolio (the Saturday snapshot and
+  // the digest email were then built from holdings you no longer had).
+  const pending = useRef<{ uid: string; sig: string; payload: Record<string, unknown> } | null>(null);
+
+  const flushPending = useRef(() => {});
+  flushPending.current = () => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = undefined;
+    setDoc(doc(db, 'users', p.uid, 'meta', 'digestInput'), { ...p.payload, updatedAt: Date.now() }, { merge: true })
+      .then(() => {
+        lastSig.current = p.sig;
+        lastAt.current = Date.now();
+      })
+      .catch(() => {});
+  };
+
+  // Save straight away when the tab is hidden or closed, so a change made just before leaving is not lost.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushPending.current();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onHide);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
 
   useEffect(() => {
     // Saved even when the digest email is off: the automatic Saturday net-worth snapshot uses it too.
@@ -106,24 +140,23 @@ export function useDigestSync() {
       totalLiabilities,
       h: holdings.map((h) => (h.repriceable ? [h.id, h.name, h.qty, h.invested, h.updatedAt] : [h.id, h.name, h.value, h.invested, h.updatedAt])),
     });
-    if (sig === lastSig.current && Date.now() - lastAt.current < 6 * 3600_000) return;
+    if (sig === lastSig.current && Date.now() - lastAt.current < 6 * 3600_000) {
+      // Back to what is already saved: nothing newer is waiting.
+      pending.current = null;
+      return;
+    }
 
-    const wait = Math.max(3_000, PORTFOLIO_MIN_GAP_MS - (Date.now() - lastAt.current));
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setDoc(
-        doc(db, 'users', uid, 'meta', 'digestInput'),
-        { holdings, totalLiabilities, name: user?.displayName ?? '', updatedAt: Date.now(), weeklyDigestEmail: enabled },
-        { merge: true }
-      )
-        .then(() => {
-          lastSig.current = sig;
-          lastAt.current = Date.now();
-        })
-        .catch(() => {});
-    }, lastAt.current === 0 ? 3_000 : wait);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
+    // Keep only the newest copy; one timer is enough and is never restarted by a price tick.
+    pending.current = {
+      uid,
+      sig,
+      payload: { holdings, totalLiabilities, name: user?.displayName ?? '', weeklyDigestEmail: enabled },
     };
+    if (timer.current) return;
+    const wait = Math.max(3_000, PORTFOLIO_MIN_GAP_MS - (Date.now() - lastAt.current));
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      flushPending.current();
+    }, lastAt.current === 0 ? 3_000 : wait);
   }, [uid, guest, enabled, hydrated, assets, liabilities, livePrices, sipValues, sipValuesAttempted, goldPricePerGram, pricesAttempted, goldAttempted, goldPriceError, assetsConfirmed, liabilitiesConfirmed, user?.displayName]);
 }

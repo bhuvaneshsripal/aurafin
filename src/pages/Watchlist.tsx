@@ -39,6 +39,26 @@ type SortKey = 'manual' | 'name' | 'price' | 'change' | 'range';
 const ALL = 'all';
 const ALLSTOCKS = 'all-stocks';
 
+// Which list is open, kept for this browser session (survives leaving the page and coming back).
+const ACTIVE_LIST_KEY = 'aurafin-watchlist-active-list';
+let lastActiveList: string | null = null;
+function readActiveList(): string | null {
+  if (lastActiveList) return lastActiveList;
+  try {
+    return sessionStorage.getItem(ACTIVE_LIST_KEY);
+  } catch {
+    return null;
+  }
+}
+function writeActiveList(id: string) {
+  lastActiveList = id;
+  try {
+    sessionStorage.setItem(ACTIVE_LIST_KEY, id);
+  } catch {
+    /* storage unavailable: the in-memory copy still covers going back */
+  }
+}
+
 /** A stock found on the whole market (not necessarily one already in the watchlist). */
 interface MarketHit {
   symbol: string; // bare symbol, e.g. RELIANCE
@@ -86,11 +106,16 @@ export default function Watchlist() {
   const [lists, setLists] = useState<WatchList[]>(() => readLists());
   const [notes, setNotes] = useState<Record<string, string>>(() => readNotes());
   const [quotes, setQuotes] = useState<Map<string, LiveQuoteDetail>>(() => new Map(watchlistQuoteCache));
+  // Reopening the page (e.g. Back from a stock) must land on the list you were on, not the first one.
   const [active, setActive] = useState<string>(() => {
     const ls = readLists();
-    const first = orderLists(ls)[0];
-    return first ? first.id : ALL;
+    const saved = readActiveList();
+    if (saved && (saved === ALL || saved === ALLSTOCKS || ls.some((l) => l.id === saved))) return saved;
+    return ALL;
   });
+  useEffect(() => {
+    writeActiveList(active);
+  }, [active]);
   const [query, setQuery] = useState('');
   const [pickKey, setPickKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -525,10 +550,10 @@ export default function Watchlist() {
         <div className="[&_[role=tab]]:text-[13px]">
         <Tabs
           items={[
-            ...pinnedLists.map((l) => ({ key: l.id, label: l.name })),
+            // "ALL WATCHLISTS" always comes first; after it only the lists you pinned. The other lists
+            // (and the all-stocks list) are opened from the ALL WATCHLISTS page.
             { key: ALL, label: 'ALL WATCHLISTS' },
-            { key: ALLSTOCKS, label: 'ALL' },
-            ...sortedLists.filter((l) => !l.pinned).map((l) => ({ key: l.id, label: l.name })),
+            ...pinnedLists.map((l) => ({ key: l.id, label: l.name })),
           ]}
           value={activeList ? activeList.id : active}
           onChange={(key) => {

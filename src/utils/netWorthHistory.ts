@@ -32,3 +32,24 @@ export function dropSpikes(points: Snapshot[]): Snapshot[] {
   }
   return bad.size ? out.filter((_, i) => !bad.has(i)) : out;
 }
+
+/**
+ * Hides a weekly snapshot the server estimated ("auto-<date>", written Saturday 10 AM from the last
+ * portfolio copy the app saved) when it is clearly wrong: it sits far off the line while the day
+ * before and the day after agree with each other. That is the signature of an out-of-date copy (for
+ * example holdings sold during the week), not a real move, which would show up on its neighbours too.
+ * Snapshots you saved yourself or the app saved while open are never touched, and the newest point
+ * (the live value) is never removed.
+ */
+export function dropBadAutoSnapshots(points: Snapshot[]): Snapshot[] {
+  const TOL = 0.2;
+  const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(Math.abs(b), 1);
+  return points.filter((p, i) => {
+    if (!p.id.startsWith('auto-') || i === 0 || i === points.length - 1) return true;
+    const before = points[i - 1].netWorth;
+    const after = points[i + 1].netWorth;
+    const neighboursAgree = rel(after, before) <= TOL;
+    const offTheLine = rel(p.netWorth, before) > TOL && rel(p.netWorth, after) > TOL;
+    return !(neighboursAgree && offTheLine);
+  });
+}

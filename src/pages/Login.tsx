@@ -10,6 +10,7 @@ import SignUpScreen from '../components/SignUpScreen';
 import InstallBanner from '../components/InstallBanner';
 import InstallPromptModal from '../components/InstallPromptModal';
 import AccessPasswordModal from '../components/AccessPasswordModal';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 function FieldError({ message }: { message: string }) {
   return (
@@ -43,6 +44,8 @@ export default function Login() {
   // The menu slides down from the top edge to open and back up to close, so it stays
   // mounted for the length of the close animation before it is removed.
   const [menuClosing, setMenuClosing] = useState(false);
+  // The page behind the open menu stays still (no scrolling), and tapping it closes the menu.
+  useBodyScrollLock(menuOpen);
   const closeMenu = () => {
     if (!menuOpen || menuClosing) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -251,7 +254,7 @@ export default function Login() {
         </nav>
         {menuOpen && (
           <>
-            <div className={`lp-menu-scrim${menuClosing ? ' is-closing' : ''}`} onClick={closeMenu} />
+            <div className={`lp-menu-scrim${menuClosing ? ' is-closing' : ''}`} onClick={closeMenu} onTouchEnd={(e) => { e.preventDefault(); closeMenu(); }} aria-hidden="true" />
             <div className={`lp-menu bg-surface${menuClosing ? ' is-closing' : ''}`} role="menu">
               <div className="lp-menu-top">
                 <div className="lp-brand">

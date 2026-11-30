@@ -49,6 +49,8 @@ export async function runWeeklySnapshots(db, { dateKey }) {
           totalAssets: round2(digest.totalAssets),
           totalLiabilities: round2(digest.totalLiabilities),
           auto: true,
+          // When the app last saved its portfolio copy: shows at a glance if this estimate is old.
+          appSyncedAt: Number(data.updatedAt) || null,
           createdAt: Date.now(),
         });
         summary.saved++;

@@ -61,6 +61,7 @@ import { newId } from '../utils/id';
 import { goldPricePerGram22k } from '../utils/goldPrice';
 import { computeHoldingPnl, isFullySold } from '../utils/investmentPnl';
 import { computeBreakdown, BREAKDOWN_GROUPS } from '../utils/snapshotBreakdown';
+import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import { fifoMatch, summariseFy, financialYearOf, taxGroupOf, TAX_RULES } from '../utils/capitalGains';
 import { useAnalyticsSettingsStore } from '../store/analyticsSettingsStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
@@ -8621,8 +8622,9 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   // The Snapshot history list below still shows every saved day so a bad one can be deleted.
   const { cleanAsc, spikeIds } = useMemo(() => {
     const withLive = [...sortedAsc.filter((s) => s.date !== today), ...(liveSnap ? [liveSnap] : [])];
-    // Nothing is filtered out: every saved day counts, so real highs are not hidden.
-    const kept = withLive;
+    // Every saved day counts, so real highs are not hidden; only a server-estimated Saturday point that
+    // its neighbours clearly contradict is left out (it stays in the history list below, flagged).
+    const kept = dropBadAutoSnapshots(withLive);
     const keptIds = new Set(kept.map((s) => s.id));
     return {
       cleanAsc: kept.filter((s) => s.id !== 'live-today'),

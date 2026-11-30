@@ -316,7 +316,7 @@ html { scroll-behavior: smooth; }
 @media (max-width: 760px) {
   .lp-desk-only { display: none !important; }
   .lp-burger { display: inline-flex; }
-  .lp-menu-scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 29; animation: lp-scrim-in .3s ease-out both; }
+  .lp-menu-scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 29; touch-action: none; overscroll-behavior: contain; animation: lp-scrim-in .3s ease-out both; }
   .lp-menu-scrim.is-closing { animation: lp-scrim-out .24s ease-in both; }
   .lp-menu.is-closing { animation: lp-menu-up .24s cubic-bezier(.4,0,1,1) both; }
   /* Links drop in one after another as the panel opens. */
