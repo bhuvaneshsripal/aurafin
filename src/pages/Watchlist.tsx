@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
 import { Button, Card, DeltaChip, EmptyState, Field, IconButton, Input, PageHeader, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr } from '../components/ui';
 import Modal from '../components/Modal';
@@ -17,6 +17,7 @@ import {
   createList,
   deleteList,
   restoreList,
+  setListAlerts,
   duplicateList,
   moveKeyTo,
   pruneTo,
@@ -34,6 +35,27 @@ import {
 import { inToast } from '../utils/toastGuard';
 import { visibleInterval } from '../utils/visibleInterval';
 
+
+/** Small pill switch (role="switch") used for the per-list alert toggle. */
+function AlertSwitch({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange();
+      }}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 ${
+        checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'
+      }`}
+    >
+      <span className={`inline-block h-4 w-4 transform rounded-full bg-surface shadow transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+    </button>
+  );
+}
 
 type SortKey = 'manual' | 'name' | 'price' | 'change' | 'range';
 const ALL = 'all';
@@ -193,6 +215,19 @@ export default function Watchlist() {
     setItems(readSavedStocks());
     setLists(readLists());
     setNotes(readNotes());
+  };
+
+  const toggleAlerts = (l: WatchList) => {
+    const on = !l.alerts;
+    setListAlerts(l.id, on);
+    refreshLocal();
+    if (on) {
+      toast.success(`Alerts on for ${l.name}`);
+      // Phone pop-ups need the browser permission; ask now, from this tap.
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
+    } else {
+      toast.success(`Alerts off for ${l.name}`);
+    }
   };
 
   // Another device changed the watchlist: re-read it from this device's storage.
@@ -613,7 +648,7 @@ export default function Watchlist() {
                   const words = l.name.trim().split(/\s+/).filter(Boolean);
                   const initials = (words.length > 1 ? words[0][0] + words[1][0] : l.name.trim().slice(0, 2)).toUpperCase();
                   return (
-                    <li key={l.id}>
+                    <li key={l.id} className="flex items-center hover:bg-surface-hover">
                       <button
                         type="button"
                         onClick={() => {
@@ -625,7 +660,7 @@ export default function Watchlist() {
                           setQuery('');
                           setActive(l.id);
                         }}
-                        className="w-full flex items-center gap-4 px-4 py-4 text-left hover:bg-surface-hover"
+                        className={`min-w-0 flex-1 flex items-center gap-4 pl-4 py-4 text-left ${pinMode ? 'pr-4' : ''}`}
                       >
                         <span className="relative h-12 w-12 shrink-0 inline-flex items-center justify-center rounded-full bg-surface-muted text-sm font-medium text-positive">
                           {initials}
@@ -650,6 +685,12 @@ export default function Watchlist() {
                           <ChevronRight size={18} className="shrink-0 text-faint" />
                         )}
                       </button>
+                      {!pinMode && (
+                        <div className="shrink-0 flex flex-col items-center gap-0.5 px-4 py-2">
+                          <AlertSwitch checked={!!l.alerts} onChange={() => toggleAlerts(l)} label={`Alerts for ${l.name}`} />
+                          <span className="text-[10px] font-medium text-faint">Alerts</span>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -712,7 +753,21 @@ export default function Watchlist() {
               )}
             </div>
             {activeList && (
-              <div className="relative ml-auto" data-wl-menu>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!activeList.alerts}
+                onClick={() => toggleAlerts(activeList)}
+                className={`tap-scale ml-auto inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                  activeList.alerts ? 'border-transparent bg-brand-600 text-white' : 'border-line text-ink hover:bg-surface-hover'
+                }`}
+              >
+                {activeList.alerts ? <Bell size={15} /> : <BellOff size={15} />}
+                Alerts {activeList.alerts ? 'on' : 'off'}
+              </button>
+            )}
+            {activeList && (
+              <div className="relative" data-wl-menu>
                 <IconButton label="List options" variant="secondary" onClick={() => setListMenu((v) => !v)}>
                   <MoreHorizontal size={16} />
                 </IconButton>

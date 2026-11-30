@@ -31,6 +31,21 @@ function keyToBytes(base64Url: string): Uint8Array<ArrayBuffer> | null {
 const VAPID_KEY_BYTES = keyToBytes(VAPID_PUBLIC_KEY);
 let warnedBadKey = false;
 
+/** Set once the browser's push service refuses us (Brave ships with Google push messaging switched off;
+ *  some privacy setups block it too). Nothing the app does can change that, so stop retrying on every
+ *  app-focus and explain it once instead of filling the console with the same warning. */
+let pushServiceBlocked = false;
+
+const isPushServiceError = (err: unknown) =>
+  err instanceof Error && err.name === 'AbortError' && /push service|registration failed/i.test(err.message);
+
+const isBrave = () => typeof navigator !== 'undefined' && !!(navigator as { brave?: unknown }).brave;
+
+const PUSH_SERVICE_HELP = () =>
+  isBrave()
+    ? 'Brave blocks background push by default. Open brave://settings/privacy, switch on "Use Google services for push messaging", restart Brave, then try again. In-app alerts still work while Aurafin is open.'
+    : "This browser's push service refused the registration (a privacy setting or network block). Allow push messaging in the browser settings, then try again. In-app alerts still work while Aurafin is open.";
+
 /** Stable document id for a device: a hash of its push endpoint. */
 async function deviceId(endpoint: string): Promise<string> {
   const bytes = new TextEncoder().encode(endpoint);
@@ -76,6 +91,7 @@ export function pushBlocker(): string | null {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') return 'This browser does not support push notifications.';
   if (VAPID_PUBLIC_KEY === '') return 'The app was built without VITE_VAPID_PUBLIC_KEY. Add it on Vercel and redeploy (see PUSH_SETUP.md).';
   if (VAPID_KEY_BYTES === null) return 'VITE_VAPID_PUBLIC_KEY is not a valid public key (use the Public Key, not the Private Key), then redeploy.';
+  if (pushServiceBlocked) return PUSH_SERVICE_HELP();
   if (Notification.permission === 'denied') return 'Notifications are blocked for this site. Open your phone/browser site settings, allow Notifications, then come back.';
   return null;
 }
@@ -108,6 +124,10 @@ export async function enablePushNow(uid: string): Promise<string | null> {
     if (!saved?.exists()) return 'Could not save this phone to the server. Check your internet connection and try again.';
     return null;
   } catch (err) {
+    if (isPushServiceError(err)) {
+      pushServiceBlocked = true;
+      return PUSH_SERVICE_HELP();
+    }
     return `Could not register this device: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
@@ -186,6 +206,7 @@ export function usePushSubscription() {
     if (!pushSupported()) return;
     let cancelled = false;
 
+    if (pushServiceBlocked) return; // already known to be refused on this browser
     if (!enabled) {
       void removePushSubscription(uid);
       return;
@@ -218,7 +239,13 @@ export function usePushSubscription() {
         );
         try { localStorage.setItem(regKey, JSON.stringify({ stamp, at: Date.now() })); } catch { /* ignore */ }
       } catch (err) {
-        console.warn('Could not register for push notifications.', err);
+        if (isPushServiceError(err)) {
+          // Expected on Brave (and some locked-down browsers): say it once, quietly, and stop retrying.
+          pushServiceBlocked = true;
+          console.info('Closed-app push alerts are unavailable here: ' + PUSH_SERVICE_HELP());
+        } else {
+          console.warn('Could not register for push notifications.', err);
+        }
       }
     })();
     return () => {

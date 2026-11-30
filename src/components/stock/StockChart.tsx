@@ -7,6 +7,22 @@ export const STOCK_DOWN = '#eb5b3c';
 const PAD_TOP = 34; // room for the value + time shown above the crosshair
 const PAD_BOTTOM = 2;
 
+/** Regular trading session, minutes after local midnight. NSE/BSE 9:15-15:30, US 9:30-16:00. */
+const SESSION: Record<Market, [number, number]> = { IN: [9 * 60 + 15, 15 * 60 + 30], US: [9 * 60 + 30, 16 * 60] };
+
+/** Start / end (ms) of the trading day that `ms` falls in, read in the exchange's own time zone. */
+function sessionWindow(ms: number, market: Market, tz: string): [number, number] {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(ms)
+      .map((p) => [p.type, p.value])
+  );
+  const sinceMidnight = ((Number(parts.hour) * 60 + Number(parts.minute)) * 60 + Number(parts.second)) * 1000;
+  const dayStart = ms - sinceMidnight - (ms % 1000);
+  const [open, close] = SESSION[market];
+  return [dayStart + open * 60_000, dayStart + close * 60_000];
+}
+
 interface Props {
   points: Candle[];
   /** Dashed reference line: yesterday's close on 1D, the first price of the range otherwise. */
@@ -57,10 +73,21 @@ export default function StockChart({ points, baseline, range, market, timezone, 
     lo -= pad;
     hi += pad;
     const plotH = height - PAD_TOP - PAD_BOTTOM;
-    const x = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * width);
+    // 1D: the x axis is the whole trading session (open -> close), so the line only reaches as far
+    // as the clock has: it ends part-way across during the day and fills the full width at the close.
+    // Other ranges spread the points evenly across the width, as before.
+    const win = range === '1D' && n > 1 ? sessionWindow(points[n - 1][0], market, timezone) : null;
+    const span = win ? win[1] - win[0] : 0;
+    const x = (i: number) => {
+      if (win) return Math.min(width, Math.max(0, ((points[i][0] - win[0]) / span) * width));
+      return n <= 1 ? 0 : (i / (n - 1)) * width;
+    };
+    // Candle width follows the spacing of the candles on the axis.
+    const step = win && n > 1 ? Math.max(1, points[1][0] - points[0][0]) : 0;
+    const slot = win ? (step / span) * width : width / Math.max(1, n);
     const y = (v: number) => PAD_TOP + (1 - (v - lo) / (hi - lo)) * plotH;
-    return { n, x, y };
-  }, [points, baseline, mode, width, height]);
+    return { n, x, y, win, span, slot };
+  }, [points, baseline, mode, width, height, range, market, timezone]);
 
   const first = baseline ?? points[0]?.[4] ?? 0;
   const last = points[points.length - 1]?.[4] ?? 0;
@@ -75,6 +102,14 @@ export default function StockChart({ points, baseline, range, market, timezone, 
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect || geo.n < 2) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    if (geo.win) {
+      // Find the candle nearest the touched time; past the latest candle it stays on the latest.
+      const t = geo.win[0] + ratio * geo.span;
+      let best = 0;
+      for (let i = 1; i < points.length; i++) if (Math.abs(points[i][0] - t) < Math.abs(points[best][0] - t)) best = i;
+      setHover(best);
+      return;
+    }
     setHover(Math.round(ratio * (geo.n - 1)));
   };
 
@@ -123,7 +158,7 @@ export default function StockChart({ points, baseline, range, market, timezone, 
             const up = p[4] >= p[1];
             const c = up ? STOCK_UP : STOCK_DOWN;
             const cx = geo.x(i);
-            const bw = Math.max(1, Math.min(14, (width / geo.n) * 0.62));
+            const bw = Math.max(1, Math.min(14, geo.slot * 0.62));
             const top = geo.y(Math.max(p[1], p[4]));
             const bot = geo.y(Math.min(p[1], p[4]));
             return (

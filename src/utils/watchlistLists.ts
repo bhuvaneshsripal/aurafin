@@ -13,6 +13,8 @@ export interface WatchList {
   pinned?: boolean;
   /** When it was pinned (a counter, not a clock): pinned lists show in the order they were pinned, first pinned first. */
   pinnedAt?: number;
+  /** Move alerts for the stocks in this list (same up/down % alerts holdings get). Off unless the user turns it on. */
+  alerts?: boolean;
 }
 interface Store {
   lists: WatchList[];
@@ -71,6 +73,29 @@ export function updateList(id: string, patch: Partial<Pick<WatchList, 'name' | '
     ...s,
     lists: s.lists.map((l) => (l.id === id ? { ...l, ...patch, name: (patch.name ?? l.name).trim().toUpperCase().slice(0, 30) || l.name } : l)),
   });
+}
+
+/** Turns move alerts on or off for one list. Returns the new state. */
+export function setListAlerts(id: string, on: boolean): boolean {
+  const s = load();
+  save({
+    ...s,
+    lists: s.lists.map((l) => {
+      if (l.id !== id) return l;
+      if (on) return { ...l, alerts: true };
+      const { alerts: _drop, ...rest } = l;
+      void _drop;
+      return rest;
+    }),
+  });
+  return on;
+}
+
+/** stockKey() values of every stock that sits in at least one list with alerts switched on. */
+export function alertStockKeys(lists: WatchList[] = load().lists): Set<string> {
+  const out = new Set<string>();
+  for (const l of lists) if (l.alerts) for (const k of l.keys) out.add(k);
+  return out;
 }
 
 export function togglePinList(id: string): boolean {

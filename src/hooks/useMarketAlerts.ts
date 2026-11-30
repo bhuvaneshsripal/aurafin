@@ -8,12 +8,18 @@ import { formatCurrency } from '../utils/currency';
 import { fetchIndexQuotes, getRecentIndexQuotes, type IndexQuote } from '../utils/indexQuotes';
 import { drainPushInbox } from '../utils/pushInbox';
 import { useNotificationPreferencesStore, isInQuietHours } from '../store/notificationPreferencesStore';
+import { readLists, alertStockKeys } from '../utils/watchlistLists';
+import { readSavedStocks } from '../utils/savedStocks';
+import { bare, quoteKey, skey } from '../utils/appWarmup';
+import { fetchLiveQuotes, type LiveQuoteDetail } from '../utils/marketPrices';
 
 /** Price-move levels (%) that trigger a holding alert, in either direction. */
 // Holding alert levels come from Settings ▸ Notifications ▸ Advanced (default 4% and 5%).
 const holdingLevels = (levels: number[]) => [...levels].sort((a, b) => a - b);
 const INDEX_LEVELS = [2, 5];
 const CHECK_MS = 5_000;
+/** Watchlist quotes are fetched at most this often (holdings already have a live feed). */
+const WATCHLIST_QUOTE_MS = 30_000;
 
 // Session windows in minutes since midnight IST. Each alert fires once a day
 // if the app is running anywhere inside its window.
@@ -185,39 +191,68 @@ export function useMarketAlerts() {
       queuePush(parts && parts.length ? parts : [{ title, body }], fullKey);
     };
 
+    /** One stock's move vs yesterday's close -> at most one alert per level per day. */
+    const checkOneMove = (dayKey: string, symbol: string, name: string, currency: string | undefined, price: number | undefined, prev: number | undefined) => {
+      if (price === undefined || !prev) return;
+      const pct = ((price - prev) / prev) * 100;
+      const dir = pct >= 0 ? 'up' : 'down';
+      const crossed = holdingLevels(useNotificationPreferencesStore.getState().advanced.holdingMoveLevels).filter((l) => Math.abs(pct) >= l);
+      if (crossed.length === 0) return;
+      const top = crossed[crossed.length - 1];
+      const sym = symbol.toUpperCase();
+      // Mark lower levels as done too, so a jump straight to +5% gives one alert, not three.
+      const store = useAlertsStore.getState();
+      for (const l of crossed.slice(0, -1)) {
+        if (!store.fired[`${dayKey}:${sym}:${dir}${l}`]) store.markFired(`${dayKey}:${sym}:${dir}${l}`, dayKey);
+      }
+      raise(
+        dayKey,
+        `${sym}:${dir}${top}`,
+        dir,
+        `${name} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
+        `${dir === 'up' ? 'Up' : 'Down'} ${top}%+ today · now ${formatCurrency(price, currency)} (prev close ${formatCurrency(prev, currency)})`,
+        true, // listed in the bell as well as popping up
+        movePair(name, dir === 'up' ? '▲' : '▼', pct, formatCurrency(price, currency), formatCurrency(prev, currency))
+      );
+    };
+
     const checkMoves = (dayKey: string) => {
       const { prices, previousCloses } = useLivePricesStore.getState();
       for (const a of useAssetsStore.getState().assets) {
         if (!a.symbol || !a.quantity || a.quantity <= 0) continue;
-        const price = resolveLivePrice(a.symbol, prices);
-        const prev = resolvePreviousClose(a.symbol, previousCloses);
-        if (price === undefined || !prev) continue;
-        const pct = ((price - prev) / prev) * 100;
-        const dir = pct >= 0 ? 'up' : 'down';
-        const crossed = holdingLevels(useNotificationPreferencesStore.getState().advanced.holdingMoveLevels).filter((l) => Math.abs(pct) >= l);
-        if (crossed.length === 0) continue;
-        const top = crossed[crossed.length - 1];
-        const sym = a.symbol.toUpperCase();
-        // Mark lower levels as done too, so a jump straight to +5% gives one alert, not three.
-        const store = useAlertsStore.getState();
-        for (const l of crossed.slice(0, -1)) {
-          if (!store.fired[`${dayKey}:${sym}:${dir}${l}`]) store.markFired(`${dayKey}:${sym}:${dir}${l}`, dayKey);
+        checkOneMove(dayKey, a.symbol, a.name, a.currency, resolveLivePrice(a.symbol, prices), resolvePreviousClose(a.symbol, previousCloses));
+      }
+    };
+
+    // Stocks in watchlists whose Alerts switch is on get the same up/down alerts as holdings.
+    // Holdings are skipped here (checkMoves already covers them), and only Indian stocks are
+    // checked: the US market is shut during NSE hours, so its "move" would just be yesterday's.
+    const wlQuotes = new Map<string, LiveQuoteDetail>();
+    let wlFetchedAt = 0;
+    let wlBusy = false;
+    const checkWatchlistMoves = async (dayKey: string) => {
+      const keys = alertStockKeys(readLists());
+      if (keys.size === 0) return;
+      const held = new Set(
+        useAssetsStore.getState().assets.filter((a) => a.symbol && a.quantity && a.quantity > 0).map((a) => bare(a.symbol!).toUpperCase())
+      );
+      const stocks = readSavedStocks().filter((st) => st.market === 'IN' && keys.has(skey(st)) && !held.has(bare(st.symbol).toUpperCase()));
+      if (stocks.length === 0) return;
+      if (!wlBusy && Date.now() - wlFetchedAt >= WATCHLIST_QUOTE_MS) {
+        wlBusy = true;
+        try {
+          const got = await fetchLiveQuotes(stocks.map((st) => ({ key: quoteKey(st), market: st.market })));
+          got.forEach((v, k) => wlQuotes.set(k, v));
+          wlFetchedAt = Date.now();
+        } catch {
+          /* try again on the next check */
+        } finally {
+          wlBusy = false;
         }
-        raise(
-          dayKey,
-          `${sym}:${dir}${top}`,
-          dir,
-          `${a.name} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
-          `${dir === 'up' ? 'Up' : 'Down'} ${top}%+ today · now ${formatCurrency(price, a.currency)} (prev close ${formatCurrency(prev, a.currency)})`,
-          true, // listed in the bell as well as popping up
-          movePair(
-            a.name,
-            dir === 'up' ? '▲' : '▼',
-            pct,
-            formatCurrency(price, a.currency),
-            formatCurrency(prev, a.currency)
-          )
-        );
+      }
+      for (const st of stocks) {
+        const q = wlQuotes.get(quoteKey(st));
+        checkOneMove(dayKey, bare(st.symbol), st.name, 'INR', q?.price, q?.previousClose);
       }
     };
 
@@ -324,6 +359,7 @@ export function useMarketAlerts() {
 
         if (isMarketOpen()) {
           checkMoves(dateKey);
+          await checkWatchlistMoves(dateKey);
           await checkMarketMoves(dateKey, await getIndices());
         }
       } finally {

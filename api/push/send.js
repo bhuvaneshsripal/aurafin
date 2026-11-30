@@ -302,6 +302,43 @@ export default async function handler(req, res) {
             url: '/wealth',
           });
         }
+
+        // --- Stocks in watchlists whose Alerts switch is on (same levels, same once-a-day claim). ---
+        // Indian stocks only: the US market is shut during NSE hours. Holdings are skipped (handled above).
+        try {
+          const wl = await db.collection('users').doc(uid).collection('meta').doc('watchlist').get();
+          const data = wl.exists ? wl.data() : null;
+          const wanted = new Set();
+          for (const l of Array.isArray(data?.lists) ? data.lists : []) {
+            if (l?.alerts && Array.isArray(l.keys)) l.keys.forEach((k) => wanted.add(k));
+          }
+          if (wanted.size) {
+            const bare = (x) => String(x).replace(/\.(NS|BO)$/i, '').toUpperCase();
+            const held = new Set(assets.docs.map((d) => d.data()).filter((a) => a.symbol && a.quantity > 0).map((a) => bare(a.symbol)));
+            for (const st of Array.isArray(data?.saved) ? data.saved : []) {
+              if (!st?.symbol || st.market !== 'IN' || !wanted.has(`IN:${bare(st.symbol)}`) || held.has(bare(st.symbol))) continue;
+              const isBse = st.exchange === 'BSE' || /\.BO$/i.test(st.symbol);
+              const q = await quoteFor(isBse ? `${bare(st.symbol)}.BO` : bare(st.symbol), 'IN');
+              if (!q?.price || !q.previousClose) continue;
+              const pct = ((q.price - q.previousClose) / q.previousClose) * 100;
+              const dir = pct >= 0 ? 'up' : 'down';
+              const crossed = HOLDING_LEVELS.filter((l) => Math.abs(pct) >= l);
+              if (!crossed.length) continue;
+              const top = crossed[crossed.length - 1];
+              const sym = bare(st.symbol);
+              const won = await claim(db, stateRef, dateKey, crossed.map((l) => `${sym}:${dir}${l}`));
+              if (!won.includes(`${sym}:${dir}${top}`)) continue;
+              summary.sent += await pushTo(subs, {
+                title: `${st.name ?? sym} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
+                body: `Now ${money(q.price, 'INR')}`,
+                tag: `${dateKey}:${sym}:${dir}${top}`,
+                url: '/watchlist',
+              });
+            }
+          }
+        } catch (err) {
+          console.error('watchlist alerts failed', uid, String(err?.message ?? err).slice(0, 200));
+        }
       }
     }
 

@@ -75,7 +75,7 @@ export function mergeSnapshots(remote: WatchlistSnapshot, local: WatchlistSnapsh
   }
   const lists: WatchList[] = remote.lists.map((l) => {
     const mine = local.lists.find((x) => x.id === l.id || x.name.toLowerCase() === l.name.toLowerCase());
-    return mine ? { ...l, keys: [...new Set([...l.keys, ...mine.keys])] } : l;
+    return mine ? { ...l, keys: [...new Set([...l.keys, ...mine.keys])], ...(l.alerts || mine.alerts ? { alerts: true } : {}) } : l;
   });
   for (const l of local.lists) {
     const dup = lists.some((x) => x.id === l.id || x.name.toLowerCase() === l.name.toLowerCase());
