@@ -911,6 +911,19 @@ function NetWorthOverTimeCard({
     const ticks = [0, 1, 2, 3].map((i) => lo + ((hi - lo) * i) / 3);
     return { domain: [lo - pad, hi + pad], ticks };
   }, [data]);
+  // The line used to leave the left of the chart empty when history starts part-way into the range
+  // (e.g. 3M with the first snapshot on 8 Sept). Pad that stretch with a flat baseline at the bottom of
+  // the axis, rising to the first real point. Padding is drawing-only: hover, pinning and the figure
+  // above the chart still use the real snapshots (`series`).
+  const plotSeries = useMemo(() => {
+    if (series.length === 0 || !yAxis) return series;
+    const firstT = series[0].t;
+    if (xAxisInfo.min >= firstT) return series;
+    const base = yAxis.ticks[0];
+    const pad = (t: number) => ({ t, netWorth: base, pad: true as const });
+    const rampStart = Math.max(xAxisInfo.min, firstT - DAY_MS);
+    return [pad(xAxisInfo.min), ...(rampStart > xAxisInfo.min ? [pad(rampStart)] : []), ...series];
+  }, [series, yAxis, xAxisInfo]);
   // Axis labels keep 2 decimals in lakhs (₹1.67L, not ₹1.7L) so the high and
   // low read as the real figures.
   const formatNetWorthTick = (v: number) => {
@@ -985,7 +998,7 @@ function NetWorthOverTimeCard({
           onPointerCancel={handlePointerEnd}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+            <AreaChart data={plotSeries} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
               <PlotAreaProbe areaRef={plotAreaRef} />
               <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" vertical={false} />
               <XAxis
@@ -1018,7 +1031,7 @@ function NetWorthOverTimeCard({
               <Tooltip
                 cursor={pin.pinned || isTouchDevice() ? false : chart.tooltip.cursor}
                 content={(p) =>
-                  pin.pinned || isTouchDevice() ? null : (
+                  pin.pinned || isTouchDevice() || (p.payload?.[0]?.payload as { pad?: boolean } | undefined)?.pad ? null : (
                     <NetWorthTooltip
                       active={p.active}
                       payload={p.payload}
@@ -1035,7 +1048,16 @@ function NetWorthOverTimeCard({
                 stroke={lineColor}
                 strokeWidth={2}
                 fill={fillColor}
-                dot={data.length <= 6 ? { r: 4, strokeWidth: 2, stroke: 'var(--color-surface)', fill: lineColor } : false}
+                dot={
+                  data.length <= 6
+                    ? (dp: { cx?: number; cy?: number; index?: number; payload?: { pad?: boolean } }) =>
+                        dp.payload?.pad || dp.cx === undefined || dp.cy === undefined ? (
+                          <g key={`pad-${dp.index}`} />
+                        ) : (
+                          <circle key={`dot-${dp.index}`} cx={dp.cx} cy={dp.cy} r={4} strokeWidth={2} stroke="var(--color-surface)" fill={lineColor} />
+                        )
+                    : false
+                }
                 activeDot={
                   pin.pinned || isTouchDevice()
                     ? false

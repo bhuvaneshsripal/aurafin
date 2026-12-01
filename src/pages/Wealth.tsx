@@ -1055,7 +1055,7 @@ function FilterDropdown({
                   {opt.label}
                 </label>
                 {extra && extra.afterValue === opt.value && (
-                  <div className="ml-4 mt-0.5 mb-1.5 border-l-2 border-brand-200 dark:border-brand-800 pl-3 pr-1 py-1">
+                  <div className="ml-4 mt-0.5 mb-1.5 pl-3 pr-1 py-1">
                     <p className="pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">{extra.heading}</p>
                     <div className="grid grid-cols-2 gap-2">
                       {extra.options.map((x) => {
@@ -4820,6 +4820,10 @@ function BuySellDividendModal({
   // Sell-only extras.
   const [sellFees, setSellFees] = useState('');
   const [sellNote, setSellNote] = useState('');
+  // Profit fields: auto-filled from qty/price/charges, but editable. Whichever one the user is typing in
+  // keeps its raw text; the other is derived. Editing either back-solves the sell price.
+  const [profitField, setProfitField] = useState<'amt' | 'pct' | null>(null);
+  const [profitText, setProfitText] = useState('');
   const slabRate = useAnalyticsSettingsStore((st) => st.slabRate);
   // Dividend-only extras.
   const [divEntry, setDivEntry] = useState<'total' | 'perShare'>(currentQty > 0 ? 'perShare' : 'total');
@@ -4853,6 +4857,8 @@ function BuySellDividendModal({
       setAmount('');
       setSellFees('');
       setSellNote('');
+      setProfitField(null);
+      setProfitText('');
       if (mode === 'sell' && currentPrice) setPrice(String(Math.round(currentPrice * 100) / 100));
       setDivEntry(currentQty > 0 ? 'perShare' : 'total');
       setDivPerShare('');
@@ -4984,6 +4990,37 @@ function BuySellDividendModal({
   const sellQtyNum = Number(qty) || 0;
   const sellPriceNum = Number(price) || 0;
   const sellFeesNum = Math.max(0, Number(sellFees) || 0);
+  // Cost of the units being sold (average cost of the chosen account), used by the profit fields.
+  const sellAvgCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
+  const sellCostTotal = sellQtyNum * sellAvgCost;
+  const sellProfitAuto = sellQtyNum > 0 && sellPriceNum > 0 ? sellQtyNum * sellPriceNum - sellFeesNum - sellCostTotal : undefined;
+  const fmtProfit = (n: number) => String(Math.round(n * 100) / 100);
+  const profitAmtValue =
+    profitField === 'amt' ? profitText : sellProfitAuto !== undefined ? fmtProfit(sellProfitAuto) : '';
+  const profitPctValue =
+    profitField === 'pct'
+      ? profitText
+      : sellProfitAuto !== undefined && sellCostTotal > 0
+        ? fmtProfit((sellProfitAuto / sellCostTotal) * 100)
+        : '';
+  const canSolveProfit = sellQtyNum > 0 && sellCostTotal > 0;
+  const onProfitAmtChange = (v: string) => {
+    setProfitField('amt');
+    setProfitText(v);
+    const n = Number(v);
+    if (v.trim() === '' || !Number.isFinite(n) || !canSolveProfit) return;
+    const newPrice = (n + sellCostTotal + sellFeesNum) / sellQtyNum;
+    setPrice(String(Math.round(newPrice * 1e4) / 1e4));
+  };
+  const onProfitPctChange = (v: string) => {
+    setProfitField('pct');
+    setProfitText(v);
+    const n = Number(v);
+    if (v.trim() === '' || !Number.isFinite(n) || !canSolveProfit) return;
+    const newPrice = (sellCostTotal * (1 + n / 100) + sellFeesNum) / sellQtyNum;
+    setPrice(String(Math.round(newPrice * 1e4) / 1e4));
+  };
+
   const sellPreview = useMemo(() => {
     if (mode !== 'sell' || sellQtyNum <= 0 || sellPriceNum <= 0 || sellQtyNum > sellLimit + 0.0001) return null;
     if (multiAccount && !sellPosition) return null;
@@ -5044,6 +5081,10 @@ function BuySellDividendModal({
     const account = accounts.find((a) => a.id === accountId);
     if (!Number.isFinite(qtyNum) || !Number.isFinite(priceNum) || !qtyNum || qtyNum <= 0 || !priceNum || priceNum <= 0) {
       setError('Enter a valid quantity and price.');
+      return;
+    }
+    if (sellProfitAuto === undefined || !Number.isFinite(sellProfitAuto)) {
+      setError('Enter the profit or loss for this sale.');
       return;
     }
     if (feesNum >= qtyNum * priceNum) {
@@ -5311,6 +5352,43 @@ function BuySellDividendModal({
             <div>
               <label className="text-xs font-medium text-muted">Brokerage &amp; charges (optional)</label>
               <input type="number" inputMode="decimal" min={0} value={sellFees} onChange={(e) => setSellFees(e.target.value)} placeholder="e.g. 20" className={inputClass} />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-muted">
+                Profit / loss on this sale<RequiredMark />
+              </label>
+              <div className="mt-1 grid grid-cols-2 gap-3">
+                <div>
+                  <span className="text-[11px] text-muted">Amount ({asset.currency})</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={profitAmtValue}
+                    onChange={(e) => onProfitAmtChange(e.target.value)}
+                    onBlur={() => setProfitField(null)}
+                    placeholder="auto"
+                    disabled={!canSolveProfit}
+                    className={`${inputClass} !mt-0.5 disabled:opacity-60`}
+                  />
+                </div>
+                <div>
+                  <span className="text-[11px] text-muted">Percent (%)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={profitPctValue}
+                    onChange={(e) => onProfitPctChange(e.target.value)}
+                    onBlur={() => setProfitField(null)}
+                    placeholder="auto"
+                    disabled={!canSolveProfit}
+                    className={`${inputClass} !mt-0.5 disabled:opacity-60`}
+                  />
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Auto-filled from quantity, price and charges. Edit either box to set a target profit and the sell price adjusts.
+              </p>
             </div>
 
             {sellPreview && (
