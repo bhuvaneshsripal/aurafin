@@ -372,7 +372,16 @@ export interface Asset {
    * lot is appended instead of overwriting the total — `quantity` and
    * `avgCost` are then derived by summing lots and weighting by quantity.
    */
-  shareLots?: { id: string; date?: string; quantity: number; price: number }[];
+  shareLots?: {
+    id: string;
+    date?: string;
+    quantity: number;
+    price: number;
+    /** Demat / broker account this buy sits in (e.g. "Zerodha"). Each account keeps its own
+     *  average cost, so a sale from one account never uses another account's cost. Undefined =
+     *  the holding's own `institution`. */
+    heldIn?: string;
+  }[];
   /**
    * Realized sale records for this holding — one entry per Sell action,
    * appended (never mutated/removed) so a holding's full lifetime history
@@ -397,6 +406,9 @@ export interface Asset {
     fees?: number;
     /** Bank/cash account the sale proceeds were credited to, if any — mirrors BuySellDividendModal's "Credited to" picker. */
     accountId?: string;
+    /** Demat / broker account the shares were sold from — the sale's cost basis is that
+     *  account's own average cost. Undefined = the holding's own `institution`. */
+    heldIn?: string;
   }[];
   /** Sub-type shown on the Accounts tab (bank/cash/wallet/broker/other) — display only. */
   accountType?: 'bank' | 'cash' | 'wallet' | 'broker' | 'other';

@@ -16,6 +16,7 @@ export const SHORTCUT_HINT = {
   snapshot: 'Ctrl+Shift+S',
   notifications: 'Alt+N',
   privacy: 'Ctrl+M',
+  findAssets: 'Ctrl+F',
 } as const;
 
 /** Sidebar page -> key, so each sidebar item can show it on hover. */
@@ -40,6 +41,7 @@ export const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
     title: 'Quick actions',
     items: [
       { label: 'Search', description: 'Search Aurafin. Press again to close it.', keys: ['Ctrl', 'K'] },
+      { label: 'Search assets', description: 'On the Assets page, jump to the Search assets box.', keys: ['Ctrl', 'F'] },
       { label: 'Add asset', description: 'Open the Add Asset page.', keys: ['Ctrl', 'A'] },
       { label: 'Save snapshot', description: "Open Save Net Worth Snapshot to record today's net worth.", keys: ['Ctrl', 'Shift', 'S'] },
       { label: 'Notifications', description: 'Open or close the notifications panel.', keys: ['Alt', 'N'] },

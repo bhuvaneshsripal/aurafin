@@ -87,12 +87,72 @@ export default function MarketTicker() {
   const quotes = useIndexQuotes();
   const reset = useIndexResetWindow();
   const items = renderItems(quotes, reset);
+  const scroller = useRef<HTMLDivElement>(null);
 
-  // Static strip, always the full "NAME  level  ±points (±pct%)", spread evenly.
+  // When the window is too narrow for all three indices the strip used to just cut
+  // the last one off. Now it scrolls sideways: drag it with the mouse (like swiping on
+  // a phone), use the mouse wheel / trackpad, or touch-swipe. Scrollbar stays hidden.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let drag: { x: number; left: number; moved: boolean; id: number } | null = null;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return; // touch scrolls natively
+      if (el.scrollWidth <= el.clientWidth) return;
+      drag = { x: e.clientX, left: el.scrollLeft, moved: false, id: e.pointerId };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 3) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        try { el.setPointerCapture(drag.id); } catch { /* best effort */ }
+        el.style.cursor = 'grabbing';
+        el.style.userSelect = 'none';
+      }
+      el.scrollLeft = drag.left - dx;
+    };
+    const onUp = () => {
+      if (drag?.moved) {
+        try { el.releasePointerCapture(drag.id); } catch { /* best effort */ }
+      }
+      drag = null;
+      el.style.cursor = '';
+      el.style.userSelect = '';
+    };
+    // A plain vertical mouse wheel scrolls the strip sideways when it overflows.
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  // Always the full "NAME  level  ±points (±pct%)", spread evenly when there is room.
   // Font size is fixed so it never changes between pages.
   return (
     <div className="@container flex-1 min-w-0 h-5" aria-label="Market indices">
-      <div className="h-5 overflow-hidden flex items-center justify-between gap-x-4 whitespace-nowrap text-[13px] leading-5">
+      <div
+        ref={scroller}
+        className="no-scrollbar h-5 overflow-x-auto overflow-y-hidden overscroll-x-contain flex items-center justify-between gap-x-4 whitespace-nowrap text-[13px] leading-5 cursor-grab"
+        style={{ scrollbarWidth: 'none' }}
+      >
         {items}
       </div>
     </div>

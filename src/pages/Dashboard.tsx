@@ -37,6 +37,7 @@ import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import GoldPriceCard from '../components/GoldPriceCard';
 import { formatDate, formatLocaleDate, toIsoDate, toIsoMonth } from '../utils/date';
+import { DAY_MS, isoToMs, makeTickFormatter, niceTimeTicks } from '../components/ui/chartKit';
 import {
   Badge,
   Card,
@@ -736,6 +737,26 @@ function NetWorthOverTimeCard({
     return allHistory.filter((s) => s.date >= iso);
   }, [allHistory, range]);
 
+  // Chart points on a real time axis (x = the day in ms). The axis covers the chosen range
+  // (3M / 6M / 1Y back from today), not just the span of the saved history, so each button
+  // shows a different timeline; with less history than the range the line starts part-way
+  // along. "All" runs from the first saved day.
+  const series = useMemo(() => data.map((d) => ({ ...d, t: isoToMs(d.date) })), [data]);
+  const xAxisInfo = useMemo(() => {
+    if (series.length === 0) return { min: 0, max: 1, ticks: [] as number[] };
+    const lo = series[0].t;
+    const hi = series[series.length - 1].t;
+    let start = lo;
+    if (range !== 'ALL') {
+      const d = new Date();
+      d.setMonth(d.getMonth() - (range === '3M' ? 3 : range === '6M' ? 6 : 12));
+      start = Math.min(lo, isoToMs(toIsoDate(d)));
+    }
+    const min = lo === hi && start === lo ? lo - DAY_MS : start;
+    const max = lo === hi ? hi + DAY_MS : hi;
+    return { min, max, ticks: niceTimeTicks(min, max, 6) };
+  }, [series, range]);
+
   // Pixel x (relative to the chart box) → nearest data point, or null when the
   // pointer is outside the plot (e.g. on the y-axis labels).
   const pointAt = (clientX: number, box: DOMRect) => {
@@ -744,8 +765,14 @@ function NetWorthOverTimeCard({
     const relX = clientX - box.left;
     if (relX < area.x - 8 || relX > area.x + area.width + 8) return null;
     const ratio = Math.min(Math.max((relX - area.x) / area.width, 0), 1);
-    const idx = data.length === 1 ? 0 : Math.round(ratio * (data.length - 1));
-    const x = data.length === 1 ? area.x + area.width / 2 : area.x + (idx / (data.length - 1)) * area.width;
+    // Pointer position -> time -> nearest saved day (the axis is a real time scale).
+    const span = xAxisInfo.max - xAxisInfo.min;
+    const tAt = xAxisInfo.min + ratio * span;
+    let idx = 0;
+    for (let i = 1; i < series.length; i++) {
+      if (Math.abs(series[i].t - tAt) < Math.abs(series[idx].t - tAt)) idx = i;
+    }
+    const x = span > 0 ? area.x + ((series[idx].t - xAxisInfo.min) / span) * area.width : area.x + area.width / 2;
     return { label: data[idx].date, x };
   };
 
@@ -958,18 +985,20 @@ function NetWorthOverTimeCard({
           onPointerCancel={handlePointerEnd}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+            <AreaChart data={series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
               <PlotAreaProbe areaRef={plotAreaRef} />
               <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" vertical={false} />
               <XAxis
-                dataKey="date"
-                tickFormatter={(d: string) =>
-                  formatLocaleDate(new Date(`${d}T00:00:00`), 'en-IN', { month: 'short', day: 'numeric' })
-                }
+                dataKey="t"
+                type="number"
+                scale="time"
+                domain={[xAxisInfo.min, xAxisInfo.max]}
+                ticks={xAxisInfo.ticks}
+                tickFormatter={makeTickFormatter(xAxisInfo.min, xAxisInfo.max)}
                 tick={chart.tick}
                 axisLine={false}
                 tickLine={false}
-                minTickGap={28}
+                padding={{ left: 4, right: 12 }}
               />
               <YAxis
                 tickFormatter={formatNetWorthTick}
@@ -993,7 +1022,7 @@ function NetWorthOverTimeCard({
                     <NetWorthTooltip
                       active={p.active}
                       payload={p.payload}
-                      label={p.label ? String(p.label) : undefined}
+                      label={(p.payload?.[0]?.payload as { date?: string } | undefined)?.date}
                       privacyMode={privacyMode}
                       data={data}
                     />
@@ -1016,7 +1045,7 @@ function NetWorthOverTimeCard({
               />
               {selected && (
                 <ReferenceLine
-                  x={selected.date}
+                  x={isoToMs(selected.date)}
                   stroke={chart.tooltip.cursor.stroke}
                   strokeWidth={1}
                   ifOverflow="visible"
@@ -1024,7 +1053,7 @@ function NetWorthOverTimeCard({
               )}
               {selected && (
                 <ReferenceDot
-                  x={selected.date}
+                  x={isoToMs(selected.date)}
                   y={selected.netWorth}
                   r={5}
                   fill={lineColor}

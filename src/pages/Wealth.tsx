@@ -27,6 +27,7 @@ import {
   BarChart2,
   GripVertical,
   ListFilter,
+  SlidersHorizontal,
   ArrowDown,
   ArrowUp,
   Pause,
@@ -59,7 +60,10 @@ import { formatDate, formatLocaleDate, toIsoDate } from '../utils/date';
 import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter, niceTimeTicks, paddedDomain, DAY_MS } from '../components/ui/chartKit';
 import { newId } from '../utils/id';
 import { goldPricePerGram22k } from '../utils/goldPrice';
-import { computeHoldingPnl, isFullySold } from '../utils/investmentPnl';
+import { computeHoldingPnl, isFullySold, isInvestmentHolding } from '../utils/investmentPnl';
+import { classifyAsset, customSectorDefs, isSectorAsset, SECTOR_BY_KEY } from '../utils/sectors';
+import { useSectorProfiles } from '../hooks/useSectorProfiles';
+import { useSectorTargetsStore } from '../store/sectorTargetsStore';
 import { computeBreakdown, BREAKDOWN_GROUPS } from '../utils/snapshotBreakdown';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import { fifoMatch, summariseFy, financialYearOf, taxGroupOf, TAX_RULES } from '../utils/capitalGains';
@@ -140,6 +144,8 @@ import {
   searchTypes,
   type CategoryDef,
 } from '../utils/taxonomy';
+import { isKnownHolding, isUnknownHolding, withDefaultKnown } from '../utils/holdingKnown';
+import { SHORTCUT_HINT } from '../config/shortcuts';
 import {
   resolveAssetValues,
   computeMaturityInfo,
@@ -478,7 +484,9 @@ function AddWealthPage({
   const handleSaveAsset = async (asset: Asset) => {
     if (!user) return;
     try {
-      const toSave = asset.profileId ? asset : { ...asset, profileId: activeProfileId ?? undefined };
+      // A newly added stock/ETF starts as "Known" so its marker is never empty.
+      const withProfile = asset.profileId ? asset : { ...asset, profileId: activeProfileId ?? undefined };
+      const toSave = withDefaultKnown(withProfile);
       // Buying a stock that's already held (e.g. adding more on a dip)
       // merges into that holding — new buy lot added, average cost
       // re-weighted — instead of creating a second row, like Zerodha/Groww.
@@ -876,6 +884,26 @@ function TabNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   );
 }
 
+/** Advanced filters on the Assets tab (Advanced button next to Currency). */
+const NO_ACCOUNT = '__none__';
+const PNL_OPTIONS = [
+  { value: 'gain', label: 'In profit' },
+  { value: 'loss', label: 'In loss' },
+  { value: 'flat', label: 'Break-even' },
+];
+const MOVE_OPTIONS = [
+  { value: 'up', label: 'Up today' },
+  { value: 'down', label: 'Down today' },
+];
+const PERIOD_OPTIONS = [
+  { value: 'short', label: 'Short-term (under 1 year)' },
+  { value: 'long', label: 'Long-term (over 1 year)' },
+];
+const sectorLabel = (key: string, customs: { key: string; label: string }[]) =>
+  SECTOR_BY_KEY.get(key)?.label ??
+  customs.find((c) => c.key === key)?.label ??
+  (key === 'unclassified' ? 'Unclassified' : key === 'diversified' ? 'Diversified' : key);
+
 function FilterDropdown({
   label,
   placeholder,
@@ -916,6 +944,8 @@ function FilterDropdown({
     if (!extra) return;
     if (extra.selected.includes(value)) extra.onChange(extra.selected.filter((v) => v !== value));
     else extra.onChange([...extra.selected, value]);
+    // Picking Known / Unknown applies the filter and closes the popup right away.
+    setOpen(false);
   };
   const extraSelected = extra?.selected ?? [];
   const anySelected = selected.length > 0 || extraSelected.length > 0;
@@ -926,9 +956,13 @@ function FilterDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full min-h-9 flex items-center justify-between gap-1.5 border border-line rounded-lg px-3 py-1 bg-surface text-left hover:border-slate-300 transition-colors"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`w-full min-h-10 flex items-center justify-between gap-2 border rounded-xl px-3 py-1 bg-surface text-left shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
+          open ? 'border-brand-500 ring-2 ring-brand-500/15' : 'border-line hover:border-slate-300'
+        }`}
       >
-        <div className="flex items-center gap-1 flex-wrap flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
           {!anySelected ? (
             <span className="text-faint text-sm truncate">{placeholder}</span>
           ) : (
@@ -938,7 +972,7 @@ function FilterDropdown({
               return (
                 <span
                   key={v}
-                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-medium pl-2 pr-1 py-0.5 rounded-md max-w-full truncate"
+                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate"
                 >
                   {opt?.icon}
                   {opt?.label ?? v}
@@ -960,7 +994,7 @@ function FilterDropdown({
               return (
                 <span
                   key={`x-${v}`}
-                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-medium pl-2 pr-1 py-0.5 rounded-md max-w-full truncate"
+                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate"
                 >
                   {opt?.icon}
                   {opt?.label ?? v}
@@ -994,41 +1028,60 @@ function FilterDropdown({
               <X size={13} />
             </span>
           )}
-          <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={15} className={`transition-transform duration-200 ${open ? 'rotate-180 text-brand-600' : ''}`} />
         </div>
       </button>
       {open && (
-        <div className="animate-menu-in absolute z-20 mt-1 w-full bg-surface border border-line rounded-xl shadow-lg max-h-72 overflow-y-auto py-1">
+        <div className="animate-menu-in absolute z-20 mt-2 w-full min-w-[220px] bg-surface border border-line rounded-2xl shadow-xl shadow-slate-900/10 max-h-80 overflow-y-auto p-1.5">
           {options.length === 0 ? (
             <p className="px-3 py-2 text-sm text-slate-600">No options yet</p>
           ) : (
             options.map((opt) => (
               <Fragment key={opt.value}>
-                <label className="flex items-center gap-2.5 px-3 py-2 text-sm text-ink-2 hover:bg-surface-hover cursor-pointer">
+                <label
+                  className={`flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg cursor-pointer transition-colors ${
+                    selected.includes(opt.value)
+                      ? 'bg-primary-soft text-primary-ink font-semibold'
+                      : 'text-ink-2 hover:bg-surface-hover'
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={selected.includes(opt.value)}
                     onChange={() => toggleOption(opt.value)}
-                    className="h-4 w-4 rounded border-slate-300 accent-brand-600"
+                    className="h-4 w-4 rounded border-slate-300 accent-brand-600 cursor-pointer"
                   />
                   {opt.icon}
                   {opt.label}
                 </label>
                 {extra && extra.afterValue === opt.value && (
-                  <div className="ml-5 mb-1 border-l-2 border-line-soft pl-1">
-                    <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{extra.heading}</p>
-                    {extra.options.map((x) => (
-                      <label key={`x-${x.value}`} className="flex items-center gap-2.5 px-3 py-1.5 text-sm text-ink-2 hover:bg-surface-hover cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={extra.selected.includes(x.value)}
-                          onChange={() => toggleExtra(x.value)}
-                          className="h-4 w-4 rounded border-slate-300 accent-brand-600"
-                        />
-                        {x.icon}
-                        {x.label}
-                      </label>
-                    ))}
+                  <div className="ml-4 mt-0.5 mb-1.5 border-l-2 border-brand-200 dark:border-brand-800 pl-3 pr-1 py-1">
+                    <p className="pb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">{extra.heading}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {extra.options.map((x) => {
+                        const on = extra.selected.includes(x.value);
+                        const unknown = x.value === 'without';
+                        return (
+                          <button
+                            key={`x-${x.value}`}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={on}
+                            onClick={() => toggleExtra(x.value)}
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-sm font-medium transition-all active:scale-[0.97] ${
+                              on
+                                ? unknown
+                                  ? 'border-red-500 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shadow-sm'
+                                  : 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 shadow-sm'
+                                : 'border-line bg-surface text-ink-2 hover:bg-surface-hover'
+                            }`}
+                          >
+                            {x.icon}
+                            {x.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </Fragment>
@@ -1166,6 +1219,22 @@ function AssetsTab({
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const isSearching = search.trim().length > 0;
+  // Ctrl/Cmd + F jumps to the "Search assets" box instead of the browser's find bar.
+  // Only while this box is on screen and no dialog is open; otherwise the browser's own find still works.
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyF' || e.shiftKey || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      const input = searchInputRef.current;
+      if (!input || !input.isConnected) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      input.focus();
+      input.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // Start from the synced sort (kept in the filter store, which follows the
   // account across devices) so coming back to this page doesn't reset it.
   const [sortKey, setSortKey] = useState<SortKey>(() => {
@@ -1230,6 +1299,14 @@ function AssetsTab({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   // Shown only while the "Direct Stock" type is picked: Unknown (bought without analysis) / Known.
   const [selectedAnalysis, setSelectedAnalysis] = useState<string[]>([]);
+  // "Advanced" filters — Demat account / Profit-loss / Today's move / Holding period / Sector.
+  // Like Tags, kept in this session only.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
+  const [selectedPnl, setSelectedPnl] = useState<string[]>([]);
+  const [selectedMoves, setSelectedMoves] = useState<string[]>([]);
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
+  const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
   const analysisOptions = [
     {
       value: 'without',
@@ -1300,6 +1377,24 @@ function AssetsTab({
     setListReturning(false);
     setViewingAsset(a);
   });
+  // Sold the whole quantity? The holding is no longer active (it moves to Profit & Loss →
+  // Sold Investments), so don't leave its empty detail page open — go back to the main
+  // Wealth list instead. Also covers opening/refreshing a ?holding= link to a sold-out holding.
+  const viewingFullySold = (() => {
+    if (!viewingAsset) return false;
+    const live = assets.find((x) => x.id === viewingAsset.id);
+    return !!live && isFullySold(live);
+  })();
+  useEffect(() => {
+    if (!viewingFullySold) return;
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setDetailClosing(false);
+    setListReturning(true);
+    setViewingAsset(null);
+  }, [viewingFullySold]);
   useUrlRestore('edit', modalOpen ? editing : null, assets, (a) => {
     setEditing(a);
     setModalOpen(true);
@@ -1416,6 +1511,10 @@ function AssetsTab({
     setViewingAsset(null);
     setHoldingsMenuOpenId(null);
     setSortSheetOpen(false);
+    // Tapping Wealth again also clears the search box, so the list is the full main view.
+    setSearch('');
+    setDetailClosing(false);
+    setListReturning(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
@@ -1909,8 +2008,16 @@ function AssetsTab({
     if (!selectedTypes.includes('stock') && selectedAnalysis.length) setSelectedAnalysis([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTypes]);
-  const activeFilterCount = selectedCategories.length + selectedTypes.length + selectedCurrencies.length + selectedTags.length + selectedAnalysis.length;
+  const advancedFilterCount =
+    selectedAccounts.length + selectedPnl.length + selectedMoves.length + selectedPeriods.length + selectedSectors.length;
+  const activeFilterCount =
+    selectedCategories.length + selectedTypes.length + selectedCurrencies.length + selectedTags.length + selectedAnalysis.length + advancedFilterCount;
   const clearAllFilters = () => {
+    setSelectedAccounts([]);
+    setSelectedPnl([]);
+    setSelectedMoves([]);
+    setSelectedPeriods([]);
+    setSelectedSectors([]);
     setSelectedCategories([]);
     setSelectedTypes([]);
     setSelectedCurrencies([]);
@@ -1918,6 +2025,52 @@ function AssetsTab({
     setSelectedAnalysis([]);
   };
 
+
+  // The five Advanced filters, shared by the desktop row and the mobile Filter sheet.
+  const advancedFilters = (closeOnSelect = false) => (
+    <>
+      <FilterDropdown
+        closeOnSelect={closeOnSelect}
+        label="Demat account"
+        placeholder="Account"
+        options={advancedMeta.accountOptions}
+        selected={selectedAccounts}
+        onChange={setSelectedAccounts}
+      />
+      <FilterDropdown
+        closeOnSelect={closeOnSelect}
+        label="Profit / loss"
+        placeholder="Any"
+        options={PNL_OPTIONS}
+        selected={selectedPnl}
+        onChange={setSelectedPnl}
+      />
+      <FilterDropdown
+        closeOnSelect={closeOnSelect}
+        label="Today's move"
+        placeholder="Any"
+        options={MOVE_OPTIONS}
+        selected={selectedMoves}
+        onChange={setSelectedMoves}
+      />
+      <FilterDropdown
+        closeOnSelect={closeOnSelect}
+        label="Holding period"
+        placeholder="Any"
+        options={PERIOD_OPTIONS}
+        selected={selectedPeriods}
+        onChange={setSelectedPeriods}
+      />
+      <FilterDropdown
+        closeOnSelect={closeOnSelect}
+        label="Sector"
+        placeholder="Sector"
+        options={advancedMeta.sectorOptions}
+        selected={selectedSectors}
+        onChange={setSelectedSectors}
+      />
+    </>
+  );
 
   const handleSave = async (asset: Asset) => {
     if (!user) return;
@@ -1952,6 +2105,60 @@ function AssetsTab({
     );
   };
 
+  // Per-holding facts the Advanced filters match on, and the options they offer.
+  const { profiles: sectorProfiles } = useSectorProfiles(useMemo(() => assets.filter(isSectorAsset), [assets]));
+  const customSectorMap = useSectorTargetsStore((st) => st.customSectors);
+  const customSectorList = useMemo(() => customSectorDefs(customSectorMap ?? {}), [customSectorMap]);
+  const advancedMeta = useMemo(() => {
+    const byId = new Map<string, { accounts: string[]; periods: string[]; sector?: string }>();
+    const accountLabels = new Map<string, string>();
+    const sectorKeys = new Set<string>();
+    const now = Date.now();
+    for (const a of assets) {
+      if (isFullySold(a)) continue;
+      const meta: { accounts: string[]; periods: string[]; sector?: string } = { accounts: [], periods: [] };
+      if (isInvestmentHolding(a)) {
+        const h = computeHoldingPnl(a, undefined, false);
+        // Demat accounts that still hold units of this stock.
+        for (const pos of h.accounts) {
+          const k = pos.key || NO_ACCOUNT;
+          meta.accounts.push(k);
+          if (!accountLabels.has(k)) accountLabels.set(k, pos.label || 'No account set');
+        }
+        // Holding period of the lots still held (FIFO, same as the tax report): a holding with an old and
+        // a recent lot counts as both short-term and long-term.
+        for (const lot of fifoMatch(h).open) {
+          if (!lot.date) continue;
+          const days = (now - Date.parse(lot.date)) / 86400000;
+          if (!Number.isFinite(days)) continue;
+          const period = days > 365 ? 'long' : 'short';
+          if (!meta.periods.includes(period)) meta.periods.push(period);
+        }
+      }
+      if (isSectorAsset(a)) {
+        meta.sector = classifyAsset(a, sectorProfiles, customSectorList);
+        sectorKeys.add(meta.sector);
+      }
+      byId.set(a.id, meta);
+    }
+    const accountOptions = [...accountLabels.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((x, y) => x.label.localeCompare(y.label));
+    const sectorOptions = [...sectorKeys]
+      .map((value) => ({ value, label: sectorLabel(value, customSectorList) }))
+      .sort((x, y) => x.label.localeCompare(y.label));
+    return { byId, accountOptions, sectorOptions };
+  }, [assets, sectorProfiles, customSectorList]);
+
+  // A choice that no longer exists on any holding (e.g. its last holding was sold) shouldn't keep filtering silently.
+  useEffect(() => {
+    const validAcc = new Set(advancedMeta.accountOptions.map((o) => o.value));
+    if (selectedAccounts.some((v) => !validAcc.has(v))) setSelectedAccounts((cur) => cur.filter((v) => validAcc.has(v)));
+    const validSec = new Set(advancedMeta.sectorOptions.map((o) => o.value));
+    if (selectedSectors.some((v) => !validSec.has(v))) setSelectedSectors((cur) => cur.filter((v) => validSec.has(v)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advancedMeta]);
+
   const activeAssetCount = assets.filter((a) => !isFullySold(a)).length;
   // The whole holdings book (filter -> value every holding once -> totals -> sort)
   // is recomputed only when its inputs change. It used to re-run on EVERY render
@@ -1959,6 +2166,39 @@ function AssetsTab({
   // tick -- and valued each asset twice.
   const book = useMemo(() => {
     const q = search.trim().toLowerCase();
+    // Value every holding of the active profile ONCE; the filters, the allocation
+    // denominator and the visible rows all read from this map.
+    const resolvedById = new Map<string, ReturnType<typeof resolveAssetValues>>();
+    const resolveOnce = (a: Asset) => {
+      let c = resolvedById.get(a.id);
+      if (!c) {
+        c = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
+        resolvedById.set(a.id, c);
+      }
+      return c;
+    };
+    // Per-unit 1D change (only meaningful for symbol-priced holdings that
+    // have a previous close — e.g. direct stocks; undefined for everything
+    // else, which the Holdings table below renders as "—" rather than 0).
+    // Between 8:00 AM and market open (9:15 AM) IST, this is pinned to 0
+    // instead of showing last night's now-stale change — see
+    // useDayChangeResetWindow / isDayChangeResetWindow for why.
+    const dayChangeFor = (a: Asset, computed: ReturnType<typeof resolveAssetValues>) => {
+      const previousClose = resolvePreviousClose(a.symbol, previousCloses);
+      const hasDayChangeData = previousClose !== undefined && computed.currentPrice !== undefined;
+      const dayChangePerUnit = hasDayChangeData
+        ? dayChangeResetActive
+          ? 0
+          : Math.round((computed.currentPrice! - previousClose!) * 100) / 100 // paise: no float-noise arrows
+        : undefined;
+      const dayChangePercent =
+        dayChangePerUnit !== undefined && previousClose
+          ? dayChangeResetActive
+            ? 0
+            : ((computed.currentPrice! - previousClose) / previousClose) * 100 // exact values, not the paise-rounded change
+          : undefined;
+      return { previousClose, dayChangePerUnit, dayChangePercent };
+    };
     const filtered = assets
       .filter((a) => {
         // Once a holding has been completely sold out it moves to
@@ -1978,21 +2218,26 @@ function AssetsTab({
           selectedAnalysis.length === 0 ||
           a.assetClass !== 'stock' ||
           selectedAnalysis.includes(a.boughtWithoutAnalysis ? 'without' : 'analysed');
-        return matchesSearch && matchesCategory && matchesType && matchesCurrency && matchesTags && matchesAnalysis;
+        if (!(matchesSearch && matchesCategory && matchesType && matchesCurrency && matchesTags && matchesAnalysis)) return false;
+
+        // Advanced filters.
+        const meta = advancedMeta.byId.get(a.id);
+        if (selectedAccounts.length > 0 && !(meta?.accounts ?? []).some((k) => selectedAccounts.includes(k))) return false;
+        if (selectedPeriods.length > 0 && !(meta?.periods ?? []).some((k) => selectedPeriods.includes(k))) return false;
+        if (selectedSectors.length > 0 && !(meta?.sector !== undefined && selectedSectors.includes(meta.sector))) return false;
+        if (selectedPnl.length > 0) {
+          const pnl = resolveOnce(a).pnl;
+          const kind = pnl === undefined ? undefined : pnl > 0.005 ? 'gain' : pnl < -0.005 ? 'loss' : 'flat';
+          if (!kind || !selectedPnl.includes(kind)) return false;
+        }
+        if (selectedMoves.length > 0) {
+          const d = dayChangeFor(a, resolveOnce(a)).dayChangePerUnit;
+          const kind = d === undefined || d === 0 ? undefined : d > 0 ? 'up' : 'down';
+          if (!kind || !selectedMoves.includes(kind)) return false;
+        }
+        return true;
       })
       .sort(compareAssetsDefault);
-
-    // Value every holding of the active profile ONCE; both the allocation
-    // denominator and the visible rows read from this map.
-    const resolvedById = new Map<string, ReturnType<typeof resolveAssetValues>>();
-    const resolveOnce = (a: Asset) => {
-      let c = resolvedById.get(a.id);
-      if (!c) {
-        c = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
-        resolvedById.set(a.id, c);
-      }
-      return c;
-    };
 
     // Allocation % is based on money put in (cost basis), not current
     // market value — so a holding's slice of the pie stays put day to day
@@ -2008,25 +2253,7 @@ function AssetsTab({
       const computed = resolveOnce(a);
       const allocBasis = computed.invested ?? computed.value;
       const alloc = totalInvestedForAlloc > 0 ? (allocBasis / totalInvestedForAlloc) * 100 : 0;
-      // Per-unit 1D change (only meaningful for symbol-priced holdings that
-      // have a previous close — e.g. direct stocks; undefined for everything
-      // else, which the Holdings table below renders as "—" rather than 0).
-      // Between 8:00 AM and market open (9:15 AM) IST, this is pinned to 0
-      // instead of showing last night's now-stale change — see
-      // useDayChangeResetWindow / isDayChangeResetWindow for why.
-      const previousClose = resolvePreviousClose(a.symbol, previousCloses);
-      const hasDayChangeData = previousClose !== undefined && computed.currentPrice !== undefined;
-      const dayChangePerUnit = hasDayChangeData
-        ? dayChangeResetActive
-          ? 0
-          : Math.round((computed.currentPrice! - previousClose!) * 100) / 100 // paise: no float-noise arrows
-        : undefined;
-      const dayChangePercent =
-        dayChangePerUnit !== undefined && previousClose
-          ? dayChangeResetActive
-            ? 0
-            : ((computed.currentPrice! - previousClose) / previousClose) * 100 // exact values, not the paise-rounded change
-          : undefined;
+      const { previousClose, dayChangePerUnit, dayChangePercent } = dayChangeFor(a, computed);
       return { asset: a, ...computed, alloc, previousClose, dayChangePerUnit, dayChangePercent };
     });
 
@@ -2117,6 +2344,12 @@ function AssetsTab({
     selectedCurrencies,
     selectedTags,
     selectedAnalysis,
+    selectedAccounts,
+    selectedPnl,
+    selectedMoves,
+    selectedPeriods,
+    selectedSectors,
+    advancedMeta,
     livePrices,
     sipValues,
     liveGoldPricePerGram,
@@ -2203,7 +2436,7 @@ function AssetsTab({
     );
   }
 
-  if (viewingAsset) {
+  if (viewingAsset && !viewingFullySold) {
     const live = assets.find((x) => x.id === viewingAsset.id) ?? viewingAsset;
     // "Holding"-style assets (equities/funds/crypto priced per-unit, or
     // weight-tracked metals) get the brokerage-style Holding details
@@ -2305,10 +2538,13 @@ function AssetsTab({
           <>
             <div className="relative flex-1 min-w-[140px] sm:flex-none sm:w-56">
               <Input
+                ref={searchInputRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search assets"
                 aria-label="Search assets"
+                title={`Search assets (${SHORTCUT_HINT.findAssets})`}
+                aria-keyshortcuts="Control+F Meta+F"
                 leftIcon={<Search size={16} />}
               />
             </div>
@@ -2374,6 +2610,23 @@ function AssetsTab({
                 selected={selectedCurrencies}
                 onChange={setSelectedCurrencies}
               />
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((o) => !o)}
+                aria-expanded={advancedOpen}
+                className={`shrink-0 min-h-10 inline-flex items-center gap-1.5 border rounded-xl px-3.5 bg-surface text-sm font-medium shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
+                  advancedOpen || advancedFilterCount > 0 ? 'border-brand-500 text-brand-700 dark:text-brand-400' : 'border-line text-ink hover:border-slate-300'
+                }`}
+              >
+                <SlidersHorizontal size={15} strokeWidth={2.25} />
+                Advanced
+                {advancedFilterCount > 0 && (
+                  <span className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-brand-600 text-white text-[10px] font-semibold">
+                    {advancedFilterCount}
+                  </span>
+                )}
+                <ChevronDown size={14} className={`transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
+              </button>
             </div>
 
             {/* Mobile: a single compact button opens a bottom sheet with
@@ -2392,6 +2645,13 @@ function AssetsTab({
               )}
             </button>
           </div>
+
+          {/* Desktop/tablet: the five Advanced filters, opened by the Advanced button. */}
+          {advancedOpen && (
+            <div className="hidden sm:grid sm:grid-cols-5 gap-3">
+              {advancedFilters()}
+            </div>
+          )}
         </>
       )}
 
@@ -2449,6 +2709,12 @@ function AssetsTab({
                 selected={selectedCurrencies}
                 onChange={setSelectedCurrencies}
               />
+              <div className="pt-2 border-t border-line-soft">
+                <p className="text-xs font-semibold text-ink mb-3 flex items-center gap-1.5">
+                  <SlidersHorizontal size={13} strokeWidth={2.25} /> Advanced
+                </p>
+                <div className="space-y-4">{advancedFilters(true)}</div>
+              </div>
             </div>
             <div className="px-5 pt-4 pb-5">
               <button
@@ -2516,7 +2782,11 @@ function AssetsTab({
                   type="button"
                   onClick={togglePrivacy}
                   aria-label={privacyMode ? 'Show amounts' : 'Hide amounts'}
-                  className="keep-round h-9 w-9 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+                  className={`keep-round h-9 w-9 rounded-full border flex items-center justify-center hover:text-ink transition-colors ${
+                    privacyMode
+                      ? 'border-transparent bg-slate-200 dark:bg-slate-700 text-ink'
+                      : 'border-line text-muted hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
                 >
                   {privacyMode ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
                 </button>
@@ -2551,7 +2821,11 @@ function AssetsTab({
                   type="button"
                   onClick={togglePrivacy}
                   aria-label={privacyMode ? 'Show amounts' : 'Hide amounts'}
-                  className="keep-round h-9 w-9 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+                  className={`keep-round h-9 w-9 rounded-full border flex items-center justify-center hover:text-ink transition-colors ${
+                    privacyMode
+                      ? 'border-transparent bg-slate-200 dark:bg-slate-700 text-ink'
+                      : 'border-line text-muted hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
                 >
                   {privacyMode ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
                 </button>
@@ -2791,12 +3065,12 @@ function AssetsTab({
                       <p className="text-sm font-semibold text-ink leading-snug break-words">{a.name}</p>
                       <p className="text-[11px] text-slate-600 mt-0.5 truncate flex items-center gap-1">
                         <span className="truncate">{subtitle}</span>
-                        {a.boughtWithoutAnalysis && (
+                        {isUnknownHolding(a) && (
                           <span title="Unknown" aria-label="Unknown" className="shrink-0 inline-flex">
                             <AlertTriangle size={13} className="text-red-500" />
                           </span>
                         )}
-                        {a.boughtWithoutAnalysis === false && (
+                        {isKnownHolding(a) && (
                           <span title="Known" aria-label="Known" className="shrink-0 inline-flex">
                             <CheckCircle2 size={13} className="text-emerald-600" />
                           </span>
@@ -2984,10 +3258,10 @@ function AssetsTab({
                         </Td>
                         <Td numeric className="font-normal text-ink-2">
                           {privacyMode ? PRIVACY_DOTS : qtyLabel}
-                          {a.boughtWithoutAnalysis && (
+                          {isUnknownHolding(a) && (
                             <AlertTriangle size={13} className="inline ml-1 text-red-500" aria-label="Unknown" />
                           )}
-                          {a.boughtWithoutAnalysis === false && (
+                          {isKnownHolding(a) && (
                             <CheckCircle2 size={13} className="inline ml-1 text-emerald-600" aria-label="Known" />
                           )}
                         </Td>
@@ -4428,7 +4702,7 @@ function HoldingDetailView({
               onBack();
             }}
             className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover active:scale-[0.98] transition ${
-              asset.boughtWithoutAnalysis === true ? 'border-2 border-red-500' : asset.boughtWithoutAnalysis === false ? 'border border-transparent' : 'border border-red-500'
+              asset.boughtWithoutAnalysis === true ? 'border-2 border-red-500' : 'border border-transparent'
             }`}
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/40">
@@ -4438,7 +4712,7 @@ function HoldingDetailView({
           </button>
           <button
             type="button"
-            aria-pressed={asset.boughtWithoutAnalysis === false}
+            aria-pressed={asset.boughtWithoutAnalysis !== true}
             onClick={() => {
               // Remember the choice (false = known) so the outline stays until "Unknown" is
               // tapped again, remove the red icon, then go back to the Wealth list.
@@ -4446,7 +4720,7 @@ function HoldingDetailView({
               onBack();
             }}
             className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover active:scale-[0.98] transition ${
-              asset.boughtWithoutAnalysis === false ? 'border-2 border-emerald-600' : asset.boughtWithoutAnalysis === true ? 'border border-transparent' : 'border border-emerald-600'
+              asset.boughtWithoutAnalysis !== true ? 'border-2 border-emerald-600' : 'border border-transparent'
             }`}
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950/40">
@@ -4528,6 +4802,18 @@ function BuySellDividendModal({
   const unitLabel = isWeightTracked ? 'grams' : 'units';
   const currentQty = asset.quantity ?? 0;
 
+  // The same stock can sit in several demat accounts at different costs. Each account keeps its own
+  // average cost, so a sale has to say which account it comes from (see utils/investmentPnl.ts).
+  const positions = useMemo(() => computeHoldingPnl(asset, undefined, false).accounts, [asset]);
+  const multiAccount = !isWeightTracked && positions.length > 1;
+  const accountLabel = (label: string) => label || 'No account set';
+  // Sell: which account to sell from ('' = not chosen yet). Buy: which account the new lot goes into.
+  const [sellFrom, setSellFrom] = useState('');
+  const [buyAccount, setBuyAccount] = useState(asset.institution ?? '');
+  const sellPosition = multiAccount ? positions.find((p) => p.key === sellFrom) : positions[0];
+  // How many units this sale can take: the chosen account's units when there are several accounts.
+  const sellLimit = multiAccount ? (sellPosition?.qty ?? 0) : currentQty;
+
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [amount, setAmount] = useState('');
@@ -4576,6 +4862,8 @@ function BuySellDividendModal({
       setDivNote('');
       setDate(toIsoDate());
       setAccountId('');
+      setSellFrom('');
+      setBuyAccount(asset.institution ?? '');
       setError('');
       setNewAccountOpen(false);
       setNewAccountName('');
@@ -4664,7 +4952,8 @@ function BuySellDividendModal({
           updatedAt: Date.now(),
         });
       } else {
-        const newLot = { id: newId(), date, quantity: qtyNum, price: priceNum };
+        // Firestore rejects undefined, so only include the account when one is set.
+        const newLot = { id: newId(), date, quantity: qtyNum, price: priceNum, ...(buyAccount.trim() ? { heldIn: buyAccount.trim() } : {}) };
         const lots = [...(asset.shareLots ?? []), newLot];
         const { remainingQty, avgBuyCost, investedValue } = computeHoldingPnl(
           { ...asset, shareLots: lots },
@@ -4696,17 +4985,27 @@ function BuySellDividendModal({
   const sellPriceNum = Number(price) || 0;
   const sellFeesNum = Math.max(0, Number(sellFees) || 0);
   const sellPreview = useMemo(() => {
-    if (mode !== 'sell' || sellQtyNum <= 0 || sellPriceNum <= 0 || sellQtyNum > currentQty + 0.0001) return null;
+    if (mode !== 'sell' || sellQtyNum <= 0 || sellPriceNum <= 0 || sellQtyNum > sellLimit + 0.0001) return null;
+    if (multiAccount && !sellPosition) return null;
     const gross = sellQtyNum * sellPriceNum;
     const net = gross - sellFeesNum;
-    const { avgBuyCost } = computeHoldingPnl(asset, undefined, false);
+    // Cost of what's sold = the average cost of the account it's sold from (not a blend of all accounts).
+    const avgBuyCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
     const costOfSold = sellQtyNum * avgBuyCost;
     const pnl = net - costOfSold;
     const hypothetical: Asset = {
       ...asset,
       saleLots: [
         ...(asset.saleLots ?? []),
-        { id: '__preview__', date, quantity: sellQtyNum, price: sellPriceNum, costBasis: avgBuyCost, fees: sellFeesNum },
+        {
+          id: '__preview__',
+          date,
+          quantity: sellQtyNum,
+          price: sellPriceNum,
+          costBasis: avgBuyCost,
+          fees: sellFeesNum,
+          ...(sellPosition?.label ? { heldIn: sellPosition.label } : {}),
+        },
       ],
     };
     const fy = financialYearOf(date);
@@ -4736,7 +5035,7 @@ function BuySellDividendModal({
       taxable: group !== 'slab',
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, sellQtyNum, sellPriceNum, sellFeesNum, date, asset, currentQty, slabRate]);
+  }, [mode, sellQtyNum, sellPriceNum, sellFeesNum, date, asset, sellLimit, sellPosition, multiAccount, slabRate]);
 
   const submitSell = async () => {
     const qtyNum = Number(qty);
@@ -4755,8 +5054,16 @@ function BuySellDividendModal({
       setError('Sale date cannot be in the future.');
       return;
     }
-    if (qtyNum > currentQty + 0.0001) {
-      setError(`You only hold ${currentQty} ${unitLabel}.`);
+    if (multiAccount && !sellPosition) {
+      setError('Pick the demat account you are selling from.');
+      return;
+    }
+    if (qtyNum > sellLimit + 0.0001) {
+      setError(
+        multiAccount
+          ? `You only hold ${sellLimit} ${unitLabel} in ${accountLabel(sellPosition?.label ?? '')}.`
+          : `You only hold ${currentQty} ${unitLabel}.`
+      );
       return;
     }
     if (accountId && !account) {
@@ -4775,7 +5082,8 @@ function BuySellDividendModal({
       // src/utils/investmentPnl.ts), which stays fixed forever afterward
       // even if later buys change the holding's current average.
       const proceeds = qtyNum * priceNum - feesNum;
-      const { avgBuyCost } = computeHoldingPnl(asset, undefined, false);
+      // The sale is priced at the average cost of the demat account it is sold from.
+      const avgBuyCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
       const saleLots = [
         ...(asset.saleLots ?? []),
         {
@@ -4784,6 +5092,7 @@ function BuySellDividendModal({
           quantity: qtyNum,
           price: priceNum,
           costBasis: avgBuyCost,
+          ...(sellPosition?.label ? { heldIn: sellPosition.label } : {}),
           // Firestore rejects undefined, so only include optional fields when set.
           ...(feesNum > 0 ? { fees: feesNum } : {}),
           ...(account ? { accountId: account.id } : {}),
@@ -4913,26 +5222,68 @@ function BuySellDividendModal({
               <label className="text-xs font-medium text-muted">Price per {isWeightTracked ? 'gram' : 'unit'}<RequiredMark /></label>
               <input type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 150" className={inputClass} />
             </div>
+            {!isWeightTracked && (
+              <div>
+                <label className="text-xs font-medium text-muted">Held in account (optional)</label>
+                <input
+                  list="buy-account-options"
+                  value={buyAccount}
+                  onChange={(e) => setBuyAccount(e.target.value)}
+                  placeholder="e.g. Zerodha, Groww"
+                  className={inputClass}
+                />
+                <datalist id="buy-account-options">
+                  {[...new Set([...positions.map((p) => p.label), asset.institution ?? '', ...COMMON_BROKERS].filter(Boolean))].map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+                {positions.length > 0 && (
+                  <p className="mt-1 text-xs text-muted">Each demat account keeps its own average cost.</p>
+                )}
+              </div>
+            )}
           </>
         )}
 
         {mode === 'sell' && (
           <>
+            {multiAccount && (
+              <div>
+                <label className="text-xs font-medium text-muted">Sell from account<RequiredMark /></label>
+                <CustomSelect
+                  value={sellFrom}
+                  onChange={(v) => {
+                    setSellFrom(v);
+                    setQty('');
+                  }}
+                  className={`${inputClass} bg-surface text-ink-2`}
+                  placeholder="Choose the demat account"
+                  options={positions.map((p) => ({
+                    value: p.key,
+                    label: `${accountLabel(p.label)} — ${p.qty} ${unitLabel} @ avg ${formatPreciseCurrency(p.avgCost, asset.currency)}`,
+                  }))}
+                />
+                <p className="mt-1 text-xs text-muted">
+                  The sale is priced at that account&apos;s own average cost, not a blend of all your accounts.
+                </p>
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium text-muted">
-                Quantity to sell ({unitLabel}) — you hold {currentQty}<RequiredMark />
+                Quantity to sell ({unitLabel}) — you hold {multiAccount ? (sellPosition ? sellLimit : 'units across several accounts') : currentQty}<RequiredMark />
               </label>
               <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 5" className={inputClass} autoFocus />
               <div className="mt-2 flex gap-2">
                 {[25, 50, 75, 100].map((pct) => {
-                  const pctQty = String(Math.round(currentQty * pct * 1e4 / 100) / 1e4);
+                  const pctQty = String(Math.round(sellLimit * pct * 1e4 / 100) / 1e4);
                   const selected = qty === pctQty;
                   return (
                     <button
                       key={pct}
                       type="button"
                       onClick={() => setQty(pctQty)}
-                      className={`px-2.5 py-1 rounded-full text-xs font-medium border text-slate-600 dark:text-slate-300 hover:bg-surface-hover outline-none transition-colors focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/25 active:border-brand-500 ${
+                      disabled={multiAccount && !sellPosition}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border disabled:opacity-40 text-slate-600 dark:text-slate-300 hover:bg-surface-hover outline-none transition-colors focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/25 active:border-brand-500 ${
                         selected ? 'border-brand-500 ring-2 ring-brand-500/25 text-brand-700' : 'border-line'
                       }`}
                     >
@@ -5717,7 +6068,7 @@ function AssetDetailsForm({
    *  header) and a Cancel button next to Save, instead of the wizard's
    *  "Back to asset type" link. */
   onClose?: () => void;
-  onSave: (a: Asset) => void;
+  onSave: (a: Asset) => void | Promise<void>;
 }) {
   // Some older saved assets carry an assetClass value from before the
   // taxonomy was reorganized, which no longer matches any known type. Left
@@ -5837,7 +6188,7 @@ function AssetDetailsForm({
         },
       ];
     }
-    return WEIGHT_TRACKED_CLASSES.has(startClass) ? [{ id: newId(), grams: '', amount: '' }] : [];
+    return WEIGHT_TRACKED_CLASSES.has(startClass) ? [{ id: newId(), date: initial ? undefined : toIsoDate(), grams: '', amount: '' }] : [];
   });
   const isWeightTracked = WEIGHT_TRACKED_CLASSES.has(assetClass);
 
@@ -5848,7 +6199,7 @@ function AssetDetailsForm({
   // quantity and the weighted-average cost are computed automatically.
   const isUnitTrackedClass = (c: AssetClass) => SYMBOL_ENABLED_CLASSES.has(c) && !SIP_CLASSES.has(c);
   const [shareLots, setShareLots] = useDraftState<
-    { id: string; date?: string; quantity: string; price: string }[]
+    { id: string; date?: string; quantity: string; price: string; heldIn?: string }[]
   >(draftKey, 'shareLots', () => {
     if (initial?.shareLots?.length) {
       // Oldest purchase first, so "Purchase 1" is always the earliest buy
@@ -5860,6 +6211,7 @@ function AssetDetailsForm({
         date: l.date,
         quantity: l.quantity?.toString() ?? '',
         price: l.price?.toString() ?? '',
+        heldIn: l.heldIn,
       }));
     }
     if (isUnitTrackedClass(startClass) && (initial?.quantity || initial?.avgCost)) {
@@ -5872,7 +6224,7 @@ function AssetDetailsForm({
         },
       ];
     }
-    return isUnitTrackedClass(startClass) ? [{ id: newId(), quantity: '', price: '' }] : [];
+    return isUnitTrackedClass(startClass) ? [{ id: newId(), date: initial ? undefined : toIsoDate(), quantity: '', price: '' }] : [];
   });
   const isUnitTracked = isUnitTrackedClass(assetClass);
   const totalShareQty = Math.round(
@@ -5899,12 +6251,13 @@ function AssetDetailsForm({
       name: initial?.name ?? '',
       assetClass,
       currency: initial?.currency ?? 'INR',
+      institution: institution.trim() || undefined,
       value: 0,
       updatedAt: Date.now(),
       shareLots: isUnitTracked
         ? shareLots
             .filter((l) => Number(l.quantity) > 0 && Number(l.price) > 0)
-            .map((l) => ({ id: l.id, date: l.date, quantity: Number(l.quantity) || 0, price: Number(l.price) || 0 }))
+            .map((l) => ({ id: l.id, date: l.date, quantity: Number(l.quantity) || 0, price: Number(l.price) || 0, ...(l.heldIn?.trim() ? { heldIn: l.heldIn.trim() } : {}) }))
         : undefined,
       purchaseLots: isWeightTracked
         ? purchaseLots
@@ -5920,8 +6273,19 @@ function AssetDetailsForm({
   const netShareAvgCost = isUnitTracked ? netHoldingFromForm.avgBuyCost : weightedAvgCost;
   const netShareInvested = isUnitTracked ? netHoldingFromForm.investedValue : totalShareInvested;
 
+  // The same stock can sit in more than one demat account at different costs, so once a holding has
+  // several purchases each one can say which account it is in (each account keeps its own average
+  // cost — see utils/investmentPnl.ts).
+  const showLotAccounts = isUnitTracked && (shareLots.length > 1 || shareLots.some((l) => !!l.heldIn?.trim()));
+  const accountSuggestions = [
+    ...new Set([
+      ...COMMON_BROKERS,
+      institution.trim(),
+      ...shareLots.map((l) => (l.heldIn ?? '').trim()),
+    ].filter(Boolean)),
+  ];
   const addShareLot = () =>
-    setShareLots((rows) => [...rows, { id: newId(), quantity: '', price: '' }]);
+    setShareLots((rows) => [...rows, { id: newId(), date: toIsoDate(), quantity: '', price: '' }]);
   // "Buy" from Holding details: add a fresh purchase row (or reuse a blank
   // one left over from an unsaved draft) and scroll it into view, once.
   const autoAddPurchaseRef = useRef(false);
@@ -5963,7 +6327,7 @@ function AssetDetailsForm({
   }, []);
   const removeShareLot = (id: string) =>
     setShareLots((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
-  const updateShareLot = (id: string, patch: Partial<{ date: string; quantity: string; price: string }>) =>
+  const updateShareLot = (id: string, patch: Partial<{ date: string; quantity: string; price: string; heldIn: string }>) =>
     setShareLots((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   // --- "Invest ₹100 in a $354 stock" — per-purchase amount-in-another-
@@ -6126,7 +6490,7 @@ function AssetDetailsForm({
   const totalPurchaseAmount = purchaseLots.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
 
   const addPurchaseLot = () =>
-    setPurchaseLots((rows) => [...rows, { id: newId(), grams: '', amount: '' }]);
+    setPurchaseLots((rows) => [...rows, { id: newId(), date: toIsoDate(), grams: '', amount: '' }]);
   const removePurchaseLot = (id: string) =>
     setPurchaseLots((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
   const updatePurchaseLot = (id: string, patch: Partial<{ date: string; grams: string; amount: string }>) =>
@@ -6661,8 +7025,10 @@ function AssetDetailsForm({
   // Guards against double taps (a second tap while the first save is still
   // going used to fire the save twice, or look like nothing happened).
   const submittingRef = useRef(false);
-  const submit = () => {
-    if (submittingRef.current) return;
+  // True while the save is being written, so the Save button (only) can show a spinner.
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (submittingRef.current || saving) return;
     setAttemptedSubmit(true);
     if (hasErrors) {
       if (buyDateMissing) {
@@ -6687,8 +7053,7 @@ function AssetDetailsForm({
       return;
     }
     submittingRef.current = true;
-    // Re-arm shortly after, so a failed save can be tapped again.
-    setTimeout(() => { submittingRef.current = false; }, 1500);
+    setSaving(true);
     const qty = quantity ? Number(quantity) : undefined;
     const avg = avgCost ? Number(avgCost) : undefined;
     const invested = investedValue
@@ -6699,7 +7064,8 @@ function AssetDetailsForm({
     const costBasis = sipProgress && sipProgress.totalInvested > 0 ? sipProgress.totalInvested : invested;
 
     clearDraft(draftKey);
-    onSave({
+    try {
+      await onSave({
       // Keep everything this form doesn't edit (household profile, sale history, SIP pause history,
       // account colour / icon, IPO details…) instead of dropping it on every save.
       ...(initial ?? {}),
@@ -6782,9 +7148,16 @@ function AssetDetailsForm({
               date: l.date || undefined,
               quantity: Number(l.quantity) || 0,
               price: Number(l.price) || 0,
+              // Firestore rejects undefined, so only keep the account when one is set.
+              ...(l.heldIn?.trim() ? { heldIn: l.heldIn.trim() } : {}),
             }))
         : undefined,
-    });
+      });
+    } finally {
+      // Re-arm so a failed save can be tapped again (on success the form closes).
+      submittingRef.current = false;
+      setSaving(false);
+    }
   };
 
   // Name + Currency, shown together as a pair — positioned right after the
@@ -7290,6 +7663,11 @@ function AssetDetailsForm({
                 </span>
               </p></div>
             <div className="space-y-2.5">
+              <datalist id="demat-account-options">
+                {accountSuggestions.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
               {shareLots.map((lot, i) => {
                 const mode = lotInputMode[lot.id] ?? 'qty';
                 const amtCurrency = lotAmountCurrency[lot.id] ?? otherCurrency;
@@ -7338,6 +7716,7 @@ function AssetDetailsForm({
                               qtyOrAmountFilled && mode === 'qty' ? `${lot.quantity} shares` : null,
                               qtyOrAmountFilled && mode === 'amount' ? `${lotAmount[lot.id]} ${amtCurrency}` : null,
                               priceFilled ? `@ ${formatPreciseCurrency(Number(priceRaw), priceCurrency)}` : null,
+                              showLotAccounts ? (lot.heldIn?.trim() || institution.trim() || null) : null,
                             ]
                               .filter(Boolean)
                               .join(' · ') || 'Not filled in yet'}
@@ -7438,6 +7817,17 @@ function AssetDetailsForm({
                         )}
                       </Field>
                     </div>
+                    {showLotAccounts && (
+                      <Field label="Held in account">
+                        <input
+                          list="demat-account-options"
+                          value={lot.heldIn ?? ''}
+                          onChange={(e) => updateShareLot(lot.id, { heldIn: e.target.value })}
+                          className={inputClass}
+                          placeholder={institution ? `${institution} (this holding's account)` : 'e.g. Zerodha, Groww'}
+                        />
+                      </Field>
+                    )}
                     {lotIncomplete && (
                       <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1">
                         <AlertTriangle size={12} className="shrink-0 mt-0.5" />
@@ -7531,7 +7921,7 @@ function AssetDetailsForm({
             onAdd={(parsed) =>
               setShareLots((rows) => {
                 // Replace a single untouched empty row instead of leaving it dangling.
-                const keep = rows.filter((r) => r.quantity !== '' || r.price !== '' || r.date);
+                const keep = rows.filter((r) => r.quantity !== '' || r.price !== '');
                 return [
                   ...keep,
                   ...parsed.map((l) => ({ id: newId(), date: l.date, quantity: l.quantity, price: l.price })),
@@ -8162,15 +8552,26 @@ function AssetDetailsForm({
           <button
             type="button"
             onClick={submit}
+            disabled={saving}
+            aria-busy={saving}
             style={{ touchAction: 'manipulation' }}
-            className="inline-flex items-center justify-center gap-2 h-11 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors flex-1 bg-brand-600 hover:bg-brand-700 text-white"
+            className="inline-flex items-center justify-center gap-2 h-11 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors flex-1 bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-80 disabled:cursor-wait"
           >
-            Save
+            {saving && <Loader2 size={16} className="animate-spin" />}
+            {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       ) : (
-        <button type="button" onClick={submit} style={{ touchAction: 'manipulation' }} className="inline-flex items-center justify-center gap-2 h-11 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors w-full bg-brand-600 hover:bg-brand-700 text-white">
-          Save Asset
+        <button
+          type="button"
+          onClick={submit}
+          disabled={saving}
+          aria-busy={saving}
+          style={{ touchAction: 'manipulation' }}
+          className="inline-flex items-center justify-center gap-2 h-11 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors w-full bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-80 disabled:cursor-wait"
+        >
+          {saving && <Loader2 size={16} className="animate-spin" />}
+          {saving ? 'Saving…' : 'Save Asset'}
         </button>
       )}
       </div>
@@ -8676,10 +9077,19 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
     if (chartPts.length === 0) return { min: 0, max: 1, ticks: [] as number[] };
     const lo = chartPts[0].t;
     const hi = chartPts[chartPts.length - 1].t;
-    const min = lo === hi ? lo - DAY_MS : lo;
+    // The axis covers the chosen range (3M / 6M / 1Y back from today), not just the span of the
+    // saved history, so each button shows a different timeline. With less history than the range,
+    // the line simply starts part-way along. "All" runs from the first saved day.
+    let rangeStart = lo;
+    if (range !== 'ALL') {
+      const d = new Date();
+      d.setMonth(d.getMonth() - (range === '3M' ? 3 : range === '6M' ? 6 : 12));
+      rangeStart = Math.min(lo, isoToMs(toIsoDate(d)));
+    }
+    const min = lo === hi && rangeStart === lo ? lo - DAY_MS : rangeStart;
     const max = lo === hi ? hi + DAY_MS : hi;
     return { min, max, ticks: niceTimeTicks(min, max, 6) };
-  }, [chartPts]);
+  }, [chartPts, range]);
   const chartYDomain = useMemo(() => paddedDomain(chartPts.map((p) => p.v)), [chartPts]);
 
   // Month-by-month change over the selected range. The first month is measured from the

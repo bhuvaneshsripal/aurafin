@@ -18,6 +18,14 @@
  * without ever needing to touch/shrink the original buy lots — so a
  * holding's full purchase history is permanent and auditable.
  *
+ * DEMAT ACCOUNTS: the same stock can sit in more than one demat account
+ * (Zerodha + Groww, say), bought at different prices. Each buy lot and sale
+ * carries the account it belongs to (`heldIn`, falling back to the holding's
+ * own `institution`), and the moving average is kept PER ACCOUNT. A sale is
+ * priced at the average cost of the account it was sold from — never a blend
+ * of every account — and what's left in each account keeps its own cost.
+ * Holdings that only ever use one account behave exactly as before.
+ *
  * IMPORTANT: selling a holding (see the Sell flow in Wealth.tsx) must
  * NEVER delete or mutate shareLots/purchaseLots. It should only ever
  * *append* a new entry to `asset.saleLots`. Remaining quantity is always
@@ -68,6 +76,8 @@ interface LotEvent {
   qty: number;
   price: number;
   fees: number;
+  /** Demat/broker account this buy or sale belongs to ('' = none recorded). */
+  heldIn: string;
   /** Only present on sell events — bank/cash account proceeds were credited to. */
   accountId?: string;
   /** Only on sell events — cost basis locked in when the sale was recorded. Used when there is no buy history to average from. */
@@ -80,11 +90,22 @@ interface LotEvent {
  *  behavior the rest of the app already uses for FIFO-style ordering. */
 function buildLotEvents(asset: Asset): LotEvent[] {
   const buys: LotEvent[] = [];
+  // A lot/sale with no explicit demat account belongs to the holding's own account.
+  const fallbackAccount = (asset.institution ?? '').trim();
+  const accountOf = (heldIn?: string) => (heldIn ?? '').trim() || fallbackAccount;
 
   if (asset.shareLots && asset.shareLots.length > 0) {
     asset.shareLots.forEach((l, i) => {
       if (l.quantity > 0) {
-        buys.push({ type: 'buy', id: l.id, date: l.date ?? `0000-${String(i).padStart(4, '0')}`, qty: l.quantity, price: l.price, fees: 0 });
+        buys.push({
+          type: 'buy',
+          id: l.id,
+          date: l.date ?? `0000-${String(i).padStart(4, '0')}`,
+          qty: l.quantity,
+          price: l.price,
+          fees: 0,
+          heldIn: accountOf(l.heldIn),
+        });
       }
     });
   } else if (asset.purchaseLots && asset.purchaseLots.length > 0) {
@@ -97,6 +118,7 @@ function buildLotEvents(asset: Asset): LotEvent[] {
           qty: l.grams,
           price: l.grams > 0 ? l.amount / l.grams : 0,
           fees: 0,
+          heldIn: fallbackAccount,
         });
       }
     });
@@ -110,6 +132,7 @@ function buildLotEvents(asset: Asset): LotEvent[] {
       qty: asset.quantity,
       price,
       fees: 0,
+      heldIn: fallbackAccount,
     });
   }
 
@@ -122,11 +145,25 @@ function buildLotEvents(asset: Asset): LotEvent[] {
       qty: l.quantity,
       price: l.price,
       fees: l.fees ?? 0,
+      heldIn: accountOf(l.heldIn),
       accountId: l.accountId,
       costBasis: l.costBasis,
     }));
 
   return [...buys, ...sells].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Case-insensitive identity of a demat account label ("Zerodha" === "zerodha "). */
+export const accountKey = (label?: string): string => (label ?? '').trim().toLowerCase();
+
+/** What one demat account currently holds of this stock, at its own average cost. */
+export interface AccountPosition {
+  key: string;
+  /** Display label as first entered ('' when no account was recorded). */
+  label: string;
+  qty: number;
+  avgCost: number;
+  investedValue: number;
 }
 
 export interface RealizedSaleDetail {
@@ -140,6 +177,8 @@ export interface RealizedSaleDetail {
   realizedPnl: number;
   realizedPnlPercent: number | undefined;
   fees: number;
+  /** Demat account the shares were sold from, when one was recorded. */
+  heldIn?: string;
 }
 
 export type HoldingStatus = 'active' | 'partial' | 'sold';
@@ -191,7 +230,9 @@ export interface HoldingPnl {
   lifetimeReturnPercent: number | undefined;
 
   sales: RealizedSaleDetail[];
-  buyLots: { id: string; date?: string; qty: number; price: number; amount: number }[];
+  buyLots: { id: string; date?: string; qty: number; price: number; amount: number; heldIn?: string }[];
+  /** What each demat account still holds, each at its own average cost (only accounts with units left). */
+  accounts: AccountPosition[];
 }
 
 /**
@@ -204,8 +245,49 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
   const unitLabel = isWeightTracked ? 'g' : 'units';
   const events = buildLotEvents(asset);
 
-  let heldQty = 0;
-  let avgCost = 0;
+  // One running position per demat account — see "DEMAT ACCOUNTS" in the module docs.
+  const positions = new Map<string, { label: string; qty: number; avg: number }>();
+  const heldTotal = () => {
+    let q = 0;
+    for (const p of positions.values()) q += p.qty;
+    return q;
+  };
+  const blendedAvg = () => {
+    let q = 0;
+    let cost = 0;
+    for (const p of positions.values()) {
+      q += p.qty;
+      cost += p.qty * p.avg;
+    }
+    return q > 0 ? cost / q : 0;
+  };
+  /** Takes `qty` out of the named account first (at that account's own average cost). If that
+   *  account doesn't hold enough (e.g. an old sale with no account recorded), the rest is taken
+   *  pro-rata from the other accounts at their average costs. Returns the cost of what was sold. */
+  const consume = (key: string, qty: number): number => {
+    let remaining = qty;
+    let cost = 0;
+    const own = positions.get(key);
+    if (own && own.qty > 0) {
+      const take = Math.min(own.qty, remaining);
+      cost += take * own.avg;
+      own.qty -= take;
+      remaining -= take;
+    }
+    if (remaining > 1e-12) {
+      const others = [...positions.values()].filter((p) => p.qty > 0);
+      const total = others.reduce((s, p) => s + p.qty, 0);
+      const target = remaining;
+      for (const p of others) {
+        const take = Math.min(p.qty, (target * p.qty) / total);
+        cost += take * p.avg;
+        p.qty -= take;
+      }
+    }
+    return cost;
+  };
+
+  let lastAvgCost = 0;
   let totalBoughtQty = 0;
   let totalBoughtAmount = 0;
   let totalSoldQty = 0;
@@ -213,28 +295,37 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
   let totalCostOfSold = 0;
   const sales: RealizedSaleDetail[] = [];
   const buyLots: HoldingPnl['buyLots'] = [];
+  const hasBuys = events.some((e) => e.type === 'buy');
 
   for (const ev of events) {
     if (ev.type === 'buy') {
-      const newQty = heldQty + ev.qty;
-      avgCost = newQty > 0 ? (heldQty * avgCost + ev.qty * ev.price) / newQty : 0;
-      heldQty = newQty;
+      const key = accountKey(ev.heldIn);
+      const pos = positions.get(key) ?? { label: ev.heldIn, qty: 0, avg: 0 };
+      const newQty = pos.qty + ev.qty;
+      pos.avg = newQty > 0 ? (pos.qty * pos.avg + ev.qty * ev.price) / newQty : 0;
+      pos.qty = newQty;
+      positions.set(key, pos);
       totalBoughtQty += ev.qty;
       totalBoughtAmount += ev.qty * ev.price;
-      buyLots.push({ id: ev.id, date: ev.date.startsWith('0000') ? undefined : ev.date, qty: ev.qty, price: ev.price, amount: ev.qty * ev.price });
+      buyLots.push({
+        id: ev.id,
+        date: ev.date.startsWith('0000') ? undefined : ev.date,
+        qty: ev.qty,
+        price: ev.price,
+        amount: ev.qty * ev.price,
+        ...(ev.heldIn ? { heldIn: ev.heldIn } : {}),
+      });
     } else {
       // Sell — cap at what's actually held so a stray/duplicate record
       // can't drive remaining quantity negative.
       // With no buy history at all (e.g. a sale recorded against a holding
       // whose purchase lots were removed), there is nothing to cap against,
       // so keep the sale as recorded and use its stored cost basis.
-      const hasBuys = events.some((e) => e.type === 'buy');
-      const qty = hasBuys ? Math.min(ev.qty, heldQty + EPS) : ev.qty;
-      const costBasis = hasBuys ? avgCost : ev.costBasis ?? 0;
-      const costOfSold = qty * costBasis;
+      const qty = hasBuys ? Math.min(ev.qty, heldTotal() + EPS) : ev.qty;
+      const costOfSold = hasBuys ? consume(accountKey(ev.heldIn), qty) : qty * (ev.costBasis ?? 0);
+      const costBasis = qty > 0 ? costOfSold / qty : 0;
       const saleValue = qty * ev.price - ev.fees;
       const realizedPnl = saleValue - costOfSold;
-      heldQty = Math.max(0, heldQty - qty);
       totalSoldQty += qty;
       totalSaleProceeds += saleValue;
       totalCostOfSold += costOfSold;
@@ -249,13 +340,27 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
         realizedPnl,
         realizedPnlPercent: costOfSold > 0 ? (realizedPnl / costOfSold) * 100 : undefined,
         fees: ev.fees,
+        ...(ev.heldIn ? { heldIn: ev.heldIn } : {}),
       });
-      // avgCost of what remains is unaffected by a sale.
+      // The average cost of what remains in each account is unaffected by a sale.
     }
+    if (heldTotal() > 1e-9) lastAvgCost = blendedAvg();
   }
 
+  const heldQty = heldTotal();
+  // Cost of everything still held = each account's units at that account's own average cost.
+  const avgCost = heldQty > 1e-9 ? blendedAvg() : lastAvgCost;
   const remainingQty = Math.round(heldQty * 1e6) / 1e6;
   const investedValue = remainingQty * avgCost;
+  const accounts: AccountPosition[] = [...positions.entries()]
+    .filter(([, p]) => p.qty > EPS)
+    .map(([key, p]) => ({
+      key,
+      label: p.label,
+      qty: Math.round(p.qty * 1e6) / 1e6,
+      avgCost: p.avg,
+      investedValue: p.qty * p.avg,
+    }));
   const currentValue = currentPrice !== undefined ? remainingQty * currentPrice : investedValue;
   const unrealizedPnl = currentPrice !== undefined ? currentValue - investedValue : undefined;
   const unrealizedPnlPercent =
@@ -294,6 +399,7 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
     lifetimeReturnPercent,
     sales,
     buyLots,
+    accounts,
   };
 }
 
@@ -357,6 +463,7 @@ export function computeGenericHoldingPnl(
     lifetimeReturnPercent: unrealizedPnlPercent,
     sales: [],
     buyLots: [],
+    accounts: [],
   };
 }
 

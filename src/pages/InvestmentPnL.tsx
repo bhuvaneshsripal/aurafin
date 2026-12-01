@@ -755,13 +755,31 @@ function AssetDetailModal({
             </p>
           </div>
 
+          {h.accounts.length > 1 && (
+            <div>
+              <h4 className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mb-2">Held by account</h4>
+              <MiniTable
+                rows={h.accounts.map((a) => [a.label || 'No account set', `${hideNumber(a.qty.toLocaleString(undefined, { maximumFractionDigits: 4 }))}`, fmt(a.avgCost, currency, privacy, true), fmt(a.investedValue, currency, privacy)])}
+                headers={['Account', 'Qty', 'Avg. cost', 'Invested']}
+              />
+              <p className="text-[11.5px] text-muted mt-1.5">Each demat account keeps its own average cost, and a sale uses the cost of the account it was sold from.</p>
+            </div>
+          )}
+
           {h.buyLots.length > 0 && (
             <div>
               <h4 className="text-[13px] font-semibold text-slate-800 dark:text-slate-200 mb-2">Purchase History</h4>
-              <MiniTable
-                rows={h.buyLots.map((l) => [formatShortDate(l.date), `${hideNumber(l.qty.toLocaleString(undefined, { maximumFractionDigits: 4 }))}`, fmt(l.price, currency, privacy, true), fmt(l.amount, currency, privacy)])}
-                headers={['Date', 'Qty', 'Price', 'Amount']}
-              />
+              {h.buyLots.some((l) => l.heldIn) ? (
+                <MiniTable
+                  rows={h.buyLots.map((l) => [formatShortDate(l.date), l.heldIn || '—', `${hideNumber(l.qty.toLocaleString(undefined, { maximumFractionDigits: 4 }))}`, fmt(l.price, currency, privacy, true), fmt(l.amount, currency, privacy)])}
+                  headers={['Date', 'Account', 'Qty', 'Price', 'Amount']}
+                />
+              ) : (
+                <MiniTable
+                  rows={h.buyLots.map((l) => [formatShortDate(l.date), `${hideNumber(l.qty.toLocaleString(undefined, { maximumFractionDigits: 4 }))}`, fmt(l.price, currency, privacy, true), fmt(l.amount, currency, privacy)])}
+                  headers={['Date', 'Qty', 'Price', 'Amount']}
+                />
+              )}
             </div>
           )}
 
@@ -782,7 +800,10 @@ function AssetDetailModal({
                   <tbody>
                     {h.sales.map((s) => (
                       <tr key={s.id} className="border-t border-line-soft">
-                        <td className="px-1 py-1.5 font-numeric text-left text-slate-500">{formatShortDate(s.date)}</td>
+                        <td className="px-1 py-1.5 font-numeric text-left text-slate-500">
+                          {formatShortDate(s.date)}
+                          {s.heldIn && <span className="block text-[11px] text-slate-400">{s.heldIn}</span>}
+                        </td>
                         <td className="px-1 py-1.5 font-numeric text-right text-slate-800 dark:text-slate-200">
                           {hideNumber(s.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 }))}
                         </td>

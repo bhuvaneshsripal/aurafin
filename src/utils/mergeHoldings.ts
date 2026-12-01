@@ -97,15 +97,28 @@ function lotsOf(a: Asset): NonNullable<Asset['shareLots']> {
  */
 export function mergeHoldings(primary: Asset, others: Asset[]): Asset {
   const all = [primary, ...others];
+  // Same stock in two demat accounts (Zerodha + Groww) folds into one row, but every lot and sale
+  // keeps the account it came from, so each account stays on its own average cost. A row with no
+  // account recorded is treated as the primary's account (adding more of a stock you already hold).
+  const primaryAccount = primary.institution?.trim() || undefined;
+  const accountFor = (a: Asset, heldIn?: string) => heldIn?.trim() || a.institution?.trim() || primaryAccount;
   const seen = new Set<string>();
-  const shareLots = all.flatMap(lotsOf).map((l) => {
-    const id = seen.has(l.id) ? crypto.randomUUID() : l.id;
-    seen.add(id);
-    return { ...l, id };
-  });
+  const shareLots = all
+    .flatMap((a) => lotsOf(a).map((l) => ({ ...l, heldIn: accountFor(a, l.heldIn) })))
+    .map((l) => {
+      const id = seen.has(l.id) ? crypto.randomUUID() : l.id;
+      seen.add(id);
+      const { heldIn, ...rest } = l;
+      return { ...rest, id, ...(heldIn ? { heldIn } : {}) };
+    });
   // Oldest purchase first (stable, so undated lots keep their order).
   shareLots.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
-  const saleLots = all.flatMap((a) => a.saleLots ?? []);
+  const saleLots = all.flatMap((a) =>
+    (a.saleLots ?? []).map((s) => {
+      const heldIn = accountFor(a, s.heldIn);
+      return heldIn ? { ...s, heldIn } : s;
+    })
+  );
   const notes = [...new Set(all.map((a) => a.notes?.trim()).filter((n): n is string => !!n))].join('\n');
 
   const merged: Asset = {

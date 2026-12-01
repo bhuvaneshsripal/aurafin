@@ -85,7 +85,7 @@ export default function Topbar() {
           <button
             onClick={togglePrivacy}
             title={privacyMode ? 'Show amounts' : 'Hide amounts'}
-            className={`tap-scale h-10 w-10 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800${privacyMode ? ' bg-slate-100 dark:bg-slate-800' : ''} shrink-0`}
+            className={`tap-scale h-10 w-10 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800${privacyMode ? ' bg-slate-200 dark:bg-slate-700 !text-ink' : ''} shrink-0`}
           >
             {privacyMode ? <EyeOff size={20} /> : <Eye size={20} />}
           </button>
@@ -168,7 +168,7 @@ export default function Topbar() {
           <button
             onClick={togglePrivacy}
             title={privacyMode ? 'Show amounts' : 'Hide amounts'}
-            className={`tap-scale h-10 w-10 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800${privacyMode ? ' bg-slate-100 dark:bg-slate-800' : ''}`}
+            className={`tap-scale h-10 w-10 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800${privacyMode ? ' bg-slate-200 dark:bg-slate-700 !text-ink' : ''}`}
           >
             {privacyMode ? <EyeOff size={20} /> : <Eye size={20} />}
           </button>

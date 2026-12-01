@@ -14,6 +14,7 @@ import { parseSpreadsheetFile, rowsToAssets, type ParsedRow, type ParseOptions }
 import { fetchLiveQuotes, type LiveQuoteDetail } from '../utils/marketPrices';
 import { formatCurrency, formatPreciseCurrency, hideNumber } from '../utils/privateFormat';
 import { ASSET_TAXONOMY } from '../utils/taxonomy';
+import { withDefaultKnown } from '../utils/holdingKnown';
 import { exportToCsv, exportToXlsx, IMPORT_TEMPLATE_ROWS } from '../utils/exportCsv';
 import { takePendingImportFile } from '../utils/pendingImportFile';
 import type { AssetClass } from '../types';
@@ -372,7 +373,9 @@ export default function Import() {
       // the Add Asset form does — otherwise they have no owner and don't show
       // up when a specific profile is selected. Holdings that already belong to
       // a profile keep it.
-      const stamped = activeProfileId ? assets.map((a) => (a.profileId ? a : { ...a, profileId: activeProfileId })) : assets;
+      const withProfile = activeProfileId ? assets.map((a) => (a.profileId ? a : { ...a, profileId: activeProfileId })) : assets;
+      // Imported stocks/ETFs start as "Known" so their marker is never empty.
+      const stamped = withProfile.map(withDefaultKnown);
       await bulkUpsertDocs(user, 'assets', stamped);
       setImportResult({ updated: updatedCount, added: addedCount });
       setStatus('done');

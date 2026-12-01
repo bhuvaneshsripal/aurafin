@@ -9,7 +9,7 @@
  * easy to update when the law changes.
  */
 import type { Asset, AssetClass } from '../types';
-import type { HoldingPnl } from './investmentPnl';
+import { accountKey, type HoldingPnl } from './investmentPnl';
 
 export type TaxGroup = 'equity' | 'long24' | 'crypto' | 'slab';
 
@@ -97,23 +97,20 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
   const a: Asset = h.asset;
   const group = taxGroupOf(a.assetClass);
   const rule = TAX_RULES[group];
-  type Ev = { t: 'buy' | 'sell'; date: string | undefined; sort: string; qty: number; price: number; fees: number };
+  type Ev = { t: 'buy' | 'sell'; date: string | undefined; sort: string; qty: number; price: number; fees: number; acct: string };
   const evs: Ev[] = [
-    ...h.buyLots.map((l, i) => ({ t: 'buy' as const, date: l.date, sort: l.date ?? `0000-${String(i).padStart(4, '0')}`, qty: l.qty, price: l.price, fees: 0 })),
-    ...h.sales.map((s, i) => ({ t: 'sell' as const, date: s.date, sort: s.date ?? `9999-${String(i).padStart(4, '0')}`, qty: s.quantity, price: s.sellPrice, fees: s.fees })),
+    ...h.buyLots.map((l, i) => ({ t: 'buy' as const, date: l.date, sort: l.date ?? `0000-${String(i).padStart(4, '0')}`, qty: l.qty, price: l.price, fees: 0, acct: accountKey(l.heldIn) })),
+    ...h.sales.map((s, i) => ({ t: 'sell' as const, date: s.date, sort: s.date ?? `9999-${String(i).padStart(4, '0')}`, qty: s.quantity, price: s.sellPrice, fees: s.fees, acct: accountKey(s.heldIn) })),
   ].sort((x, y) => (x.sort === y.sort ? (x.t === 'buy' ? -1 : 1) : x.sort.localeCompare(y.sort)));
 
-  const open: OpenLot[] = [];
   const realised: GainSlice[] = [];
-  for (const e of evs) {
-    if (e.t === 'buy') {
-      open.push({ date: e.date, qty: e.qty, price: e.price });
-      continue;
-    }
-    let remaining = e.qty;
+
+  /** Consumes up to `want` units from one account's open lots, oldest first; returns what is still unmatched. */
+  const drainFifo = (lots: OpenLot[], want: number, e: Ev): number => {
+    let remaining = want;
     const feePerUnit = e.qty > 0 ? e.fees / e.qty : 0;
-    while (remaining > 1e-9 && open.length > 0) {
-      const lot = open[0];
+    while (remaining > 1e-9 && lots.length > 0) {
+      const lot = lots[0];
       const take = Math.min(lot.qty, remaining);
       const days = lot.date && e.date ? daysBetween(lot.date, e.date) : undefined;
       const assumed = days === undefined;
@@ -139,9 +136,31 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
       });
       lot.qty -= take;
       remaining -= take;
-      if (lot.qty <= 1e-9) open.shift();
+      if (lot.qty <= 1e-9) lots.shift();
+    }
+    return remaining;
+  };
+
+  // FIFO is applied per demat account: a sale only consumes lots bought in the account it was
+  // sold from (older lots in another account stay open). If that account doesn't hold enough
+  // (e.g. an older sale with no account recorded), the rest spills into the other accounts.
+  const queues = new Map<string, OpenLot[]>();
+  for (const e of evs) {
+    if (e.t === 'buy') {
+      const q = queues.get(e.acct) ?? [];
+      q.push({ date: e.date, qty: e.qty, price: e.price });
+      queues.set(e.acct, q);
+      continue;
+    }
+    let remaining = e.qty;
+    for (const acct of [e.acct, ...[...queues.keys()].filter((k) => k !== e.acct)]) {
+      const lots = queues.get(acct);
+      if (!lots) continue;
+      remaining = drainFifo(lots, remaining, e);
+      if (remaining <= 1e-9) break;
     }
   }
+  const open = [...queues.values()].flat().sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''));
   return { realised, open };
 }
 

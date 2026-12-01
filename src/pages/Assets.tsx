@@ -8,6 +8,7 @@ import Modal from '../components/Modal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import type { Asset, AssetClass } from '../types';
 import { ASSET_CLASS_LABELS, formatCurrency } from '../utils/currency';
+import { withDefaultKnown } from '../utils/holdingKnown';
 import CurrencySelect from '../components/CurrencySelect';
 import CustomSelect from '../components/CustomSelect';
 import { inputClasses, RequiredMark } from '../components/ui';
@@ -54,7 +55,7 @@ export default function Assets() {
 
   const handleSave = async (asset: Asset) => {
     if (!user) return;
-    await upsertDoc(user, 'assets', asset);
+    await upsertDoc(user, 'assets', withDefaultKnown(asset));
     setModalOpen(false);
   };
 
