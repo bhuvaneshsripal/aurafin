@@ -1147,19 +1147,18 @@ input.global-search-input:focus,
   transition-duration: 160ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-:is(button, a[href], [role="tab"], [role="menuitem"], summary, label[for]):not(
+:is(button):not(
     :disabled,
     [aria-disabled="true"],
+    [role="tab"],
+    [role="menuitem"],
     .tap-scale,
+    .w-full,
     [draggable="true"]
   ):active {
   scale: 0.96;
 }
-/* Wide tappable rows / cards: a subtler press so they don't look like they shrink. */
-:is([role="button"], .cursor-pointer):not(:disabled, [aria-disabled="true"], .tap-scale, [draggable="true"]):active {
-  scale: 0.985;
-  opacity: 0.92;
-}
+/* Wide tappable rows / cards, tabs, menu items, links: no press animation. */
 @media (prefers-reduced-motion: reduce) {
   :is(button, a[href], [role="button"], [role="tab"], [role="menuitem"], summary, select, label[for], .cursor-pointer) {
     transition-duration: 1ms;

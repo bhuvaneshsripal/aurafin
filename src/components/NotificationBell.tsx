@@ -462,7 +462,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
               <button
                 type="button"
                 onClick={enablePopups}
-                className="tap-scale mx-4 mt-4 w-[calc(100%-2rem)] flex items-center gap-3 rounded-2xl bg-primary-soft px-3.5 py-3 text-left"
+                className="mx-4 mt-4 w-[calc(100%-2rem)] flex items-center gap-3 rounded-2xl bg-primary-soft px-3.5 py-3 text-left"
               >
                 <span className="h-9 w-9 shrink-0 rounded-full bg-surface flex items-center justify-center text-primary-ink">
                   <BellRing size={17} />

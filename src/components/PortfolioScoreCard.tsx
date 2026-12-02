@@ -5,7 +5,7 @@ import InfoTip from './ui/InfoTip';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
 import { useSectorTargetsStore } from '../store/sectorTargetsStore';
 import { useUiStore } from '../store/uiStore';
-import { PRIVACY_DOTS } from '../utils/currency';
+import { PRIVACY_DOTS, maskAmount } from '../utils/currency';
 import { computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioScore, type Band, type Criterion, type Finding } from '../utils/portfolioScore';
 import { customSectorDefs, isSectorAsset } from '../utils/sectors';
@@ -26,7 +26,7 @@ const BANDS: Band[] = ['less', 'adequate', 'more'];
 
 /** Points shown for a check: rounded up to a whole number, like the original score. */
 const shownPoints = (c: Criterion) => Math.min(c.max, Math.ceil(c.score - 1e-9));
-const findingText = (f: Finding) => `${f.label} (${f.detail})${f.suffix ?? ''}`;
+const ACTION_WORD = { add: 'add about', trim: 'trim about', review: 'value' } as const;
 
 /**
  * Portfolio score — one 0-100 number for your stocks & ETFs, with the seven
@@ -64,6 +64,9 @@ export default function PortfolioScoreCard({
 
   if (!score.hasData) return null;
   const hide = (s: string) => (privacyMode ? PRIVACY_DOTS : s);
+  const money = (v: number) => maskAmount(Math.round(v / 100) * 100, currency, false, { fractionDigits: 0 });
+  const findingText = (f: Finding) =>
+    `${f.label} (${f.detail})${f.suffix ?? ''}${f.action ? ` · ${ACTION_WORD[f.action.kind]} ${money(f.action.amount)}` : ''}`;
 
   return (
     <Card padding="lg">
@@ -133,7 +136,15 @@ export default function PortfolioScoreCard({
                           <div key={band} className="flex gap-3">
                             <dt className="w-[4.5rem] shrink-0 text-muted">{BAND_LABEL[band]}:</dt>
                             <dd className={`min-w-0 ${group.length === 0 ? 'text-muted' : FINDING_TEXT[band === 'adequate' ? 'good' : 'bad']}`}>
-                              {group.length === 0 ? 'None' : hide(group.map(findingText).join(', '))}
+                              {group.length === 0 ? (
+                                'None'
+                              ) : (
+                                <ul className="space-y-0.5">
+                                  {group.map((f) => (
+                                    <li key={f.label}>{hide(findingText(f))}</li>
+                                  ))}
+                                </ul>
+                              )}
                             </dd>
                           </div>
                         );
@@ -141,9 +152,15 @@ export default function PortfolioScoreCard({
                     </dl>
                   ) : (
                     <p className={`text-xs ${FINDING_TEXT.bad}`}>
-                      {c.listPrefix ? `${c.listPrefix} ` : ''}
-                      {hide(c.findings.map(findingText).join(', '))}
+                      {c.listPrefix ? `${c.listPrefix}` : ''}
                     </p>
+                  )}
+                  {c.findings.length > 0 && !c.findings.some((f) => f.band) && (
+                    <ul className={`space-y-0.5 text-xs ${FINDING_TEXT.bad}`}>
+                      {c.findings.map((f) => (
+                        <li key={f.label}>{hide(findingText(f))}</li>
+                      ))}
+                    </ul>
                   )}
                   <p className="text-[11px] text-muted">{c.how}</p>
                 </div>

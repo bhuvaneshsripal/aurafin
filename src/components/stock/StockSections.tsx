@@ -275,7 +275,7 @@ function GrowthTable({ revenue, profit }: { revenue: GrowthFigures; profit: Grow
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={open ? 'Collapse growth details' : 'Expand growth details'}
-        className="tap-scale flex w-full items-center justify-between rounded-lg py-1 text-[12px] font-medium tracking-[0.08em] text-muted hover:text-ink"
+        className="flex w-full items-center justify-between rounded-lg py-1 text-[12px] font-medium tracking-[0.08em] text-muted hover:text-ink"
       >
         <span>GROWTH DETAILS</span>
         <ChevronDown size={18} strokeWidth={2.25} className={cn('transition-transform duration-200', open && 'rotate-180')} />

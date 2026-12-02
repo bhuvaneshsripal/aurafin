@@ -412,7 +412,7 @@ export default function HighVolume() {
               <button
                 type="button"
                 onClick={() => setLimit(rows.length)}
-                className="tap-scale h-10 rounded-full px-3 text-sm font-medium text-primary-ink hover:underline"
+                className="h-10 rounded-full px-3 text-sm font-medium text-primary-ink hover:underline"
               >
                 Show all ({(rows.length - visible.length).toLocaleString('en-IN')} left)
               </button>

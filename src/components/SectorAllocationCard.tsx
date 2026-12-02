@@ -109,7 +109,7 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="tap-scale inline-flex items-center gap-1 text-xs font-medium text-primary-ink hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary-ink hover:underline"
             >
               <SlidersHorizontal size={13} /> Targets
             </button>

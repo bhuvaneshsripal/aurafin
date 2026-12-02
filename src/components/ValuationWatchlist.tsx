@@ -172,7 +172,7 @@ export default function ValuationWatchlist({
                 <button
                   type="button"
                   onClick={() => onOpen(w)}
-                  className="tap-scale h-full w-full rounded-2xl border border-line bg-surface p-4 pr-10 text-left shadow-card transition-colors hover:bg-surface-hover"
+                  className="h-full w-full rounded-2xl border border-line bg-surface p-4 pr-10 text-left shadow-card transition-colors hover:bg-surface-hover"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-semibold text-ink">

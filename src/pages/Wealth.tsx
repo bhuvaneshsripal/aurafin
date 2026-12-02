@@ -813,7 +813,7 @@ function TypeTile({
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-2.5 border border-line rounded-xl px-2.5 py-2.5 min-h-[56px] text-left bg-slate-50/80 dark:bg-slate-800/40 transition-all active:scale-[0.98] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 ${accent.hoverBorder} ${accent.ring}`}
+      className={`flex items-center gap-2.5 border border-line rounded-xl px-2.5 py-2.5 min-h-[56px] text-left bg-slate-50/80 dark:bg-slate-800/40 transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 ${accent.hoverBorder} ${accent.ring}`}
     >
       <span className={`flex items-center justify-center w-8 h-8 rounded-lg shrink-0 ${accent.bg} ${accent.text}`}>
         <Icon size={16} />
@@ -969,7 +969,7 @@ function FilterDropdown({
   const anySelected = selected.length > 0 || extraSelected.length > 0;
 
   return (
-    <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[150px]" ref={ref}>
+    <div className={`relative w-full min-w-0 sm:min-w-[150px] ${anySelected ? 'sm:flex-[2]' : 'sm:flex-1'}`} ref={ref}>
       <span className="text-xs font-medium text-muted mb-1 block">{label}</span>
       <button
         type="button"
@@ -980,7 +980,7 @@ function FilterDropdown({
           open ? 'border-brand-500 ring-2 ring-brand-500/15' : 'border-line hover:border-slate-300'
         }`}
       >
-        <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap sm:overflow-hidden flex-1 min-w-0">
           {!anySelected ? (
             <span className="text-faint text-sm truncate">{placeholder}</span>
           ) : (
@@ -990,7 +990,7 @@ function FilterDropdown({
               return (
                 <span
                   key={v}
-                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate"
+                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate sm:shrink-0"
                 >
                   {opt?.icon}
                   {opt?.label ?? v}
@@ -1012,7 +1012,7 @@ function FilterDropdown({
               return (
                 <span
                   key={`x-${v}`}
-                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate"
+                  className="inline-flex items-center gap-1 bg-primary-soft text-primary-ink text-xs font-semibold pl-2.5 pr-1 py-1 rounded-full max-w-full truncate sm:shrink-0"
                 >
                   {opt?.icon}
                   {opt?.label ?? v}
@@ -1086,7 +1086,7 @@ function FilterDropdown({
                             role="checkbox"
                             aria-checked={on}
                             onClick={() => toggleExtra(x.value)}
-                            className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-sm font-medium transition-all active:scale-[0.97] ${
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-sm font-medium transition-all ${
                               on
                                 ? unknown
                                   ? 'border-red-500 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 shadow-sm'
@@ -2604,9 +2604,8 @@ function AssetsTab({
           <TabNav tab={tab} setTab={setTab} />
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Desktop/tablet: the filters sit two to a line (Category + Type, then Tags + Currency),
-                with the Advanced button on the line after. */}
-            <div className="hidden sm:grid sm:grid-cols-2 sm:items-end gap-3 flex-1 max-w-3xl">
+            {/* Desktop/tablet: Category, Type, Tags, Currency and Advanced all on one line. */}
+            <div className="hidden sm:flex sm:items-end gap-3 flex-1">
               <FilterDropdown
                 label="Filter"
                 placeholder="Category"
@@ -2638,7 +2637,7 @@ function AssetsTab({
                 type="button"
                 onClick={() => setAdvancedOpen((o) => !o)}
                 aria-expanded={advancedOpen}
-                className={`shrink-0 min-h-10 justify-self-start inline-flex items-center gap-1.5 border rounded-xl px-3.5 bg-surface text-sm font-medium shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
+                className={`shrink-0 min-h-10 inline-flex items-center gap-1.5 border rounded-xl px-3.5 bg-surface text-sm font-medium shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
                   advancedOpen || advancedFilterCount > 0 ? 'border-brand-500 text-brand-700 dark:text-brand-400' : 'border-line text-ink hover:border-slate-300'
                 }`}
               >
@@ -4741,7 +4740,7 @@ function HoldingDetailView({
               if (asset.boughtWithoutAnalysis !== true) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: true, updatedAt: Date.now() });
               onBack();
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover active:scale-[0.98] transition ${
+            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover transition ${
               asset.boughtWithoutAnalysis === true ? 'border-2 border-red-500' : 'border border-transparent'
             }`}
           >
@@ -4759,7 +4758,7 @@ function HoldingDetailView({
               if (asset.boughtWithoutAnalysis !== false) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: false, updatedAt: Date.now() });
               onBack();
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover active:scale-[0.98] transition ${
+            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover transition ${
               asset.boughtWithoutAnalysis !== true ? 'border-2 border-emerald-600' : 'border border-transparent'
             }`}
           >

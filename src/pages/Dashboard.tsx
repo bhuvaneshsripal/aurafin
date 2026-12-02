@@ -4,6 +4,7 @@ import PinnedChartTooltip from '../components/PinnedChartTooltip';
 import { isFullySold, computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioXirr, MIN_XIRR_DAYS } from '../utils/portfolioXirr';
 import InfoTip from '../components/ui/InfoTip';
+import PortfolioScoreRow from '../components/PortfolioScoreRow';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
 import { fetchLiveQuotes, type PriceLookup } from '../utils/marketPrices';
@@ -249,6 +250,7 @@ export default function Dashboard() {
   // the card is tapped. It is (re)built only when the first real prices arrive, when the holdings
   // themselves change (a buy, a sale, an edit, switching profile), or on that manual refresh.
   const [xirrTick, setXirrTick] = useState(0);
+  const [showXirrMobile, setShowXirrMobile] = useState(false);
   const xirr = useMemo(
     () => computePortfolioXirr(portfolioPnl, livePrices, sipValues, liveGoldPricePerGram),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -492,7 +494,11 @@ export default function Dashboard() {
               : undefined
           }
         />
-        <div className="col-span-2 lg:col-span-1">
+        {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
+        <div className="col-span-2 lg:hidden">
+          <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
+        </div>
+        <div className={`col-span-2 lg:col-span-1 ${showXirrMobile ? '' : 'hidden lg:block'}`}>
           <StatCard
             dense
             medium

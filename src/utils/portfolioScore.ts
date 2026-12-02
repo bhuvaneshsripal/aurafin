@@ -44,6 +44,8 @@ export interface Finding {
   /** Shown after the closing bracket, e.g. " [20%-40%]". */
   suffix?: string;
   band?: Band;
+  /** What to do about it, with the rupee amount in the portfolio's currency. */
+  action?: { kind: 'add' | 'trim' | 'review'; amount: number };
   /** Red/green hint for the row. */
   tone?: 'good' | 'bad' | 'neutral';
 }
@@ -110,7 +112,7 @@ export function computePortfolioScore(input: {
   const stockTotal = stocks.reduce((s, i) => s + i.value, 0);
   if (stockTotal > 0) {
     const rows = stocks
-      .map((i) => ({ name: i.asset.name, pct: (i.value / stockTotal) * 100 }))
+      .map((i) => ({ name: i.asset.name, pct: (i.value / stockTotal) * 100, value: i.value }))
       .sort((a, b) => b.pct - a.pct);
     const over = rows.filter((r) => r.pct > SINGLE_STOCK_LIMIT_PCT);
     const excess = over.reduce((s, r) => s + (r.pct - SINGLE_STOCK_LIMIT_PCT), 0);
@@ -122,7 +124,12 @@ export function computePortfolioScore(input: {
       score: 15 * credit,
       summary: over.length ? `${over.length} stock${over.length === 1 ? ' is' : 's are'} above the limit` : 'No stock is above the limit',
       listPrefix: 'More in',
-      findings: over.map((r) => ({ label: r.name, detail: pct1(r.pct), tone: 'bad' as const })),
+      findings: over.map((r) => ({
+        label: r.name,
+        detail: pct1(r.pct),
+        tone: 'bad' as const,
+        action: { kind: 'trim' as const, amount: Math.max(0, r.value - (SINGLE_STOCK_LIMIT_PCT / 100) * stockTotal) },
+      })),
       how: `Keep each stock at or below ${SINGLE_STOCK_LIMIT_PCT}% of your stocks. Trim the heaviest ones or add to the rest. Each extra point above the limit costs score (${SINGLE_EXCESS_FOR_ZERO} points of excess = zero).`,
     });
   }
@@ -133,14 +140,21 @@ export function computePortfolioScore(input: {
   const sectorGroup = (
     key: string,
     title: string,
-    group: { key: string; label: string; pct: number }[],
+    group: { key: string; label: string; pct: number; value: number }[],
     rangeOf: (k: string) => TargetRange,
     how: string
   ) => {
     if (group.length === 0) return;
     const findings: Finding[] = group.map((r) => {
-      const band = bandOf(r.pct, rangeOf(r.key));
-      return { label: r.label, detail: pct1(r.pct), band, tone: band === 'adequate' ? 'good' : 'bad' };
+      const range = rangeOf(r.key);
+      const band = bandOf(r.pct, range);
+      const action =
+        band === 'less'
+          ? { kind: 'add' as const, amount: Math.max(0, (range.min / 100) * total - r.value) }
+          : band === 'more'
+            ? { kind: 'trim' as const, amount: Math.max(0, r.value - (range.max / 100) * total) }
+            : undefined;
+      return { label: r.label, detail: pct1(r.pct), band, tone: band === 'adequate' ? 'good' : 'bad', action };
     });
     criteria.push({
       key,
@@ -170,11 +184,18 @@ export function computePortfolioScore(input: {
       const r = CAP_TARGETS[k];
       capRows.push({ pct: p, range: r });
       const band = bandOf(p, r);
+      const v = row?.value ?? 0;
       return {
         label: row?.label ?? k,
         detail: pct1(p),
         suffix: ` [${r.min}%-${r.max}%]`,
         band,
+        action:
+          band === 'less'
+            ? { kind: 'add' as const, amount: Math.max(0, (r.min / 100) * sizedTotal - v) }
+            : band === 'more'
+              ? { kind: 'trim' as const, amount: Math.max(0, v - (r.max / 100) * sizedTotal) }
+              : undefined,
         tone: band === 'adequate' ? 'good' : 'bad',
       };
     });
@@ -194,7 +215,7 @@ export function computePortfolioScore(input: {
   if (stockTotal > 0) {
     const outside = stocks
       .filter((i) => isUnknownHolding(i.asset))
-      .map((i) => ({ name: i.asset.name, pct: (i.value / stockTotal) * 100 }))
+      .map((i) => ({ name: i.asset.name, pct: (i.value / stockTotal) * 100, value: i.value }))
       .sort((x, y) => y.pct - x.pct);
     const share = outside.reduce((s2, r) => s2 + r.pct, 0);
     criteria.push({
@@ -205,7 +226,12 @@ export function computePortfolioScore(input: {
       summary: outside.length
         ? `${outside.length} stock${outside.length === 1 ? ' is' : 's are'} not community stocks`
         : 'All your stocks are community stocks',
-      findings: outside.map((r) => ({ label: r.name, detail: pct1(r.pct), tone: 'bad' as const })),
+      findings: outside.map((r) => ({
+        label: r.name,
+        detail: pct1(r.pct),
+        tone: 'bad' as const,
+        action: { kind: 'review' as const, amount: r.value },
+      })),
       how: `All your stocks should be community stocks (marked Known). Score drops as the share of money in Unknown stocks rises (${NON_COMMUNITY_FOR_ZERO}% = zero).`,
     });
   }
@@ -235,6 +261,7 @@ export function computePortfolioScore(input: {
           label: r.h.asset.name,
           detail: `${r.h.asset.symbol ? `${r.h.asset.symbol}, ` : ''}${r.pnl.toFixed(0)}%${r.h.currentPrice ? `, CMP ${r.h.currentPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : ''}, Qty ${r.h.remainingQty}`,
           tone: r.pnl <= -WEAK_LOSS_PCT ? ('bad' as const) : ('neutral' as const),
+          action: { kind: 'review' as const, amount: r.value },
         })),
         how: `Review stocks trading below your average cost. Only holdings more than ${WEAK_LOSS_PCT}% below cost cost you score, as the share of money in them rises (40% of the portfolio = zero).`,
       });
