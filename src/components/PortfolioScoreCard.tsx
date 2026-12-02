@@ -7,7 +7,7 @@ import { useSectorTargetsStore } from '../store/sectorTargetsStore';
 import { useUiStore } from '../store/uiStore';
 import { PRIVACY_DOTS } from '../utils/currency';
 import { computePortfolioPnl } from '../utils/investmentPnl';
-import { computePortfolioScore, type Band, type Finding } from '../utils/portfolioScore';
+import { computePortfolioScore, type Band, type Criterion, type Finding } from '../utils/portfolioScore';
 import { customSectorDefs, isSectorAsset } from '../utils/sectors';
 import type { ValuedAsset } from '../utils/portfolioAnalytics';
 import type { SipLiveEntry } from '../store/livePricesStore';
@@ -22,6 +22,11 @@ const TONE_TEXT = {
 const TONE_BAR = { bad: '#dc2626', warn: '#ea580c', ok: '#f59e0b', good: '#65a30d', great: '#16a34a' } as const;
 const BAND_LABEL: Record<Band, string> = { less: 'Less', adequate: 'Adequate', more: 'More' };
 const FINDING_TEXT = { good: 'text-emerald-600 dark:text-emerald-400', bad: 'text-red-600 dark:text-red-400', neutral: 'text-muted' } as const;
+const BANDS: Band[] = ['less', 'adequate', 'more'];
+
+/** Points shown for a check: rounded up to a whole number, like the original score. */
+const shownPoints = (c: Criterion) => Math.min(c.max, Math.ceil(c.score - 1e-9));
+const findingText = (f: Finding) => `${f.label} (${f.detail})${f.suffix ?? ''}`;
 
 /**
  * Portfolio score — one 0-100 number for your stocks & ETFs, with the seven
@@ -68,9 +73,9 @@ export default function PortfolioScoreCard({
             Portfolio score
             <InfoTip>
               A score out of 100 for your stocks and ETFs at current value: single-stock weight (15), basic / major /
-              other sectors against your sector targets (10 each), market-cap mix (10), number of stocks (15) and how
-              much money sits in stocks that are well below your cost (30). A check with nothing to measure is left out
-              and the rest are scaled to 100.
+              other sectors (10 each), market-cap mix (10), community stocks (15, a stock marked Known is a community
+              stock) and stocks far below your cost (30). A check with nothing to measure is left out and the rest are
+              scaled to 100.
             </InfoTip>
           </span>
         }
@@ -112,26 +117,33 @@ export default function PortfolioScoreCard({
                   <span className="block text-[11px] text-muted truncate">{c.summary}</span>
                 </span>
                 <span className="font-numeric text-sm font-semibold text-ink shrink-0">
-                  {hide(`${c.score.toFixed(c.score % 1 ? 1 : 0)}/${c.max}`)}
+                  {hide(`${shownPoints(c)}/${c.max}`)}
                 </span>
                 <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${expanded ? 'rotate-180' : ''}`} />
               </button>
               {expanded && (
                 <div className="pb-3 pl-7 pr-1 space-y-2">
-                  {c.findings.length > 0 ? (
-                    <ul className="space-y-1.5">
-                      {c.findings.map((f: Finding) => (
-                        <li key={f.label} className="flex items-center justify-between gap-3 text-xs">
-                          <span className="min-w-0 truncate text-ink">{f.label}</span>
-                          <span className={`font-numeric shrink-0 text-right ${FINDING_TEXT[f.tone ?? 'neutral']}`}>
-                            {f.band ? `${BAND_LABEL[f.band]} · ` : ''}
-                            {hide(f.detail)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
+                  {c.findings.length === 0 ? (
                     <p className="text-xs text-emerald-600 dark:text-emerald-400">Nothing to fix here.</p>
+                  ) : c.findings.some((f) => f.band) ? (
+                    <dl className="space-y-1.5 text-xs">
+                      {BANDS.map((band) => {
+                        const group = c.findings.filter((f) => f.band === band);
+                        return (
+                          <div key={band} className="flex gap-3">
+                            <dt className="w-[4.5rem] shrink-0 text-muted">{BAND_LABEL[band]}:</dt>
+                            <dd className={`min-w-0 ${group.length === 0 ? 'text-muted' : FINDING_TEXT[band === 'adequate' ? 'good' : 'bad']}`}>
+                              {group.length === 0 ? 'None' : hide(group.map(findingText).join(', '))}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  ) : (
+                    <p className={`text-xs ${FINDING_TEXT.bad}`}>
+                      {c.listPrefix ? `${c.listPrefix} ` : ''}
+                      {hide(c.findings.map(findingText).join(', '))}
+                    </p>
                   )}
                   <p className="text-[11px] text-muted">{c.how}</p>
                 </div>

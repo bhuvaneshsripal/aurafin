@@ -2604,8 +2604,9 @@ function AssetsTab({
           <TabNav tab={tab} setTab={setTab} />
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Desktop/tablet: all four filters shown inline. */}
-            <div className="hidden sm:flex sm:items-end gap-3 flex-1">
+            {/* Desktop/tablet: the filters sit two to a line (Category + Type, then Tags + Currency),
+                with the Advanced button on the line after. */}
+            <div className="hidden sm:grid sm:grid-cols-2 sm:items-end gap-3 flex-1 max-w-3xl">
               <FilterDropdown
                 label="Filter"
                 placeholder="Category"
@@ -2637,7 +2638,7 @@ function AssetsTab({
                 type="button"
                 onClick={() => setAdvancedOpen((o) => !o)}
                 aria-expanded={advancedOpen}
-                className={`shrink-0 min-h-10 inline-flex items-center gap-1.5 border rounded-xl px-3.5 bg-surface text-sm font-medium shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
+                className={`shrink-0 min-h-10 justify-self-start inline-flex items-center gap-1.5 border rounded-xl px-3.5 bg-surface text-sm font-medium shadow-sm transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50 ${
                   advancedOpen || advancedFilterCount > 0 ? 'border-brand-500 text-brand-700 dark:text-brand-400' : 'border-line text-ink hover:border-slate-300'
                 }`}
               >
