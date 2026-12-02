@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Menu, Moon, Sun, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Menu, Moon, Sun, X } from 'lucide-react';
 import { useUiStore } from '../store/uiStore';
 import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from '../components/SocialLoginButtons';
@@ -408,8 +408,10 @@ export default function Login() {
             <button
               onClick={submit}
               disabled={busy}
-              className="btn-press login-btn bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+              aria-busy={busy}
+              className="btn-press login-btn flex items-center justify-center gap-[0.6em] bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
             >
+              {busy && <Loader2 className="login-icon animate-spin" aria-hidden="true" />}
               {busy ? (mode === 'login' ? 'Logging in…' : 'Creating account…') : mode === 'login' ? 'Log In' : 'Sign Up'}
             </button>
           </div>

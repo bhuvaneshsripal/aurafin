@@ -6,14 +6,33 @@
 //  - service-account JSON wrapped in quotes, or pasted as base64
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import webpush from 'web-push';
+import { createECDH } from 'node:crypto';
 
 const clean = (v) => String(v ?? '').trim().replace(/^(['"`])([\s\S]*)\1$/, '$2').trim();
 const urlSafe = (v) => clean(v).replace(/\s+/g, '').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 
+/** The public key that belongs to VAPID_PRIVATE_KEY. A private key fully determines its public key, so the
+ *  server works it out itself: VAPID_PUBLIC_KEY / VITE_VAPID_PUBLIC_KEY on Vercel can no longer be a
+ *  mismatched pair. Returns '' if the private key is missing or invalid. */
+export function derivePublicKey() {
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.setPrivateKey(Buffer.from(urlSafe(process.env.VAPID_PRIVATE_KEY), 'base64url'));
+    return ecdh.getPublicKey().toString('base64url');
+  } catch {
+    return '';
+  }
+}
+
+/** The key the app must subscribe with: derived from the private key, else the VAPID_PUBLIC_KEY variable. */
+export function serverPublicKey() {
+  return derivePublicKey() || urlSafe(process.env.VAPID_PUBLIC_KEY);
+}
+
 export function vapidDetails() {
   let subject = clean(process.env.VAPID_SUBJECT) || 'mailto:admin@example.com';
   if (!/^(mailto:|https?:\/\/)/i.test(subject)) subject = `mailto:${subject}`;
-  return [subject, urlSafe(process.env.VAPID_PUBLIC_KEY), urlSafe(process.env.VAPID_PRIVATE_KEY)];
+  return [subject, serverPublicKey(), urlSafe(process.env.VAPID_PRIVATE_KEY)];
 }
 
 export function configureWebPush() {

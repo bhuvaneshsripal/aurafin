@@ -28,8 +28,21 @@ function keyToBytes(base64Url: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-const VAPID_KEY_BYTES = keyToBytes(VAPID_PUBLIC_KEY);
-let warnedBadKey = false;
+let VAPID_KEY_BYTES = keyToBytes(VAPID_PUBLIC_KEY);
+let serverKeyLoaded: Promise<void> | null = null;
+
+/** Takes the public key from the server (derived there from the private key), so the phone always
+ *  subscribes with the key the server signs with. The build-time VITE_VAPID_PUBLIC_KEY is only a fallback. */
+export function loadServerKey(): Promise<void> {
+  serverKeyLoaded ??= fetch('/api/push/test?key=1', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => {
+      const bytes = keyToBytes(String(j?.publicKey ?? ''));
+      if (bytes) VAPID_KEY_BYTES = bytes;
+    })
+    .catch(() => { serverKeyLoaded = null; /* offline / no API (dev): keep the fallback, retry next time */ });
+  return serverKeyLoaded;
+}
 
 /** Set once the browser's push service refuses us (Brave ships with Google push messaging switched off;
  *  some privacy setups block it too). Nothing the app does can change that, so stop retrying on every
@@ -63,9 +76,7 @@ export const pushSupported = () =>
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
   'PushManager' in window &&
-  typeof Notification !== 'undefined' &&
-  VAPID_PUBLIC_KEY !== '' &&
-  VAPID_KEY_BYTES !== null;
+  typeof Notification !== 'undefined';
 
 /** Subscribes, first dropping an old subscription made with a different VAPID key (the push service rejects those). */
 async function freshSubscription(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
@@ -89,8 +100,6 @@ export function pushBlocker(): string | null {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
   if (isIos && !standalone) return 'On iPhone/iPad, first tap Share > "Add to Home Screen", then open Aurafin from the home-screen icon and try again.';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') return 'This browser does not support push notifications.';
-  if (VAPID_PUBLIC_KEY === '') return 'The app was built without VITE_VAPID_PUBLIC_KEY. Add it on Vercel and redeploy (see PUSH_SETUP.md).';
-  if (VAPID_KEY_BYTES === null) return 'VITE_VAPID_PUBLIC_KEY is not a valid public key (use the Public Key, not the Private Key), then redeploy.';
   if (pushServiceBlocked) return PUSH_SERVICE_HELP();
   if (Notification.permission === 'denied') return 'Notifications are blocked for this site. Open your phone/browser site settings, allow Notifications, then come back.';
   return null;
@@ -110,6 +119,8 @@ export async function enablePushNow(uid: string): Promise<string | null> {
     useAlertsStore.getState().setEnabled(true);
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (perm !== 'granted') return 'Permission was not given. Allow notifications when asked, or enable them in site settings.';
+    await loadServerKey();
+    if (!VAPID_KEY_BYTES) return 'The server has no push key yet. Set VAPID_PRIVATE_KEY on Vercel (see PUSH_SETUP.md), redeploy, then try again.';
     const reg = await navigator.serviceWorker.ready;
     const sub = await freshSubscription(reg);
     const json = sub.toJSON();
@@ -192,17 +203,6 @@ export function usePushSubscription() {
 
   useEffect(() => {
     if (!uid || guest) return;
-    if (VAPID_PUBLIC_KEY !== '' && VAPID_KEY_BYTES === null) {
-      // Say it once, plainly, instead of failing on every app-focus.
-      if (!warnedBadKey) {
-        warnedBadKey = true;
-        console.info(
-          'Push alerts are off: VITE_VAPID_PUBLIC_KEY is not a valid VAPID public key (it must decode to 65 bytes). ' +
-            'Set it to the Public Key from "npx web-push generate-vapid-keys" (not the Private Key), then redeploy. See PUSH_SETUP.md.'
-        );
-      }
-      return;
-    }
     if (!pushSupported()) return;
     let cancelled = false;
 
@@ -215,6 +215,8 @@ export function usePushSubscription() {
 
     void (async () => {
       try {
+        await loadServerKey();
+        if (!VAPID_KEY_BYTES) return;
         const reg = await navigator.serviceWorker.ready;
         const sub = await freshSubscription(reg);
         if (cancelled) return;

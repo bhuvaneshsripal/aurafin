@@ -22,7 +22,11 @@ key. Open the downloaded JSON, copy everything, and paste it as one line.
 | `FIREBASE_SERVICE_ACCOUNT` | the service-account JSON |
 | `CRON_SECRET` | any long random string |
 
-Then **redeploy** (the public key is baked in at build time).
+Then **redeploy**.
+
+Only `VAPID_PRIVATE_KEY` really matters: the server works out the matching public key itself and the app
+asks the server for it, so a mismatched public key can no longer cause "HTTP 403 ... VAPID credentials ... do not
+correspond". If you ever replace `VAPID_PRIVATE_KEY`, redeploy and tap "Register this phone & send a test" once.
 
 ## 4. Start the schedule (GitHub)
 Push this project to GitHub. Repo > Settings > Secrets and variables > Actions,

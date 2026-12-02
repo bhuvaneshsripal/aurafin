@@ -933,7 +933,7 @@ function ClosedAppAlertsCard() {
       const e = result.errors?.[0];
       const why =
         e?.status === 401 || e?.status === 403
-          ? 'The VAPID keys do not match: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY on Vercel must be the SAME pair, and VITE_VAPID_PUBLIC_KEY must equal VAPID_PUBLIC_KEY. Fix on Vercel, redeploy, then tap the button again.'
+          ? 'This phone was registered with an older push key. Tap the button once more to re-register it with the current key.'
           : e?.status === 400
             ? 'VAPID_SUBJECT is invalid. Set it to mailto:you@gmail.com on Vercel and redeploy.'
             : 'Tap the button once more (it now refreshes this phone\'s registration).';

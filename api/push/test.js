@@ -6,7 +6,7 @@
 //   POST /api/push/test     Authorization: Bearer <Firebase ID token>
 import '../_lib/quietDeprecations.js';
 import webpush from 'web-push';
-import { configureWebPush, initFirebaseAdmin } from '../_lib/pushEnv.js';
+import { configureWebPush, initFirebaseAdmin, serverPublicKey } from '../_lib/pushEnv.js';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getApp } from 'firebase-admin/app';
@@ -184,6 +184,12 @@ async function resetFlow(req, res, kind) {
 }
 
 export default async function handler(req, res) {
+  // GET /api/push/test?key=1 -> the public VAPID key the app must subscribe with (safe to share). The app
+  // uses this instead of a build-time copy, so the phone and the server always use the same key pair.
+  if (req.method === 'GET' && req.query?.key) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ publicKey: serverPublicKey() });
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (req.query?.resubscribe) return resubscribe(req, res);
   if (req.query?.pinreset) return resetFlow(req, res, RESET_KINDS.pin);
@@ -206,7 +212,7 @@ export default async function handler(req, res) {
     }
   }
   const server = {
-    vapid: !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
+    vapid: !!serverPublicKey() && !!process.env.VAPID_PRIVATE_KEY,
     serviceAccount: !!process.env.FIREBASE_SERVICE_ACCOUNT,
     cronSecret: !!process.env.CRON_SECRET,
   };
