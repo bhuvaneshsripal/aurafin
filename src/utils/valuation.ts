@@ -13,9 +13,13 @@ export interface FundamentalsResponse {
   price: number | null;
   ttmEps: number | null;
   forwardEps: number | null;
-  growth: { nextYear: number | null; next5y: number | null };
+  growth: {
+    nextYear: number | null; next5y: number | null;
+    /** Company-reported signals (%), used only when there is no analyst estimate. Optional: older cached responses lack them. */
+    earningsYoy?: number | null; revenueYoy?: number | null; roe?: number | null; payout?: number | null;
+  };
   epsHistory: { date: string; eps: number }[];
-  lowestPe: { value: number; date: string; from: string; to: string; points: number; spanYears: number; method: string } | null;
+  lowestPe: { value: number; avg?: number; median?: number; date: string; from: string; to: string; points: number; spanYears: number; method: string } | null;
   priceHistoryYears: number | null;
   source: string;
   asOf: string;
@@ -33,6 +37,16 @@ export async function fetchFundamentals(symbol: string, exchange: Exchange): Pro
 
 /** Auto-filled EPS growth is capped here; a raw 3-4 year CAGR from a tiny base can be 50%+. */
 export const GROWTH_CAP = 25;
+/** Last-resort EPS growth (%) when a stock has no analyst, EPS-history, earnings, revenue or ROE data. */
+export const DEFAULT_GROWTH = 10;
+
+/** Growth between the two latest annual EPS figures, or null if either is a loss or missing. */
+function lastYearEpsGrowth(points: { date: string; eps: number }[]): number | null {
+  const s = points.filter((p) => p && p.date && Number.isFinite(p.eps)).sort((a, b) => a.date.localeCompare(b.date));
+  if (s.length < 2) return null;
+  const a = s[s.length - 2].eps, b = s[s.length - 1].eps;
+  return a > 0 && b > 0 ? (b / a - 1) * 100 : null;
+}
 
 export interface AutoInputs {
   price: number | null;
@@ -40,16 +54,32 @@ export interface AutoInputs {
   /** Rounded to 2 decimals, exactly as the Assumptions field shows it. */
   growth: number | null;
   growthNote: string;
-  /** Lowest historical P/E, rounded to 2 decimals. */
+  /** Set when the growth rate is a rough stand-in rather than an analyst or earnings-based figure. */
+  growthWeakReason?: string;
+  /** The P/E driving X (average by default, else lowest), rounded to 2 decimals. */
   pe: number | null;
+  /** Which P/E `pe` actually is (the average falls back to the lowest when it is unavailable). */
+  peBasis: PeBasis;
   lookback: number;
   cyclical: boolean;
   earnings: EpsAnalysis | null;
 }
 
+/** Which P/E drives X: the average over the look-back (default, as in the video) or the lowest. */
+export type PeBasis = 'avg' | 'low';
+
+/** The P/E to use for a basis. Falls back to the lowest when the average is unavailable. */
+export function pickPe(d: FundamentalsResponse, basis: PeBasis): { value: number; basis: PeBasis } | null {
+  const l = d.lowestPe;
+  if (!l) return null;
+  if (basis === 'avg' && l.avg !== undefined && l.avg > 0) return { value: l.avg, basis: 'avg' };
+  return { value: l.value, basis: 'low' };
+}
+
 /** The assumptions the Valuation page auto-fills from a fundamentals response. One place for it, so
  *  a stock opened on the page and the same stock refreshed in the watchlist get identical numbers. */
-export function deriveAutoInputs(d: FundamentalsResponse): AutoInputs {
+export function deriveAutoInputs(d: FundamentalsResponse, basis: PeBasis = 'avg'): AutoInputs {
+  const pePick = pickPe(d, basis);
   const cagr = epsCagr(d.epsHistory);
   const earnings = analyseEps(d.epsHistory);
   let g: number | null = null;
@@ -64,7 +94,35 @@ export function deriveAutoInputs(d: FundamentalsResponse): AutoInputs {
     g = (d.forwardEps / d.ttmEps - 1) * 100;
     note = 'Growth implied by forward EPS vs trailing EPS (Yahoo Finance), applied to every year. No analyst growth or EPS history available yet.';
   }
-  else note = 'No analyst or historical growth available. Enter your own assumption.';
+  // No analyst numbers and a short or loss-making EPS history: fall back through the company's own
+  // reported figures so the valuation still works for small caps and new listings. Each step is
+  // labelled and flagged as a weaker basis than analyst estimates.
+  let weak: string | undefined;
+  const gr = d.growth;
+  const yoy = lastYearEpsGrowth(d.epsHistory);
+  if (g === null && yoy !== null) {
+    g = yoy; weak = 'Growth is a single year-on-year EPS move, which can over- or understate steady growth.';
+    note = 'Latest annual EPS growth vs the year before (reported, not a forecast)';
+  }
+  if (g === null && gr.earningsYoy != null) {
+    g = gr.earningsYoy; weak = 'Growth is the latest quarter\'s earnings change versus a year earlier, one quarter only.';
+    note = 'Latest quarterly earnings growth, year on year (Yahoo Finance; not a forecast)';
+  }
+  if (g === null && gr.revenueYoy != null) {
+    g = gr.revenueYoy; weak = 'Growth is revenue growth used as a stand-in for EPS growth.';
+    note = 'Revenue growth, year on year (Yahoo Finance), used because no EPS growth data exists';
+  }
+  if (g === null && gr.roe != null && gr.roe > 0) {
+    const retain = gr.payout != null ? Math.min(1, Math.max(0, 1 - gr.payout / 100)) : 1;
+    g = gr.roe * retain; weak = 'Growth is estimated as return on equity × share of profit retained (sustainable growth), not a forecast.';
+    note = `Sustainable growth: return on equity ${gr.roe.toFixed(1)}% × profit retained ${(retain * 100).toFixed(0)}%`;
+  }
+  if (g === null) {
+    g = DEFAULT_GROWTH; weak = `No growth data exists for this stock, so a neutral ${DEFAULT_GROWTH}% placeholder is used. Replace it with your own estimate.`;
+    note = `No analyst or reported growth available; placeholder of ${DEFAULT_GROWTH}% a year (about long-run nominal GDP growth). Edit it with your own view.`;
+  }
+  // A negative stand-in below -15% would make X collapse on one bad quarter.
+  if (weak && g < -15) { note += `; floored at -15% (raw value ${g.toFixed(1)}%)`; g = -15; }
   // Compounding a 50%+ rate for 5 years wildly inflates X, so the auto-filled value stops at the cap.
   if (g !== null && g > GROWTH_CAP) { note += `; capped at ${GROWTH_CAP}% (raw value ${g.toFixed(1)}%)`; g = GROWTH_CAP; }
   return {
@@ -72,7 +130,9 @@ export function deriveAutoInputs(d: FundamentalsResponse): AutoInputs {
     eps: d.ttmEps,
     growth: g !== null ? Number(g.toFixed(2)) : null,
     growthNote: note,
-    pe: d.lowestPe ? Number(d.lowestPe.value.toFixed(2)) : null,
+    growthWeakReason: weak,
+    pe: pePick ? Number(pePick.value.toFixed(2)) : null,
+    peBasis: pePick?.basis ?? basis,
     lookback: d.lowestPe ? Math.max(0.1, Math.round(d.lowestPe.spanYears * 10) / 10) : 10,
     cyclical: earnings?.cyclical ?? false,
     earnings,
@@ -164,6 +224,8 @@ export interface ValuationInput {
   cyclical: boolean;
   weakPe: boolean;
   userProvided: boolean;
+  /** Whether `lowestPe` holds the average or the lowest P/E; only changes the wording of messages. */
+  peBasis?: PeBasis;
   /** Number of P/E readings / years of history behind the lowest P/E (when auto-filled). */
   peReadings?: number;
   peSpanYears?: number;
@@ -256,10 +318,12 @@ export function computeValuation(i: ValuationInput): ValuationResult {
   if (override) warnings.push(`Year-${years} EPS (${(i.finalYearEps as number).toFixed(2)}) was entered by you; it implies ${implied.toFixed(1)}% EPS growth a year from ${baseEps.toFixed(2)}.`);
   if (!i.manualEps && !override && i.growthPct > 30) warnings.push('Growth above 30% a year is rarely sustained for long. The result is optimistic.');
   if (!i.manualEps && !override && i.growthPct < 0) warnings.push('Negative growth is assumed, so projected EPS falls each year.');
-  if (i.lowestPe < 6) warnings.push('Lowest P/E is very low (below 6). It may reflect peak earnings, distress or bad data.');
+  if (i.lowestPe < 6) warnings.push('The P/E is very low (below 6). It may reflect peak earnings, distress or bad data.');
   // Reasons the headline numbers should not be trusted. Any one of them marks the result "unreliable".
   if (i.peReadings !== undefined && (i.peReadings < 12 || (i.peSpanYears ?? 0) < 2)) {
-    reasons.push(`The lowest P/E (${i.lowestPe.toFixed(2)}) rests on only ${i.peReadings} reading${i.peReadings === 1 ? '' : 's'} over ${(i.peSpanYears ?? 0).toFixed(1)} years. The real lowest P/E may be lower, which would make X lower too.`);
+    reasons.push(i.peBasis === 'avg'
+      ? `The average P/E (${i.lowestPe.toFixed(2)}) rests on only ${i.peReadings} reading${i.peReadings === 1 ? '' : 's'} over ${(i.peSpanYears ?? 0).toFixed(1)} years, so it may not reflect a full market cycle.`
+      : `The lowest P/E (${i.lowestPe.toFixed(2)}) rests on only ${i.peReadings} reading${i.peReadings === 1 ? '' : 's'} over ${(i.peSpanYears ?? 0).toFixed(1)} years. The real lowest P/E may be lower, which would make X lower too.`);
   } else if (i.lookbackYears < 5) warnings.push('The P/E history covers under 5 years, so a full cycle may be missing. 5–10 years is preferred.');
   if (i.cyclical) {
     const e = i.earnings;

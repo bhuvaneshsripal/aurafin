@@ -11,8 +11,8 @@ import { useModalBackClose } from '../hooks/useModalBackClose';
 import { subscribeValuationHistory, saveValuationHistory, subscribeValuationWatchlist, saveValuationWatchlist } from '../hooks/useFirestoreSync';
 import { useWatchlistRefresh, type WatchUpdate } from '../hooks/useWatchlistRefresh';
 import {
-  computeValuation, currencySymbol, deriveAutoInputs, fetchFundamentals, money, signedPct,
-  type EpsAnalysis, type Exchange, type FundamentalsResponse,
+  computeValuation, currencySymbol, deriveAutoInputs, fetchFundamentals, money, pickPe, signedPct,
+  type EpsAnalysis, type Exchange, type FundamentalsResponse, type PeBasis,
 } from '../utils/valuation';
 import { inToast } from '../utils/toastGuard';
 
@@ -43,11 +43,11 @@ function Field({ label, src, hint, required, children }: { label: string; src?: 
         <span>
           {label}
           {required && <RequiredMark />}
+          {hint && <InfoTip className="ml-1 -mt-0.5" label={`About ${label}`}>{hint}</InfoTip>}
         </span>
         {src && <span className={cn('shrink-0 text-[10px] px-1.5 rounded-full border', src === 'auto' ? 'border-brand-300 text-brand-700' : 'border-line')}>{src === 'auto' ? 'Auto' : 'Yours'}</span>}
       </span>
       {children}
-      {hint && <span className="block mt-1 text-[11px] leading-snug text-muted break-words">{hint}</span>}
     </label>
   );
 }
@@ -133,6 +133,8 @@ export default function Valuation() {
   const [weakPe, setWeakPe] = useState(false);
   const [roundEps, setRoundEps] = useState(false);
   const [growthNote, setGrowthNote] = useState('');
+  const [peBasis, setPeBasis] = useState<PeBasis>('avg');
+  const [growthWeak, setGrowthWeak] = useState<string | undefined>();
   const [earnings, setEarnings] = useState<EpsAnalysis | null>(null);
   const reqId = useRef(0);
   // Query text we set ourselves after a pick; the search effect must not reopen the list for it.
@@ -202,7 +204,7 @@ export default function Valuation() {
     pickedRef.current = null;
     setQuery(''); setSuggestions([]); setLastSearch(null); setListOpen(false);
     setLoading(false); setError(null); setData(null); setEarnings(null);
-    setF(EMPTY_FORM); setSrc({}); setCyclical(false); setWeakPe(false); setRoundEps(false); setGrowthNote('');
+    setF(EMPTY_FORM); setSrc({}); setCyclical(false); setWeakPe(false); setRoundEps(false); setGrowthNote(''); setGrowthWeak(undefined);
   }
 
   async function load(symbol: string, ex: Exchange = exchange) {
@@ -223,11 +225,12 @@ export default function Valuation() {
       });
       pickedRef.current = d.symbol;
       setQuery(d.symbol);
-      const a = deriveAutoInputs(d);
+      const a = deriveAutoInputs(d, peBasis);
       setEarnings(a.earnings);
       // Loss years / repeated sharp EPS falls: tick "Cyclical" for the person (they can untick it).
       setCyclical(a.cyclical);
       setGrowthNote(a.growthNote);
+      setGrowthWeak(a.growthWeakReason);
       setF((p) => ({
         ...p,
         price: a.price !== null ? String(a.price) : '',
@@ -274,21 +277,36 @@ export default function Valuation() {
       ? [`The share is priced in ${pc} but the company reports earnings in ${fc}. EPS and P/E may not be comparable with the price, so treat X/2 and X/3 as unreliable and check the figures by hand.`]
       : [];
   }, [data, src.eps]);
+  // Auto-filled growth that is only a stand-in (no analyst estimate) is flagged unless the person has changed it.
+  const growthReasons = useMemo(
+    () => (src.growth === 'auto' && growthWeak ? [...currencyReasons, growthWeak] : currencyReasons),
+    [currencyReasons, src.growth, growthWeak]
+  );
+  const usedBasis: PeBasis = data && src.pe === 'auto' ? (pickPe(data, peBasis)?.basis ?? 'low') : peBasis;
   const result = useMemo(
     () => computeValuation({
       price: num(f.price), eps: num(f.eps), exceptional: num(f.exc) || 0, growthPct: num(f.growth),
       dilutionPct: num(f.dil) || 0, lowestPe: num(f.pe), years: num(f.years), lookbackYears: num(f.lookback), requiredReturnPct: num(f.req), finalYearEps: f.fy.trim() === '' ? undefined : num(f.fy),
       roundEps: roundEps, cyclical, weakPe, userProvided: !data || edited,
+      peBasis: usedBasis,
       peReadings: data?.lowestPe && src.pe === 'auto' ? data.lowestPe.points : undefined,
       peSpanYears: data?.lowestPe && src.pe === 'auto' ? data.lowestPe.spanYears : undefined,
       growthNote: src.growth === 'auto' ? growthNote : undefined,
       earnings,
       currencySymbol: cur,
-      extraReasons: currencyReasons,
+      extraReasons: growthReasons,
     }),
-    [f, roundEps, cyclical, weakPe, data, edited, src, growthNote, earnings, cur, currencyReasons]
+    [f, roundEps, cyclical, weakPe, data, edited, src, growthNote, earnings, cur, growthReasons, usedBasis]
   );
   const peInfo = data?.lowestPe && src.pe === 'auto' ? data.lowestPe : null;
+  // What the P/E field actually holds (average falls back to lowest when the average is missing).
+  const peWord = usedBasis === 'avg' ? 'Average' : 'Lowest';
+  const choosePeBasis = (b: PeBasis) => {
+    setPeBasis(b);
+    if (!data) return;
+    const p = pickPe(data, b);
+    if (p) { setF((prev) => ({ ...prev, pe: p.value.toFixed(2) })); setSrc((prev) => ({ ...prev, pe: 'auto' })); }
+  };
 
   // --- What the dropdown shows for the text in the box -------------------------------
   // Typing: matches for that text, or a plain "searching / no matches / couldn't search"
@@ -550,16 +568,27 @@ export default function Valuation() {
       {started && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4 min-w-0 order-2">
           <Card>
-            <CardHeader title="Assumptions" description="Every field is editable and the results update instantly." />
+            <CardHeader title={<span className="inline-flex items-center gap-1.5">Assumptions<InfoTip>Every field is editable and the results update instantly.</InfoTip></span>} />
+            {hasPeData && (
+              <div className="mb-3 flex items-center gap-2 text-xs text-muted">
+                <span>P/E used for X:</span>
+                <div className="inline-flex rounded-lg border border-line overflow-hidden" role="group" aria-label="P/E basis">
+                  {([['avg', 'Average'], ['low', 'Lowest']] as const).map(([k, l]) => (
+                    <button key={k} type="button" aria-pressed={peBasis === k} onClick={() => choosePeBasis(k)}
+                      className={cn('px-3 py-1 font-medium', peBasis === k ? 'bg-brand-600 text-white' : 'bg-surface text-ink-2 hover:bg-surface-hover')}>{l}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
               <Field label={`Price (${cur})`} src={src.price}><Input type="number" inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
               <Field label={`Current EPS, TTM (${cur})`} src={src.eps} required><Input type="number" inputMode="decimal" value={f.eps} onChange={set('eps')} /></Field>
               <Field label="EPS growth / year (%)" src={src.growth} required={f.fy.trim() === ''} hint={src.growth === 'auto' ? growthNote : undefined}><Input type="number" inputMode="decimal" value={f.growth} onChange={set('growth')} /></Field>
               <Field
-                label="Lowest historical P/E"
+                label={`${peWord} historical P/E`}
                 src={src.pe}
                 required
-                hint={peInfo ? `Low in ${monthYear(peInfo.date)}. ${peInfo.points} readings over ${peInfo.spanYears.toFixed(1)} years. Source: ${peInfo.method}.` : undefined}
+                hint={peInfo ? `${usedBasis === 'avg' ? `Average of ${peInfo.points} readings` : `Low in ${monthYear(peInfo.date)}. ${peInfo.points} readings`} over ${peInfo.spanYears.toFixed(1)} years${usedBasis === 'avg' && peInfo.median ? ` (median ${peInfo.median.toFixed(2)}, lowest ${peInfo.value.toFixed(2)})` : ''}. Source: ${peInfo.method}.` : undefined}
               ><Input type="number" inputMode="decimal" value={f.pe} onChange={set('pe')} /></Field>
               <Field label="Projection years" required><Input type="number" min={1} max={10} value={f.years} onChange={set('years')} /></Field>
               <Field label="P/E lookback (years)" src={src.lookback}><Input type="number" min={1} value={f.lookback} onChange={set('lookback')} /></Field>
@@ -572,7 +601,7 @@ export default function Valuation() {
               <Field label="Required return / year (%)" required><Input type="number" inputMode="decimal" value={f.req} onChange={set('req')} /></Field>
               <Field label="Share dilution / year (%)"><Input type="number" inputMode="decimal" value={f.dil} onChange={set('dil')} /></Field>
             </div>
-            {data && !hasPeData && <p className="mt-2 text-xs text-amber-700">Historical P/E isn’t available for this stock. Enter the lowest positive P/E from your own research.</p>}
+            {data && !hasPeData && <p className="mt-2 text-xs text-amber-700">Historical P/E isn’t available for this stock. Enter a positive P/E (average or lowest) from your own research.</p>}
             <div className="mt-3 space-y-2 text-sm">
               {([['Cyclical business', cyclical, setCyclical], ['Lowest P/E came from unusually weak earnings', weakPe, setWeakPe], [`Round EPS to ${cur}0.01 each year`, roundEps, setRoundEps]] as const).map(([l, v, fn]) => (
                 <label key={l} className="flex items-start gap-2.5 py-1 cursor-pointer"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={v} onChange={(e) => fn(e.target.checked)} /><span className="min-w-0">{l}</span></label>
@@ -665,7 +694,7 @@ export default function Valuation() {
                 <div className="text-sm font-semibold" style={{ color: LEVEL_COLOR.X }}>X</div>
                 <div className="text-2xl font-bold tabular-nums my-1">{fmt(result.x)}</div>
                 <div className="text-xs text-muted">
-                  Year-{years} EPS × lowest P/E = {result.projected[years - 1].toFixed(2)} × {num(f.pe).toFixed(2)}.
+                  Year-{years} EPS × {peWord.toLowerCase()} P/E = {result.projected[years - 1].toFixed(2)} × {num(f.pe).toFixed(2)}.
                   Adequate buying price = X ÷ (1 + {num(f.req)}%)^{years} = X ÷ {result.adequate?.factor.toFixed(2)}.
                 </div>
               </Card>
@@ -700,7 +729,7 @@ export default function Valuation() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm [&>div:last-child]:col-span-2 sm:[&>div:last-child]:col-span-1">
                   <div><div className="text-xs text-muted">Current P/E (price ÷ TTM EPS)</div><b>{result.currentPe ? result.currentPe.toFixed(1) : '—'}</b></div>
-                  <div><div className="text-xs text-muted">Lowest historical P/E ({f.lookback || '?'} yr)</div><b>{num(f.pe) ? num(f.pe).toFixed(2) : '—'}</b></div>
+                  <div><div className="text-xs text-muted">{peWord} historical P/E ({f.lookback || '?'} yr)</div><b>{num(f.pe) ? num(f.pe).toFixed(2) : '—'}</b></div>
                   <div><div className="text-xs text-muted">Year-{years} EPS</div><b>{fmt(result.projected[years - 1])}</b></div>
                 </div>
               </Card>

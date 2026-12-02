@@ -23,7 +23,7 @@ export async function getSession(force = false) {
 
 async function quoteSummary(sym, retry = true) {
   const s = await getSession();
-  const url = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=price,defaultKeyStatistics,earningsTrend,financialData&crumb=${encodeURIComponent(s.crumb)}`;
+  const url = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=price,defaultKeyStatistics,earningsTrend,financialData,summaryDetail&crumb=${encodeURIComponent(s.crumb)}`;
   const res = await fetch(url, { headers: { 'User-Agent': UA, Cookie: s.cookie } });
   if ((res.status === 401 || res.status === 403) && retry) { await getSession(true); return quoteSummary(sym, false); }
   if (!res.ok) return null;
@@ -88,7 +88,12 @@ export function summarisePe(series, method) {
   const low = series.reduce((a, b) => (b.value < a.value ? b : a));
   const from = series[0].date, to = series[series.length - 1].date;
   const spanYears = Math.max(0, (new Date(to).getTime() - new Date(from).getTime()) / (365.25 * 86400000));
-  return { value: low.value, date: low.date, from, to, points: series.length, spanYears, method };
+  // Average and median of the same series (the video's "Avg P/E" / "Median PE" lines).
+  const vals = series.map((x) => x.value).sort((a, b) => a - b);
+  const avg = vals.reduce((t, v) => t + v, 0) / vals.length;
+  const mid = vals.length >> 1;
+  const median = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  return { value: low.value, avg, median, date: low.date, from, to, points: series.length, spanYears, method };
 }
 
 // Two independent P/E series can exist for one stock: Yahoo's own trailing-P/E
@@ -105,8 +110,12 @@ export function chooseLowestPe(a, b) {
   if (list.length === 1) return list[0];
   const low = list.reduce((m, s) => (s.value < m.value ? s : m));
   const other = list.find((s) => s !== low);
+  // Average / median come from the denser series: a sparse one (a few quarterly points) is a poor mean.
+  const dense = list.reduce((m, s) => (s.points > m.points ? s : m));
   return {
     value: low.value,
+    avg: dense.avg,
+    median: dense.median,
     date: low.date,
     from: list.map((s) => s.from).sort()[0],
     to: list.map((s) => s.to).sort().slice(-1)[0],
@@ -117,6 +126,7 @@ export function chooseLowestPe(a, b) {
 }
 
 const raw = (o) => (typeof o?.raw === 'number' && Number.isFinite(o.raw) ? o.raw : null);
+const pctOf = (o) => { const v = raw(o); return v === null ? null : v * 100; };
 
 // `exchange` is 'NSE' | 'BSE' for Indian shares, or 'US' for US-listed shares (Yahoo uses the
 // bare ticker there, e.g. AAPL, BRK-B). The X/2 · X/3 maths is identical; only the symbol form,
@@ -162,7 +172,15 @@ export async function fetchFundamentals(rawSymbol, exchange = 'NSE', lookbackYea
       price,
       ttmEps,
       forwardEps: raw(sum.defaultKeyStatistics?.forwardEps),
-      growth: { nextYear: g('+1y'), next5y: g('+5y') },
+      growth: {
+        nextYear: g('+1y'), next5y: g('+5y'),
+        // Extra, company-reported signals used only when no analyst estimate exists (common for
+        // small caps and new listings). See deriveAutoInputs in src/utils/valuation.ts.
+        earningsYoy: pctOf(sum.financialData?.earningsGrowth) ?? pctOf(sum.defaultKeyStatistics?.earningsQuarterlyGrowth),
+        revenueYoy: pctOf(sum.financialData?.revenueGrowth),
+        roe: pctOf(sum.financialData?.returnOnEquity),
+        payout: pctOf(sum.summaryDetail?.payoutRatio),
+      },
       // Oldest first: the growth maths (CAGR, cycle check) relies on the order.
       epsHistory: (ts.annualDilutedEPS ?? []).map((p) => ({ date: p.date, eps: p.value })).sort((x, y) => x.date.localeCompare(y.date)),
       lowestPe,

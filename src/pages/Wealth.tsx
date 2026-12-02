@@ -4154,6 +4154,9 @@ function SipBuyMoreModal({
   );
 }
 
+/** Asset classes counted as "overall stocks" for the 5% position-size guide. */
+const STOCK_WEIGHT_CLASSES = new Set<AssetClass>(['stock', 'etf', 'international_equity']);
+
 /** Broker-app-style "Holding details" screen — mirrors the layout of a
  *  Kite/Groww holding page (Current/Invested, Unrealised/1D returns, Mkt
  *  price/Avg price/Qty, XIRR, per-lot breakdown, order history, and a
@@ -4258,6 +4261,30 @@ function HoldingDetailView({
   const xirr = computeHoldingXirr(lots, value);
 
   const orderedLots = [...lots].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+
+  // Position-size guide: how much to trim or add so this holding is exactly
+  // TARGET_WEIGHT_PCT of all stock holdings (same profile, same classes the
+  // Known/Unknown buttons cover). Selling takes money out of the stock pool and
+  // buying puts money in, so the total moves too — hence the /(1 - w) maths:
+  //   trim: (V - x) / (T - x) = w  =>  x = (V - wT) / (1 - w)
+  //   add:  (V + x) / (T + x) = w  =>  x = (wT - V) / (1 - w)
+  const allHoldings = useAssetsStore((s) => s.assets);
+  const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const TARGET_WEIGHT_PCT = 5;
+  const weightGuide = (() => {
+    if (!STOCK_WEIGHT_CLASSES.has(asset.assetClass)) return null;
+    let total = 0;
+    for (const h of allHoldings) {
+      if (!STOCK_WEIGHT_CLASSES.has(h.assetClass)) continue;
+      if (activeProfileId && h.profileId !== activeProfileId) continue;
+      total += h.id === asset.id ? value : resolveAssetValues(h, livePrices, sipValues, liveGoldPricePerGram).value;
+    }
+    if (!(total > 0) || !(value > 0)) return null;
+    const w = TARGET_WEIGHT_PCT / 100;
+    const currentPct = (value / total) * 100;
+    const diff = (value - w * total) / (1 - w); // >0 trim, <0 add
+    return { currentPct, total, amount: Math.abs(diff), action: diff > 0 ? 'trim' : 'add', onTarget: Math.abs(diff) < 1 } as const;
+  })();
 
   return (
     <div className="space-y-4">
@@ -4767,6 +4794,30 @@ function HoldingDetailView({
             </span>
             <span className="text-base font-semibold">Known</span>
           </button>
+        </div>
+      )}
+
+      {weightGuide && (
+        <div
+          className={`rounded-2xl border p-4 text-sm ${
+            weightGuide.onTarget
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : weightGuide.action === 'trim'
+                ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
+          }`}
+        >
+          <p className="font-semibold">
+            {weightGuide.onTarget
+              ? `On target — about ${TARGET_WEIGHT_PCT}% of your stocks`
+              : weightGuide.action === 'trim'
+                ? `Trim ${maskPreciseAmount(weightGuide.amount, asset.currency, privacyMode)} to reach ${TARGET_WEIGHT_PCT}%`
+                : `Add ${maskPreciseAmount(weightGuide.amount, asset.currency, privacyMode)} to reach ${TARGET_WEIGHT_PCT}%`}
+          </p>
+          <p className="mt-1 text-xs opacity-80">
+            This stock is {mNum(`${weightGuide.currentPct.toFixed(2)}%`)} of your overall stocks (
+            {maskPreciseAmount(weightGuide.total, asset.currency, privacyMode)}).
+          </p>
         </div>
       )}
 
