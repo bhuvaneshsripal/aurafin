@@ -188,8 +188,8 @@ import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, y
 import { inToast } from '../utils/toastGuard';
 
 type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics';
-const SORT_KEYS = ['manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'alloc', 'dayChange'] as const;
-type SortKey = 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'alloc' | 'dayChange';
+const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'alloc', 'dayChange'] as const;
+type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'alloc' | 'dayChange';
 type EntryType = 'asset' | 'liability';
 type NetWorthRange = '3M' | '6M' | '1Y' | 'ALL';
 
@@ -214,6 +214,24 @@ const DEFAULT_ASSET_CLASS_ORDER: Partial<Record<AssetClass, number>> = {
   cash: 5,
 };
 const DEFAULT_ASSET_CLASS_ORDER_FALLBACK = 6;
+
+/** When this holding was most recently bought (ms since epoch), for the default
+ *  "Recently bought" order. Uses the newest buy-lot date (stocks/ETFs/funds, gold/silver),
+ *  then the start / purchase date (deposits, property). Holdings with no dated buy fall back
+ *  to when they were last saved, so a freshly added one still lands on top. */
+function latestBuyTime(a: Asset): number {
+  let best = 0;
+  const consider = (d?: string) => {
+    if (!d) return;
+    const t = Date.parse(d);
+    if (!Number.isNaN(t) && t > best) best = t;
+  };
+  a.shareLots?.forEach((l) => consider(l.date));
+  a.purchaseLots?.forEach((l) => consider(l.date));
+  consider(a.startDate);
+  consider(a.property?.purchaseDate);
+  return best || a.updatedAt || 0;
+}
 
 /** Holdings table order: asset-class rank first; within a class, anything
  *  never manually ordered (e.g. a newly added holding) comes first, newest
@@ -1239,7 +1257,7 @@ function AssetsTab({
   // account across devices) so coming back to this page doesn't reset it.
   const [sortKey, setSortKey] = useState<SortKey>(() => {
     const k = useWealthFilterStore.getState().sortKey;
-    return (SORT_KEYS as readonly string[]).includes(k) ? (k as SortKey) : 'manual';
+    return (SORT_KEYS as readonly string[]).includes(k) ? (k as SortKey) : 'recent';
   });
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(() => useWealthFilterStore.getState().sortDir);
   // Filter selection, synced across devices via wealthFilterStore /
@@ -1302,6 +1320,8 @@ function AssetsTab({
   // "Advanced" filters — Demat account / Profit-loss / Today's move / Holding period / Sector.
   // Like Tags, kept in this session only.
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Mobile Filter sheet: the Advanced filters stay hidden until its Advanced button is tapped.
+  const [mobileAdvancedOpen, setMobileAdvancedOpen] = useState(false);
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
   const [selectedPnl, setSelectedPnl] = useState<string[]>([]);
   const [selectedMoves, setSelectedMoves] = useState<string[]>([]);
@@ -1672,7 +1692,7 @@ function AssetsTab({
     const before = orderBaseline.filter((id) => live.has(id));
     return current.length !== before.length || current.some((id, i) => id !== before[i]);
   }, [orderBaseline, assets]);
-  const showResetOrder = sortKey !== 'manual' || orderChanged;
+  const showResetOrder = sortKey !== 'recent' || orderChanged;
   /** Remembers the saved order once; returns true if this call created it. */
   const rememberOrderBaseline = () => {
     if (orderBaselineRef.current) return false;
@@ -1920,7 +1940,7 @@ function AssetsTab({
   // never saved, so a refresh always brings back the saved manual order.
   // This returns to that saved order without refreshing.
   const resetOrder = async () => {
-    setSortKey('manual');
+    setSortKey('recent');
     setSortDir('desc');
     const baseline = orderBaselineRef.current;
     setOrderBaseline(null);
@@ -1975,6 +1995,7 @@ function AssetsTab({
   // only committed to the real sortKey/sortDir (which actually reorders the
   // holdings list) when the user taps Apply, mirroring the Kite-style sheet.
   const SORT_BY_OPTIONS: { key: SortKey; label: string }[] = [
+    { key: 'recent', label: 'Recently bought' },
     { key: 'value', label: 'Current Value' },
     { key: 'pnl', label: 'Returns %' },
     { key: 'dayChange', label: 'Day Change %' },
@@ -1983,10 +2004,10 @@ function AssetsTab({
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const sortSheetRef = useSheetSwipeClose(() => setSortSheetOpen(false));
   useBodyScrollLock(sortSheetOpen);
-  const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey === 'manual' ? 'value' : sortKey);
+  const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
   const [draftSortDir, setDraftSortDir] = useState<'asc' | 'desc'>(sortDir);
   const openSortSheet = () => {
-    setDraftSortKey(sortKey === 'manual' ? 'value' : sortKey);
+    setDraftSortKey(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
     setDraftSortDir(sortDir);
     setSortSheetOpen(true);
   };
@@ -2305,6 +2326,8 @@ function AssetsTab({
             const dir = sortDir === 'asc' ? 1 : -1;
             const getVal = (r: (typeof rows)[number]): string | number => {
               switch (sortKey) {
+                case 'recent':
+                  return latestBuyTime(r.asset);
                 case 'name':
                   return r.asset.name.toLowerCase();
                 case 'qty':
@@ -2710,10 +2733,26 @@ function AssetsTab({
                 onChange={setSelectedCurrencies}
               />
               <div className="pt-2 border-t border-line-soft">
-                <p className="text-xs font-semibold text-ink mb-3 flex items-center gap-1.5">
-                  <SlidersHorizontal size={13} strokeWidth={2.25} /> Advanced
-                </p>
-                <div className="space-y-4">{advancedFilters(true)}</div>
+                <button
+                  type="button"
+                  onClick={() => setMobileAdvancedOpen((o) => !o)}
+                  aria-expanded={mobileAdvancedOpen}
+                  className={`w-full min-h-11 inline-flex items-center justify-between gap-2 border rounded-xl px-4 bg-surface text-sm font-medium transition-colors ${
+                    mobileAdvancedOpen || advancedFilterCount > 0 ? 'border-brand-500 text-brand-700 dark:text-brand-400' : 'border-line text-ink'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <SlidersHorizontal size={15} strokeWidth={2.25} />
+                    Advanced
+                    {advancedFilterCount > 0 && (
+                      <span className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-brand-600 text-white text-[10px] font-semibold">
+                        {advancedFilterCount}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown size={16} className={`transition-transform ${mobileAdvancedOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {mobileAdvancedOpen && <div className="space-y-4 mt-4">{advancedFilters(true)}</div>}
               </div>
             </div>
             <div className="px-5 pt-4 pb-5">
@@ -5360,27 +5399,31 @@ function BuySellDividendModal({
               </label>
               <div className="mt-1 grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[11px] text-muted">Amount ({asset.currency})</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-muted">Amount ({asset.currency})</span>
+                    {!profitAmtValue && <span className="text-[11px] text-muted">auto</span>}
+                  </div>
                   <input
                     type="number"
                     inputMode="decimal"
                     value={profitAmtValue}
                     onChange={(e) => onProfitAmtChange(e.target.value)}
                     onBlur={() => setProfitField(null)}
-                    placeholder="auto"
                     disabled={!canSolveProfit}
                     className={`${inputClass} !mt-0.5 disabled:opacity-60`}
                   />
                 </div>
                 <div>
-                  <span className="text-[11px] text-muted">Percent (%)</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-muted">Percent (%)</span>
+                    {!profitPctValue && <span className="text-[11px] text-muted">auto</span>}
+                  </div>
                   <input
                     type="number"
                     inputMode="decimal"
                     value={profitPctValue}
                     onChange={(e) => onProfitPctChange(e.target.value)}
                     onBlur={() => setProfitField(null)}
-                    placeholder="auto"
                     disabled={!canSolveProfit}
                     className={`${inputClass} !mt-0.5 disabled:opacity-60`}
                   />

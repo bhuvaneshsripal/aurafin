@@ -408,10 +408,43 @@ export default function Dashboard() {
       .map(([month, v]) => ({ month, label: monthLabel(month), ...v }));
   }, [transactions]);
 
-  const recentTransactions = useMemo(
-    () => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6),
-    [transactions]
-  );
+  // Buys are not saved as transactions (only sells, dividends, etc. are) — they live as
+  // purchase lots on each holding. Show them here too, as display-only rows, so the income /
+  // expense totals above are not affected. Fully sold holdings still count: the buy happened.
+  const recentTransactions = useMemo<RecentRow[]>(() => {
+    const scoped = activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets;
+    const buys: RecentRow[] = [];
+    scoped.forEach((a) => {
+      const weight = a.assetClass === 'gold' || a.assetClass === 'silver' || a.assetClass === 'platinum';
+      a.shareLots?.forEach((l) => {
+        if (!l.date || !(l.quantity > 0)) return;
+        buys.push({
+          id: `buy-${a.id}-${l.id}`,
+          type: 'expense',
+          category: 'Investments',
+          amount: l.quantity * l.price,
+          currency: a.currency,
+          date: l.date,
+          note: `Bought ${l.quantity} units of ${a.name}`,
+          isBuy: true,
+        });
+      });
+      a.purchaseLots?.forEach((l) => {
+        if (!l.date || !(l.grams > 0)) return;
+        buys.push({
+          id: `buy-${a.id}-${l.id}`,
+          type: 'expense',
+          category: 'Investments',
+          amount: l.amount,
+          currency: a.currency,
+          date: l.date,
+          note: `Bought ${l.grams} ${weight ? 'grams' : 'units'} of ${a.name}`,
+          isBuy: true,
+        });
+      });
+    });
+    return [...transactions, ...buys].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  }, [transactions, allAssets, activeProfileId]);
 
   const savedThisMonth = monthIncome - monthExpense;
   const savingsRate = monthIncome > 0 ? (savedThisMonth / monthIncome) * 100 : null;
@@ -1380,12 +1413,15 @@ function GoalsCard({
   );
 }
 
+/** A row in Recent transactions: a saved transaction, or a buy derived from a holding's lots. */
+type RecentRow = Transaction & { isBuy?: boolean };
+
 function RecentTransactionsCard({
   rows,
   loading,
   privacyMode,
 }: {
-  rows: Transaction[];
+  rows: RecentRow[];
   loading: boolean;
   privacyMode: boolean;
 }) {

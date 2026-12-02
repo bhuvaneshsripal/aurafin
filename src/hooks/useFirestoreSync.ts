@@ -551,10 +551,11 @@ export async function removeAvatar(uid: string) {
 }
 
 /**
- * Automatically records today's net worth as a real historical data point
- * whenever the user's assets/liabilities change — so the "Net worth over
- * time" chart on the Dashboard builds a genuine day-by-day history without
- * requiring the user to remember to hit "Take Snapshot" first.
+ * Automatically records net worth as a real historical data point, on
+ * Saturdays only (it keeps that day's entry current while the app is open) — so
+ * the "Net worth over time" chart builds a genuine weekly history without
+ * requiring the user to remember to hit "Take Snapshot" first. Other days are
+ * only recorded when the user takes a snapshot by hand.
  *
  * Writes to the same `users/{uid}/snapshots` collection (and local
  * `snapshotsStore`) the manual snapshot flow already uses — same
@@ -587,6 +588,10 @@ export function useAutoNetWorthHistory() {
 
   useEffect(() => {
     if (!user) return;
+    // Automatic snapshots are saved on Saturdays only (the markets are closed, so the figure is
+    // the week's closing value). On any other day nothing is recorded by itself — the
+    // "Take Snapshot" button on the Net worth page still saves one whenever you want.
+    if (new Date().getDay() !== 6) return;
     if (!assetsServerConfirmed || !liabilitiesServerConfirmed) return;
     if (assets.length === 0 && liabilities.length === 0) return;
     // Don't record a stale (pre-live-price) number as today's value if

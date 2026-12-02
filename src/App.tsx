@@ -299,7 +299,7 @@ function DataSync() {
   // Preloads other screens' data (watchlist prices, high volume) so they open already filled.
   useAppWarmup();
   // Records today's live net worth as the day's history point automatically, so
-  // the "Net worth over time" chart keeps building without tapping "Take Snapshot".
+  // the "Net worth over time" chart keeps building (Saturdays only) without tapping "Take Snapshot".
   useAutoNetWorthHistory();
 
   // One-time backfill: data created before household profiles existed has
