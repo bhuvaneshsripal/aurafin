@@ -4371,7 +4371,17 @@ function HoldingDetailView({
   }, [asset, guideProfiles, guideCustoms]);
 
   return (
-    <PullToRefresh className={`space-y-4 ${PHONE_BOTTOM_CLEARANCE}`}>
+    <>
+      <BuySellDividendModal
+        mode={txMode}
+        currentPrice={currentPrice}
+        asset={asset}
+        accounts={accounts}
+        onClose={() => setTxMode(null)}
+        onQuickUpdate={onQuickUpdate}
+        onLogTransaction={onLogTransaction}
+      />
+    <PullToRefresh className={`space-y-4 ${PHONE_BOTTOM_CLEARANCE}${txMode ? " hidden" : ""}`}>
       <div className="flex items-center gap-3">
         <button onClick={onBack} className="p-2 -ml-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-muted shrink-0">
           <ArrowLeft size={18} />
@@ -4393,15 +4403,6 @@ function HoldingDetailView({
         </button>
       </div>
 
-      <BuySellDividendModal
-        mode={txMode}
-        currentPrice={currentPrice}
-        asset={asset}
-        accounts={accounts}
-        onClose={() => setTxMode(null)}
-        onQuickUpdate={onQuickUpdate}
-        onLogTransaction={onLogTransaction}
-      />
 
       <Modal open={confirmDeleteOpen} onClose={() => setConfirmDeleteOpen(false)} title="Delete this holding?">
         <p className="text-sm text-muted mb-6">
@@ -4496,24 +4497,27 @@ function HoldingDetailView({
         <button
           type="button"
           onClick={() => (onBuy ? onBuy(asset) : setTxMode('buy'))}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-positive-soft py-2.5 text-sm font-semibold text-positive transition-opacity hover:opacity-80 active:opacity-70"
+          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97]"
         >
-          <TrendingUp size={15} aria-hidden /> Buy
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-positive text-surface"><TrendingUp size={15} aria-hidden /></span>
+          Buy
         </button>
         <button
           type="button"
           onClick={() => setTxMode('sell')}
           disabled={(asset.quantity ?? 0) <= 0}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-negative-soft py-2.5 text-sm font-semibold text-negative transition-opacity hover:opacity-80 active:opacity-70 disabled:opacity-40 disabled:hover:opacity-40"
+          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97] disabled:opacity-40 disabled:shadow-none disabled:hover:bg-surface"
         >
-          <TrendingDown size={15} aria-hidden /> Sell
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-negative text-white"><TrendingDown size={15} aria-hidden /></span>
+          Sell
         </button>
         <button
           type="button"
           onClick={() => setTxMode('dividend')}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-hover active:opacity-70"
+          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97]"
         >
-          <Banknote size={15} aria-hidden /> Dividend
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-500 text-white dark:bg-slate-600"><Banknote size={15} aria-hidden /></span>
+          Dividend
         </button>
       </div>
 
@@ -4974,6 +4978,7 @@ function HoldingDetailView({
       {/* Pull-down hint at the foot (the time sits in the price row above). */}
       {canOpenQuote && <LastUpdated updatedAt={quotesUpdatedAt} hideTime />}
     </PullToRefresh>
+    </>
   );
 }
 
@@ -5013,6 +5018,9 @@ function BuySellDividendModal({
 }) {
   const open = mode !== null;
   useModalBackClose(open, onClose);
+  useEffect(() => {
+    if (open) window.scrollTo(0, 0);
+  }, [open]);
 
   const isWeightTracked = WEIGHT_TRACKED_CLASSES.has(asset.assetClass);
   const unitLabel = isWeightTracked ? 'grams' : 'units';
@@ -5466,14 +5474,45 @@ function BuySellDividendModal({
   const inputClass = `mt-1 ${inputClasses}`;
   const title = mode === 'buy' ? 'Buy' : mode === 'sell' ? 'Sell' : 'Dividend';
 
+  if (!open) return null;
+  const submitNow = mode === 'buy' ? submitBuy : mode === 'sell' ? submitSell : submitDividend;
+
   return (
-    <Modal open={open} onClose={close} title={title}>
+    <div className={`space-y-5 animate-detail-in ${PHONE_BOTTOM_CLEARANCE}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Back to holding"
+            title="Back"
+            className="mt-1 h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-line text-slate-500 hover:text-brand-600 hover:border-brand-600 transition-colors"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-bold text-ink tracking-tight">{title}</h2>
+            <p className="text-muted text-sm mt-0.5 truncate">{asset.name}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={submitNow}
+          aria-label={`Save ${title.toLowerCase()}`}
+          title="Save"
+          className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors disabled:opacity-60"
+        >
+          <Save size={16} />
+        </button>
+      </div>
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-6 max-w-[860px]">
       <div className="space-y-4">
         {mode === 'buy' && (
           <>
             <div>
               <label className="text-xs font-medium text-muted">Quantity ({unitLabel})<RequiredMark /></label>
-              <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 10" className={inputClass} autoFocus />
+              <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 10" className={inputClass} />
             </div>
             <div>
               <label className="text-xs font-medium text-muted">Price per {isWeightTracked ? 'gram' : 'unit'}<RequiredMark /></label>
@@ -5529,7 +5568,7 @@ function BuySellDividendModal({
               <label className="text-xs font-medium text-muted">
                 Quantity to sell ({unitLabel}) — you hold {multiAccount ? (sellPosition ? sellLimit : 'units across several accounts') : currentQty}<RequiredMark />
               </label>
-              <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 5" className={inputClass} autoFocus />
+              <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 5" className={inputClass} />
               <div className="mt-2 flex flex-wrap gap-2">
                 {[25, 50, 75, 100].map((pct) => {
                   const pctQty = String(Math.round(sellLimit * pct * 1e4 / 100) / 1e4);
@@ -5685,12 +5724,12 @@ function BuySellDividendModal({
                 <label className="text-xs font-medium text-muted">
                   Dividend per share — you hold {currentQty}<RequiredMark />
                 </label>
-                <input type="number" inputMode="decimal" value={divPerShare} onChange={(e) => setDivPerShare(e.target.value)} placeholder="e.g. 2.5" className={inputClass} autoFocus />
+                <input type="number" inputMode="decimal" value={divPerShare} onChange={(e) => setDivPerShare(e.target.value)} placeholder="e.g. 2.5" className={inputClass} />
               </div>
             ) : (
               <div>
                 <label className="text-xs font-medium text-muted">Dividend amount (before tax)<RequiredMark /></label>
-                <input type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 250" className={inputClass} autoFocus />
+                <input type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 250" className={inputClass} />
               </div>
             )}
 
@@ -5929,7 +5968,8 @@ function BuySellDividendModal({
           </button>
         </div>
       </div>
-    </Modal>
+      </div>
+    </div>
   );
 }
 

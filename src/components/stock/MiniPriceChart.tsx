@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Skeleton, cn } from '../ui';
+import { cn } from '../ui';
 import {
   fetchStockHistory,
   type Exchange,
@@ -119,10 +119,26 @@ export default function MiniPriceChart({
               </linearGradient>
             </defs>
             <path d={chart.area} fill={`url(#${gradId})`} />
-            <path d={chart.line} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path key={`${range}-${chart.line.length}`} d={chart.line} pathLength={1} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="mini-chart-reveal" />
           </svg>
         ) : (
-          <Skeleton className="h-full w-full rounded-xl" />
+          <div className="mini-chart-loading relative h-full w-full overflow-hidden rounded-xl" role="status" aria-label="Loading chart">
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className="absolute inset-0 h-full w-full text-emerald-600">
+              <line x1="0" y1={H * 0.25} x2={W} y2={H * 0.25} className="mini-chart-grid" />
+              <line x1="0" y1={H * 0.5} x2={W} y2={H * 0.5} className="mini-chart-grid" />
+              <line x1="0" y1={H * 0.75} x2={W} y2={H * 0.75} className="mini-chart-grid" />
+              <path
+                d="M4 60 C 30 54, 45 34, 70 42 S 110 66, 140 46 S 185 18, 215 32 S 265 52, 296 22"
+                pathLength={1}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                className="mini-chart-draw"
+              />
+            </svg>
+          </div>
         )}
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">

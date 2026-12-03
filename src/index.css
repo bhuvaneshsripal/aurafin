@@ -1893,3 +1893,30 @@ select:-webkit-autofill {
   0% { transform: scale(0.6); opacity: 0.35; }
   100% { transform: scale(1.8); opacity: 0; }
 }
+
+/* ---- Mini price chart: loading animation (a line draws itself over a shimmering panel)
+   and the same draw-in when the real data arrives. ---------------------------------- */
+.mini-chart-loading {
+  background-color: var(--color-slate-100);
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.8) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.dark .mini-chart-loading {
+  background-color: var(--color-slate-800);
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.08) 50%, transparent 100%);
+}
+.mini-chart-grid { stroke: currentColor; stroke-opacity: 0.12; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; color: var(--color-slate-500); }
+@keyframes mini-chart-draw {
+  0% { stroke-dashoffset: 1; opacity: 0.2; }
+  60% { stroke-dashoffset: 0; opacity: 0.9; }
+  100% { stroke-dashoffset: 0; opacity: 0.3; }
+}
+.mini-chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mini-chart-draw 1.6s ease-in-out infinite; }
+@keyframes mini-chart-reveal { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.mini-chart-reveal { stroke-dasharray: 1; animation: mini-chart-reveal 0.9s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .mini-chart-loading, .mini-chart-draw, .mini-chart-reveal { animation: none; }
+  .mini-chart-draw, .mini-chart-reveal { stroke-dashoffset: 0; }
+}

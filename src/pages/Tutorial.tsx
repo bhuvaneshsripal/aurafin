@@ -153,7 +153,7 @@ const pictures: Record<string, ReactNode> = {
               <LayoutDashboard size={18} className="text-muted" />
               <Gem size={18} className="text-muted" />
               <span className="h-8 w-8 rounded-full bg-brand-600 text-white flex items-center justify-center text-lg leading-none -mt-1">+</span>
-              <Wallet size={18} className="text-muted" />
+              <ValuationIcon size={18} className="text-muted" />
               <SettingsIcon size={18} className="text-muted" />
             </Mark>
           </div>
@@ -182,7 +182,7 @@ const pictures: Record<string, ReactNode> = {
   ),
   wealth: (
     <Frame title="Wealth">
-      <Mark n={1} inline className="p-1"><Chips items={['Assets', 'Liabilities', 'Performs', 'Net worth', 'Allocation', 'Analytics']} /></Mark>
+      <Mark n={1} inline className="p-1"><Chips items={['Assets', 'Liabilities', 'Performance', 'Trades', 'Net worth', 'Allocation', 'Analytics']} /></Mark>
       <div className="flex items-center gap-3 mt-5">
         <Mark n={2} className="p-2 shrink-0"><Donut /></Mark>
         <div className="flex-1 min-w-0">
@@ -193,6 +193,27 @@ const pictures: Record<string, ReactNode> = {
         </div>
       </div>
       <div className="mt-5 flex justify-end"><Mark n={4} inline className="px-3 py-1.5 bg-brand-600 text-white text-[12px] font-semibold">+ Add</Mark></div>
+    </Frame>
+  ),
+  holding: (
+    <Frame title="Holding details">
+      <Mark n={1} className="p-2 bg-surface flex items-center justify-between"><span className="text-[12px] font-semibold text-ink">COFORGE · NSE</span><span className="text-[12px] font-semibold text-ink">₹2,065.00</span></Mark>
+      <div className="mt-5 grid grid-cols-3 gap-2">
+        <Mark n={2} className="rounded-xl bg-brand-50 dark:bg-brand-500/15 py-2 text-center text-[11px] font-semibold text-brand-700 dark:text-brand-300">Buy</Mark>
+        <div className="rounded-xl bg-red-50 dark:bg-red-500/15 py-2 text-center text-[11px] font-semibold text-red-600 dark:text-red-400">Sell</div>
+        <div className="rounded-xl border border-line bg-surface py-2 text-center text-[11px] font-semibold text-ink">Dividend</div>
+      </div>
+      <div className="mt-5"><Mark n={3} className="p-2 bg-surface"><Trend h="h-10" /><div className="mt-1"><Chips items={['1D', '1M', '1Y']} /></div></Mark></div>
+      <div className="mt-5"><Mark n={4} className="p-2 bg-surface grid grid-cols-2 gap-2"><Tile label="Unrealised returns" value="-₹15.00" tone="down" /><Tile label="1D returns" value="+₹2.00" tone="up" /></Mark></div>
+    </Frame>
+  ),
+  trades: (
+    <Frame title="Wealth › Trades">
+      <Mark n={1} inline className="p-1"><Chips items={['Today', 'Yesterday', '7 days', '30 days']} /></Mark>
+      <div className="grid grid-cols-3 gap-2 mt-5">
+        <Tile label="Buys" value="2" tone="up" /><Tile label="Sells" value="1" tone="down" /><Mark n={2} className="bg-surface"><Tile label="Realised" value="+₹1,240" tone="up" /></Mark>
+      </div>
+      <div className="mt-5"><Mark n={3} className="px-2 bg-surface"><Row a="Coforge · Sell" b="1 × ₹2,065" c="+₹1,240" /><Row a="Reliance · Buy" b="2 × ₹2,410" c="₹4,820" /></Mark></div>
     </Frame>
   ),
   analytics: (
@@ -350,14 +371,35 @@ const guides: Guide[] = [
   },
   {
     id: 'wealth', title: 'Wealth', icon: <Gem size={16} />, path: '/wealth',
-    summary: 'Everything you own and owe, in six tabs.',
+    summary: 'Everything you own and owe, in seven tabs.',
     notes: [
-      { title: 'Tabs', text: 'Assets, Liabilities, Performs, Net worth, Allocation and Analytics. Your tab is kept in the address, so a refresh keeps you in place.' },
+      { title: 'Tabs', text: 'Assets, Liabilities, Performance, Trades, Net worth, Allocation and Analytics. Your tab is kept in the address, so a refresh keeps you in place.' },
       { title: 'Allocation chart', text: 'How your wealth is split across asset classes. Tap Equity to break it into Direct stock, ETF and SIP.' },
       { title: 'Holdings', text: 'Each row shows current value, what you invested and your return. Columns can show returns, market price with the 1-day change, or average price.' },
       { title: 'Add', text: 'Starts the Add asset flow. Shortcut: Ctrl+A. Free accounts can track up to 30 assets.' },
     ],
-    advanced: ['Assets can be in different currencies, and include stocks, mutual funds, gold, EPF, PPF, property and deposits.', 'On a stock holding you can record buys and sells. The Tax tab uses these lots to build your capital-gains report.', 'Property assets track area, ownership share, value per sq ft, rent and growth per year.', 'Use Alt+W to jump to Wealth, and Ctrl+Shift+S to save a net worth snapshot from any page.'],
+    advanced: ['Assets can be in different currencies, and include stocks, mutual funds, gold, EPF, PPF, property and deposits.', 'Tap a holding to open its Holding details, where you record buys, sells and dividends. The Tax tab uses these lots to build your capital-gains report.', 'Property assets track area, ownership share, value per sq ft, rent and growth per year.', 'Use Alt+W to jump to Wealth, and Ctrl+Shift+S to save a net worth snapshot from any page.'],
+  },
+  {
+    id: 'holding', title: 'Holding details (Buy, Sell, Dividend)', icon: <TrendingUp size={16} />,
+    summary: 'Tap any stock, ETF or fund in Wealth to see it like a broker app, and record what you do with it.',
+    notes: [
+      { title: 'The stock', text: 'Name, exchange, live price and today\'s move. Tap the arrow to open the full stock page.' },
+      { title: 'Buy, Sell, Dividend', text: 'Buy opens the edit form with a new purchase ready. Sell asks for quantity (with 25%, 50%, 75% and Sell all shortcuts), price, brokerage and the account to credit. Dividend takes an amount or a per-share figure, with optional TDS. The keyboard opens only when you tap a box.' },
+      { title: 'Price chart', text: 'The stock\'s own price for 1D, 1M or 1Y. While it loads you see an animated line, and it draws in when ready. It stays visible even when the eye hides your amounts.' },
+      { title: 'Your numbers', text: 'Current value, invested amount, unrealised and 1-day returns, XIRR, a lot-by-lot breakdown and your order history.' },
+    ],
+    advanced: ['Profit / loss on a sale is worked out for you from the average cost. You can still edit it.', 'Sells and dividends can be credited into one of your bank or cash accounts.', 'Everything you record here feeds Trades, Performance and the Tax tab.'],
+  },
+  {
+    id: 'trades', title: 'Wealth › Trades', icon: <TrendingUp size={16} />, path: '/wealth?tab=trades',
+    summary: 'Every buy and sell you have recorded, by day.',
+    notes: [
+      { title: 'Period', text: 'Today, Yesterday, 7 days or 30 days.' },
+      { title: 'Summary', text: 'How many buys and sells, and the profit or loss you realised in that period.' },
+      { title: 'Trade list', text: 'Each trade with quantity, price and result, grouped by date.' },
+    ],
+    advanced: ['Trades appear when you add a buy or sell on a holding, dated inside the period.'],
   },
   {
     id: 'analytics', title: 'Wealth › Analytics', icon: <PieChart size={16} />, path: '/wealth?tab=analytics',
