@@ -6,7 +6,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ('focus' in c) return c.focus();
+        if ('focus' in c) {
+          // Open app: focus it, then ask it to go to the alert's screen (no page reload).
+          return c.focus().then((f) => {
+            (f || c).postMessage({ type: 'aurafin-open-url', url });
+          });
+        }
       }
       return self.clients.openWindow(url);
     })
@@ -91,7 +96,7 @@ self.addEventListener('push', (event) => {
         await new Promise((r) => setTimeout(r, 700));
         try { (await self.registration.getNotifications({ tag: QUIET_TAG })).forEach((n) => n.close()); } catch { /* ignore */ }
         wins.forEach((c) => c.postMessage({ type: 'aurafin-push-stored' }));
-        if (data.tag !== 'aurafin-test') await withTimeout(saveToInbox({ title, body: data.body || '', tag: data.tag || '', at: Date.now() }), 2000);
+        if (data.tag !== 'aurafin-test') await withTimeout(saveToInbox({ title, body: data.body || '', tag: data.tag || '', url: data.url || '', at: Date.now() }), 2000);
         wins.forEach((c) => c.postMessage({ type: 'aurafin-push-stored' }));
         return;
       }
@@ -100,7 +105,7 @@ self.addEventListener('push', (event) => {
       // IndexedDB can never hold the notification back, then file a copy in the inbox.
       await self.registration.showNotification(title, options);
       if (data.tag !== 'aurafin-test') {
-        await withTimeout(saveToInbox({ title, body: data.body || '', tag: data.tag || '', at: Date.now() }), 2000);
+        await withTimeout(saveToInbox({ title, body: data.body || '', tag: data.tag || '', url: data.url || '', at: Date.now() }), 2000);
         wins.forEach((c) => c.postMessage({ type: 'aurafin-push-stored' }));
       }
     })()

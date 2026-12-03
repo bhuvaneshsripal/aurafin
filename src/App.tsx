@@ -1,6 +1,6 @@
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
 import { useEffect, useRef, useState, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { useAssetsStore } from './store/assetsStore';
 import { useLiabilitiesStore } from './store/liabilitiesStore';
@@ -39,6 +39,7 @@ import { useDigestSync } from './hooks/useDigestSync';
 import { useNotificationPrefsSync } from './hooks/useNotificationPrefsSync';
 import { useBudgetAlerts } from './hooks/useBudgetAlerts';
 import { useMarketAlerts } from './hooks/useMarketAlerts';
+import { isInAppPath } from './utils/alertLinks';
 import { usePushSubscription } from './hooks/usePushSubscription';
 import { useResumeRefresh } from './hooks/useResumeRefresh';
 import { usePageShortcuts } from './hooks/usePageShortcuts';
@@ -252,6 +253,21 @@ function WeeklyDigestSync() {
   useDigestSync();
   // In-app budget alerts (80% / 100% of a category's monthly budget).
   useBudgetAlerts();
+  return null;
+}
+
+/** Tapping a phone notification while the app is already open: the service worker focuses the app and
+ *  sends the alert's screen here (a holding's details, a stock page...). */
+function NotificationLinkListener() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type !== 'aurafin-open-url' || !isInAppPath(e.data.url)) return;
+      navigate(e.data.url);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [navigate]);
   return null;
 }
 
@@ -498,6 +514,7 @@ export default function App() {
       <LivePriceSync />
       <WeeklyDigestSync />
       <MarketAlertsSync />
+      <NotificationLinkListener />
       <InstallPromptListener />
       <AppReady>
         <AppShell />

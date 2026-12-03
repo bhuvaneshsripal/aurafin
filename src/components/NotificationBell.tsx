@@ -1,7 +1,7 @@
 import { SHORTCUT_HINT } from '../config/shortcuts';
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, BellOff, BellRing, MoreHorizontal, Moon, Sunrise, Trash2, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { IconButton } from './ui';
@@ -214,6 +214,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
   const dayLabel = (at: number) => {
     const key = new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const today = getIstDateInfo().dateKey;
@@ -499,7 +500,24 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                           <SwipeRow key={i.id} onDelete={() => remove(i.id)}>
                             <div
                               style={{ animationDelay: `${Math.min(gi * 3 + ri, 10) * 35}ms` }}
-                              className={`animate-notif-row group relative flex gap-3 px-4 py-3 bg-surface`}
+                              // A holding / watchlist alert opens that holding's details / that stock's page.
+                              {...(i.url
+                                ? {
+                                    role: 'link',
+                                    tabIndex: 0,
+                                    onClick: () => {
+                                      setOpen(false);
+                                      navigate(i.url!);
+                                    },
+                                    onKeyDown: (e: ReactKeyboardEvent) => {
+                                      if (e.key === 'Enter') {
+                                        setOpen(false);
+                                        navigate(i.url!);
+                                      }
+                                    },
+                                  }
+                                : {})}
+                              className={`animate-notif-row group relative flex gap-3 px-4 py-3 bg-surface ${i.url ? 'cursor-pointer active:bg-surface-hover' : ''}`}
                             >
                               <span className={`h-11 w-11 shrink-0 rounded-full flex items-center justify-center ${tint}`}>
                                 <Icon size={20} />
@@ -516,7 +534,10 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                               </div>
                               <button
                                 type="button"
-                                onClick={() => remove(i.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  remove(i.id);
+                                }}
                                 aria-label="Delete notification"
                                 className="hidden md:flex absolute right-3 bottom-2.5 h-7 w-7 items-center justify-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover hover:text-red-500 transition-opacity"
                               >

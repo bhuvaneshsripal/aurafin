@@ -4,6 +4,7 @@ import { ArrowLeft, Bell, BellRing, Bookmark, ChevronsUpDown, Link2, Maximize2, 
 import { Button, Card, Skeleton, cn } from '../components/ui';
 import CompanyLogo from '../components/CompanyLogo';
 import DividendChip from '../components/stock/DividendChip';
+import InPortfolioCard from '../components/stock/InPortfolioCard';
 import StockChart, { STOCK_DOWN, STOCK_UP } from '../components/stock/StockChart';
 import {
   AboutSection,
@@ -477,6 +478,9 @@ export default function StockQuote() {
               </div>
             </div>
           </div>
+
+          {/* Your own position in this stock (renders nothing if you don't hold it). */}
+          <InPortfolioCard symbol={bare} market={market} className="mt-6" />
 
           {/* ---------------------------------------------------------- details */}
           <div id="stock-analysis" className="mt-10 scroll-mt-4 space-y-12 sm:mt-12 sm:space-y-14">

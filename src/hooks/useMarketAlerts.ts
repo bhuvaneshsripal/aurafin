@@ -12,6 +12,7 @@ import { readLists, alertStockKeys } from '../utils/watchlistLists';
 import { readSavedStocks } from '../utils/savedStocks';
 import { bare, quoteKey, skey } from '../utils/appWarmup';
 import { fetchLiveQuotes, type LiveQuoteDetail } from '../utils/marketPrices';
+import { holdingAlertUrl, stockAlertUrl } from '../utils/alertLinks';
 
 /** Price-move levels (%) that trigger a holding alert, in either direction. */
 // Holding alert levels come from Settings ▸ Notifications ▸ Advanced (default 4% and 5%).
@@ -78,11 +79,13 @@ async function getRegistration(): Promise<ServiceWorkerRegistration | undefined>
   return cachedReg;
 }
 
-export async function showSystemNotification(title: string, body: string, tag: string): Promise<boolean> {
+export async function showSystemNotification(title: string, body: string, tag: string, url?: string): Promise<boolean> {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body,
     tag,
+    // Read by the service worker's notificationclick to open the right screen.
+    data: { url: url ?? '/' },
     icon: '/logo-icon.png',
     badge: '/notification-badge.png',
     vibrate: [120, 60, 120],
@@ -110,6 +113,8 @@ export async function showSystemNotification(title: string, body: string, tag: s
 interface Part {
   title: string;
   body: string;
+  /** In-app path opened when the notification is tapped. */
+  url?: string;
 }
 
 let pushChain: Promise<unknown> = Promise.resolve();
@@ -120,7 +125,7 @@ function queuePush(parts: Part[], baseTag: string) {
   if (isInQuietHours(useNotificationPreferencesStore.getState().advanced, hour * 60 + minute)) return;
   parts.forEach((p, n) => {
     pushChain = pushChain
-      .then(() => showSystemNotification(p.title, p.body, `${baseTag}:${n}`))
+      .then(() => showSystemNotification(p.title, p.body, `${baseTag}:${n}`, p.url))
       .then(() => new Promise((r) => setTimeout(r, 250)));
   });
 }
@@ -180,19 +185,20 @@ export function useMarketAlerts() {
       title: string,
       body: string,
       inList = true,
-      parts?: Part[]
+      parts?: Part[],
+      url?: string
     ) => {
       const store = useAlertsStore.getState();
       const fullKey = `${dayKey}:${key}`;
       if (store.fired[fullKey]) return;
       store.markFired(fullKey, dayKey);
-      if (inList) store.add({ kind, title, body });
+      if (inList) store.add({ kind, title, body, url });
       // Each part is its own phone notification, sent one after another.
-      queuePush(parts && parts.length ? parts : [{ title, body }], fullKey);
+      queuePush((parts && parts.length ? parts : [{ title, body }]).map((p) => ({ ...p, url: p.url ?? url })), fullKey);
     };
 
     /** One stock's move vs yesterday's close -> at most one alert per level per day. */
-    const checkOneMove = (dayKey: string, symbol: string, name: string, currency: string | undefined, price: number | undefined, prev: number | undefined) => {
+    const checkOneMove = (dayKey: string, symbol: string, name: string, currency: string | undefined, price: number | undefined, prev: number | undefined, url?: string) => {
       if (price === undefined || !prev) return;
       const pct = ((price - prev) / prev) * 100;
       const dir = pct >= 0 ? 'up' : 'down';
@@ -212,7 +218,8 @@ export function useMarketAlerts() {
         `${name} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
         `${dir === 'up' ? 'Up' : 'Down'} ${top}%+ today · now ${formatCurrency(price, currency)} (prev close ${formatCurrency(prev, currency)})`,
         true, // listed in the bell as well as popping up
-        movePair(name, dir === 'up' ? '▲' : '▼', pct, formatCurrency(price, currency), formatCurrency(prev, currency))
+        movePair(name, dir === 'up' ? '▲' : '▼', pct, formatCurrency(price, currency), formatCurrency(prev, currency)),
+        url
       );
     };
 
@@ -220,7 +227,7 @@ export function useMarketAlerts() {
       const { prices, previousCloses } = useLivePricesStore.getState();
       for (const a of useAssetsStore.getState().assets) {
         if (!a.symbol || !a.quantity || a.quantity <= 0) continue;
-        checkOneMove(dayKey, a.symbol, a.name, a.currency, resolveLivePrice(a.symbol, prices), resolvePreviousClose(a.symbol, previousCloses));
+        checkOneMove(dayKey, a.symbol, a.name, a.currency, resolveLivePrice(a.symbol, prices), resolvePreviousClose(a.symbol, previousCloses), holdingAlertUrl(a.id));
       }
     };
 
@@ -252,7 +259,7 @@ export function useMarketAlerts() {
       }
       for (const st of stocks) {
         const q = wlQuotes.get(quoteKey(st));
-        checkOneMove(dayKey, bare(st.symbol), st.name, 'INR', q?.price, q?.previousClose);
+        checkOneMove(dayKey, bare(st.symbol), st.name, 'INR', q?.price, q?.previousClose, stockAlertUrl(st.symbol, st.market, st.name, st.exchange));
       }
     };
 

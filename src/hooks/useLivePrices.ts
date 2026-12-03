@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useAssetsStore } from '../store/assetsStore';
 import { useLivePricesStore } from '../store/livePricesStore';
+import { REFRESH_PRICES_EVENT } from '../utils/refreshPrices';
 import { PRICE_BUCKET_MS, fetchLiveQuotes, forgetResolvedSymbol, looksLikeTicker, type PriceLookup } from '../utils/marketPrices';
 
 /** Poll every second (on a clock shared by all devices) whenever the tab is visible -- market open or
@@ -157,12 +158,15 @@ export function useLivePrices() {
       loop();
     };
     window.addEventListener('online', onOnline);
+    // Pull-to-refresh / the "Updated" button: fetch right now instead of waiting for the next tick.
+    window.addEventListener(REFRESH_PRICES_EVENT, onOnline);
     loop();
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener(REFRESH_PRICES_EVENT, onOnline);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookupKey, setPrices, setPreviousCloses, setLoading, setPricesAttempted]);

@@ -70,12 +70,7 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
     }
     return c.status === 'low' ? `Below ${c.range.min}% · add ${money(c.amount)}` : `Above ${c.range.max}% · trim ${money(c.amount)}`;
   };
-  const [showCalc, setShowCalc] = useState(false);
   const moves = useMemo(() => [...check.bySector.values()].filter((c) => c.kind !== 'none'), [check]);
-  const sells = moves.filter((c) => c.kind === 'trim');
-  const buys = moves.filter((c) => c.kind === 'add');
-  const sellTotal = sells.reduce((n, c) => n + Math.round(c.amount), 0);
-  const buyTotal = buys.reduce((n, c) => n + Math.round(c.amount), 0);
 
   return (
     <Card padding="lg">
@@ -156,26 +151,6 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
                   </li>
                 ))}
               </ul>
-              {moves.length > 0 && (
-                <p className="mt-2 border-t border-amber-200/70 pt-2 text-muted dark:border-amber-500/20">
-                  All together: sell <span className="font-numeric text-ink">{money(sellTotal)}</span>
-                  {buyTotal > 0 && (
-                    <>
-                      {' '}and add <span className="font-numeric text-ink">{money(buyTotal)}</span>
-                    </>
-                  )}
-                  . Your stocks &amp; ETFs go from <span className="font-numeric text-ink">{money(total)}</span> to{' '}
-                  <span className="font-numeric text-ink">{money(total - sellTotal + buyTotal)}</span>{check.plan.feasible ? ', and every sector above ends inside its range.' : '. These limits cannot all be met at once, so each amount is for that sector on its own.'}
-                </p>
-              )}
-              {moves.length > 0 && (
-                <>
-                  <button type="button" onClick={() => setShowCalc((v) => !v)} aria-expanded={showCalc} className="mt-1.5 font-medium text-primary-ink hover:underline">
-                    {showCalc ? 'Hide calculation' : 'Show calculation'}
-                  </button>
-                  {showCalc && <PlanCalc plan={check.plan} money={money} sells={sells} buys={buys} sellTotal={sellTotal} buyTotal={buyTotal} />}
-                </>
-              )}
             </>
           ) : (
             <p className="flex items-center gap-1.5 font-semibold text-ink">
@@ -261,7 +236,6 @@ function SectorHoldings({
   const cap = (SINGLE_STOCK_LIMIT_PCT / 100) * plan.finalTotal;
   const addSplit = amount > 0 && check?.kind === 'add' ? splitAdd(row.holdings, amount, cap) : null;
   const addMap = addSplit ? new Map(addSplit.rows.map((x) => [x.id, x] as const)) : null;
-  const done = trimSplit ? [...trimSplit.values()].reduce((n, x) => n + x.trim, 0) : addSplit ? addSplit.rows.reduce((n, x) => n + x.add, 0) : 0;
   return (
     <>
       <ul className="space-y-1.5">
@@ -280,70 +254,10 @@ function SectorHoldings({
           );
         })}
       </ul>
-      {amount > 0 && check && (
-        <p className="mt-2 text-[11px] text-muted">
-          {check.kind === 'trim'
-            ? `Sell the biggest holdings down to one common size until ${money(amount)} is taken out (${money(done)} in the list above). Biggest first, so no stock stays above ${SINGLE_STOCK_LIMIT_PCT}% of your new total.`
-            : `Lift the smallest holdings first, each up to at most ${SINGLE_STOCK_LIMIT_PCT}% of your new total (${money(cap)}).`}
-          {addSplit && addSplit.leftover > 0 && ` ${money(addSplit.leftover)} more is left to put into another stock in this sector${row.holdings.length === 0 ? ' (you hold none yet)' : ''}.`}
-        </p>
-      )}
       {amount > 0 && check?.kind === 'add' && row.holdings.length === 0 && (
         <p className="mt-1 text-[11px] text-muted">You hold nothing here yet: put the {money(amount)} into one or more stocks of this sector.</p>
       )}
     </>
-  );
-}
-
-/** Step-by-step working behind every add / trim figure on the card. */
-function PlanCalc({
-  plan,
-  money,
-  sells,
-  buys,
-  sellTotal,
-  buyTotal,
-}: {
-  plan: JointPlan;
-  money: (v: number) => string;
-  sells: TargetCheck[];
-  buys: TargetCheck[];
-  sellTotal: number;
-  buyTotal: number;
-}) {
-  const newTotal = Math.round(plan.total) - sellTotal + buyTotal;
-  return (
-    <div className="mt-2 space-y-2 rounded-lg bg-surface/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted dark:bg-white/5">
-      <p>
-        <span className="font-semibold text-ink">1. Everything is solved together.</span> Selling takes money out of your stocks and adding puts new money in, so the
-        total changes. Working each sector alone (the old way) therefore never added up.
-      </p>
-      <p>
-        <span className="font-semibold text-ink">2. New total</span> = {money(plan.total)} − {money(sellTotal)} sold + {money(buyTotal)} added ={' '}
-        <span className="font-numeric text-ink">{money(newTotal)}</span>
-      </p>
-      <div>
-        <p className="font-semibold text-ink">3. Each moved sector ends exactly on its limit of the new total</p>
-        <ul className="mt-1 space-y-0.5 font-numeric">
-          {[...sells, ...buys].map((c) => {
-            const start = Math.round(c.value);
-            const amt = Math.round(c.amount);
-            const end = c.kind === 'trim' ? start - amt : start + amt;
-            return (
-              <li key={c.key}>
-                {c.label}: {c.limitPct}% × {money(newTotal)} ≈ {money(end)}; {c.kind === 'trim' ? `${money(start)} − ${money(end)} = sell ${money(amt)}` : `${money(end)} − ${money(start)} = add ${money(amt)}`}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <p>
-        <span className="font-semibold text-ink">4. Check.</span>{' '}
-        {[...sells, ...buys].map((c) => `${c.label} ${pctLabel(c.finalPct)}`).join(' · ')} of the new total.
-        {sells.length > 0 && ` ${money(sellTotal - buyTotal)} of the sale money is left over to take out.`}
-      </p>
-      <p>Sell = take the money out of stocks &amp; ETFs. Add = new money from outside. Amounts use today&rsquo;s prices.</p>
-    </div>
   );
 }
 

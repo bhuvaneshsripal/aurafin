@@ -1,3 +1,4 @@
+import { isInAppPath } from './alertLinks';
 import { useAlertsStore, type AlertKind } from '../store/alertsStore';
 
 /**
@@ -14,6 +15,7 @@ interface InboxItem {
   title: string;
   body: string;
   tag: string;
+  url?: string;
   at: number;
 }
 
@@ -95,7 +97,7 @@ export async function drainPushInbox(): Promise<void> {
         store.add({ kind: session.kind, title: session.title, body, at });
       } else {
         const kind: AlertKind = INDEX_KEYS.includes(a) ? 'market' : b?.startsWith('down') ? 'down' : 'up';
-        store.add({ kind, title: list[0].title, body: list[0].body, at });
+        store.add({ kind, title: list[0].title, body: list[0].body, at, url: isInAppPath(list[0].url) && list[0].url !== '/' ? list[0].url : undefined });
       }
     }
   } finally {

@@ -14,6 +14,8 @@ export interface AlertItem {
   body: string;
   at: number;
   read: boolean;
+  /** In-app path opened when the alert is tapped (a holding's details, a stock page...). */
+  url?: string;
 }
 
 const MAX_ITEMS = 60;

@@ -78,6 +78,9 @@ import SectorAllocationCard from '../components/SectorAllocationCard';
 import MarketCapCard from '../components/MarketCapCard';
 import PortfolioScoreCard from '../components/PortfolioScoreCard';
 import HeaderPills from '../components/HeaderPills';
+import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
+import LastUpdated from '../components/ui/LastUpdated';
+import MiniPriceChart from '../components/stock/MiniPriceChart';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore } from '../store/wealthFilterStore';
@@ -2009,7 +2012,15 @@ function AssetsTab({
   useBodyScrollLock(sortSheetOpen);
   const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
   const [draftSortDir, setDraftSortDir] = useState<'asc' | 'desc'>(sortDir);
+  // When the sheet opened. A second tap / double-tap right after opening lands on the dimmed
+  // backdrop and used to close the sheet again immediately ("Sort doesn't open").
+  const sortSheetOpenedAtRef = useRef(0);
+  const closeSortSheetFromBackdrop = () => {
+    if (performance.now() - sortSheetOpenedAtRef.current < 350) return;
+    setSortSheetOpen(false);
+  };
   const openSortSheet = () => {
+    sortSheetOpenedAtRef.current = performance.now();
     setDraftSortKey(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
     setDraftSortDir(sortDir);
     setSortSheetOpen(true);
@@ -2987,7 +2998,11 @@ function AssetsTab({
             <button
               type="button"
               onClick={openSortSheet}
-              className="inline-flex items-center gap-1 w-fit"
+              aria-haspopup="dialog"
+              // The visible label is only ~20px tall; on a phone a thumb often lands just
+              // outside it and the tap does nothing. The padding enlarges the tappable area
+              // (to ~44px) and the matching negative margins keep the row looking the same.
+              className="inline-flex items-center gap-1 w-fit -ml-2 -mr-3 -my-3 py-3 pl-2 pr-3 touch-manipulation select-none"
             >
               <span className="text-sm font-semibold text-ink">Sort</span>
               <ListFilter size={15} strokeWidth={2.25} className="text-ink" />
@@ -3506,7 +3521,7 @@ function AssetsTab({
       {sortSheetOpen && (
         <div
           className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
-          onClick={() => setSortSheetOpen(false)}
+          onClick={closeSortSheetFromBackdrop}
         >
           <div
             ref={sortSheetRef}
@@ -4202,6 +4217,7 @@ function HoldingDetailView({
   const previousCloses = useLivePricesStore((s) => s.previousCloses);
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const privacyMode = useUiStore((s) => s.privacyMode);
+  const quotesUpdatedAt = useQuotesUpdatedAt();
   const trackedLoans = useLiabilitiesStore((s) => s.liabilities);
   // Eye closed => every figure on this page is hidden, not just the totals.
   const HIDDEN = '';
@@ -4225,12 +4241,9 @@ function HoldingDetailView({
     [allTransactions, asset.id, asset.name]
   );
   const [dividendToDelete, setDividendToDelete] = useState<Transaction | null>(null);
-  // "+" menu (Buy / Sell / Dividend) shown in the header, before the Edit
-  // button. `txMode` drives which form the modal below shows; the menu
-  // itself just picks it and closes.
-  const [txMenuOpen, setTxMenuOpen] = useState(false);
+  // Buy / Sell / Dividend buttons sit right under the header card. `txMode` drives which form the
+  // modal below shows (Buy opens the edit form with a new purchase row when `onBuy` is given).
   const [txMode, setTxMode] = useState<'buy' | 'sell' | 'dividend' | null>(null);
-  const txMenuRef = useOutsideClose(() => setTxMenuOpen(false));
   const BREAKDOWN_MODES: { key: 'avg' | 'current' | 'returns'; label: string }[] = [
     { key: 'avg', label: 'Avg price (Invested)' },
     { key: 'current', label: 'Current price (Current value)' },
@@ -4285,7 +4298,6 @@ function HoldingDetailView({
   const guideCustoms = useMemo(() => customSectorDefs(customSectorMap ?? {}), [customSectorMap]);
   const guideEligible = useMemo(() => poolItems.filter((i) => isSectorAsset(i.asset)), [poolItems]);
   const { profiles: guideProfiles } = useSectorProfiles(useMemo(() => guideEligible.map((i) => i.asset), [guideEligible]));
-  const [guideCalcOpen, setGuideCalcOpen] = useState(false);
   const weightGuide = useMemo(() => {
     if (!isSectorAsset(asset) || asset.assetClass === 'etf') return null;
     const stocks = guideEligible.filter((i) => i.asset.assetClass !== 'etf' && i.value > 0);
@@ -4350,56 +4362,21 @@ function HoldingDetailView({
       sector,
     };
   }, [asset, guideEligible, guideProfiles, sectorTargetMap, guideCustoms]);
+  // The sector this holding is counted under (same classification as Sector allocation).
+  const sectorName = useMemo(() => {
+    if (!isSectorAsset(asset)) return null;
+    const key = classifyAsset(asset, guideProfiles, guideCustoms);
+    if (key === 'unclassified') return null;
+    return SECTOR_BY_KEY.get(key)?.label ?? guideCustoms.find((c) => c.key === key)?.label ?? null;
+  }, [asset, guideProfiles, guideCustoms]);
 
   return (
-    <div className="space-y-4">
+    <PullToRefresh className={`space-y-4 ${PHONE_BOTTOM_CLEARANCE}`}>
       <div className="flex items-center gap-3">
         <button onClick={onBack} className="p-2 -ml-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-muted shrink-0">
           <ArrowLeft size={18} />
         </button>
         <h2 className="text-lg font-semibold text-ink flex-1">Holding details</h2>
-        <div className="relative shrink-0" ref={txMenuOpen ? txMenuRef : undefined}>
-          <button
-            onClick={() => setTxMenuOpen((v) => !v)}
-            title="Buy / Sell / Dividend"
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-xs transition-colors"
-          >
-            <Plus size={16} />
-          </button>
-          {txMenuOpen && (
-            <div className="absolute right-0 top-11 z-[60] w-44 bg-white dark:bg-slate-800 border border-line rounded-lg shadow-lg py-1">
-              <button
-                onClick={() => {
-                  setTxMenuOpen(false);
-                  if (onBuy) onBuy(asset);
-                  else setTxMode('buy');
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-ink-2 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                <TrendingUp size={14} className="text-emerald-600" /> Buy
-              </button>
-              <button
-                onClick={() => {
-                  setTxMenuOpen(false);
-                  setTxMode('sell');
-                }}
-                disabled={(asset.quantity ?? 0) <= 0}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-ink-2 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-transparent"
-              >
-                <TrendingDown size={14} className="text-red-500" /> Sell
-              </button>
-              <button
-                onClick={() => {
-                  setTxMenuOpen(false);
-                  setTxMode('dividend');
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-ink-2 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                <Banknote size={14} className="text-brand-600" /> Dividend
-              </button>
-            </div>
-          )}
-        </div>
         <button
           onClick={() => onEdit(asset)}
           title="Edit"
@@ -4473,7 +4450,7 @@ function HoldingDetailView({
             </div>
             <ChevronRight size={18} className="text-muted shrink-0" />
           </div>
-          <div className="flex items-baseline gap-2 mt-3 pt-3 border-t border-line-soft">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mt-3 pt-3 border-t border-line-soft">
             {currentPrice !== undefined && (
               <span className="text-xl font-semibold text-ink">{mPrecise(currentPrice, asset.currency)}</span>
             )}
@@ -4490,6 +4467,7 @@ function HoldingDetailView({
                 </span>
               )
             )}
+            <UpdatedStamp className="ml-auto self-center" />
           </div>
         </div>
       ) : (
@@ -4511,6 +4489,41 @@ function HoldingDetailView({
             </p>
           </div>
         </div>
+      )}
+
+      {/* Quick actions: the same Buy / Sell / Dividend that used to sit inside the green "+" menu. */}
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quick actions">
+        <button
+          type="button"
+          onClick={() => (onBuy ? onBuy(asset) : setTxMode('buy'))}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-positive-soft py-2.5 text-sm font-semibold text-positive transition-opacity hover:opacity-80 active:opacity-70"
+        >
+          <TrendingUp size={15} aria-hidden /> Buy
+        </button>
+        <button
+          type="button"
+          onClick={() => setTxMode('sell')}
+          disabled={(asset.quantity ?? 0) <= 0}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-negative-soft py-2.5 text-sm font-semibold text-negative transition-opacity hover:opacity-80 active:opacity-70 disabled:opacity-40 disabled:hover:opacity-40"
+        >
+          <TrendingDown size={15} aria-hidden /> Sell
+        </button>
+        <button
+          type="button"
+          onClick={() => setTxMode('dividend')}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-hover active:opacity-70"
+        >
+          <Banknote size={15} aria-hidden /> Dividend
+        </button>
+      </div>
+
+      {/* Price line for this stock (stocks / ETFs with a ticker), with 1D / 1M / 1Y. */}
+      {canOpenQuote && asset.symbol && (
+        <MiniPriceChart
+          symbol={asset.symbol.replace(/\.(NS|BO)$/i, '')}
+          market={asset.market ?? 'IN'}
+          exchange={/\.BO$/i.test(asset.symbol) ? 'BSE' : 'NSE'}
+        />
       )}
 
       <div className="bg-surface rounded-2xl border border-line p-5">
@@ -4659,6 +4672,12 @@ function HoldingDetailView({
               <span className="font-semibold text-ink">
                 {mNum(WEIGHT_TRACKED_CLASSES.has(asset.assetClass) ? `${formatGrams(qty)} g` : qty)}
               </span>
+            </div>
+          )}
+          {sectorName && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-600 dark:text-slate-300">Sector</span>
+              <span className="font-semibold text-ink text-right">{sectorName}</span>
             </div>
           )}
         </div>
@@ -4864,10 +4883,9 @@ function HoldingDetailView({
             type="button"
             aria-pressed={asset.boughtWithoutAnalysis === true}
             onClick={() => {
-              // Marks the holding (red warning icon in the Wealth list) and goes back to the list.
+              // Marks the holding (red warning icon in the Wealth list) and stays on this page.
               // It does not open the add-purchase screen; use the + button at the top for that.
               if (asset.boughtWithoutAnalysis !== true) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: true, updatedAt: Date.now() });
-              onBack();
             }}
             className={`flex items-center justify-center gap-2 rounded-lg py-2.5 px-3 text-sm font-semibold transition ${
               asset.boughtWithoutAnalysis === true ? 'bg-surface text-ink border border-line shadow-xs' : 'text-muted border border-transparent hover:text-ink'
@@ -4881,9 +4899,8 @@ function HoldingDetailView({
             aria-pressed={asset.boughtWithoutAnalysis !== true}
             onClick={() => {
               // Remember the choice (false = known) so it stays picked until "Unknown" is
-              // tapped again, remove the red icon, then go back to the Wealth list.
+              // tapped again, and remove the red icon. Stays on this page.
               if (asset.boughtWithoutAnalysis !== false) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: false, updatedAt: Date.now() });
-              onBack();
             }}
             className={`flex items-center justify-center gap-2 rounded-lg py-2.5 px-3 text-sm font-semibold transition ${
               asset.boughtWithoutAnalysis !== true ? 'bg-surface text-ink border border-line shadow-xs' : 'text-muted border border-transparent hover:text-ink'
@@ -4925,59 +4942,6 @@ function HoldingDetailView({
                   ? `Trim ${rs(g.amount)} to reach ${g.limit}%`
                   : `Add ${rs(g.amount)} to reach ${g.limit}%`}
             </p>
-            <p className="mt-1 text-xs opacity-80">
-              {rs(g.value)} of {rs(g.total)} (current value, ETFs left out).
-            </p>
-            {g.sector && (
-              <p className="mt-2 border-t border-current/20 pt-2 text-xs">
-                <span className="font-semibold">{g.sector.label} sector plan:</span> {g.sector.label} is {pct(g.sector.pct)} (limit {g.sector.limitPct}%), so{' '}
-                {g.sector.kind === 'trim' ? 'trim' : 'add'} {rs(g.sector.amount)} across its stocks.{' '}
-                {g.sector.share > 0
-                  ? `This stock's share: ${g.sector.kind === 'trim' ? 'sell' : 'add'} ${rs(g.sector.share)}, leaving it at ${rs(g.sector.endsAt)}.`
-                  : g.sector.kind === 'trim'
-                    ? 'This stock is already small enough, so nothing is taken from it.'
-                    : 'Nothing is added to this stock in the plan.'}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => setGuideCalcOpen((v) => !v)}
-              aria-expanded={guideCalcOpen}
-              className="mt-2 text-xs font-semibold underline underline-offset-2"
-            >
-              {guideCalcOpen ? 'Hide calculation' : 'Show calculation'}
-            </button>
-            {guideCalcOpen && (
-              <div className="mt-2 space-y-1.5 text-xs leading-relaxed opacity-90">
-                <p>
-                  <b>Base:</b> your single stocks at current value = {rs(g.total)}. This stock = {rs(g.value)} ÷ {rs(g.total)} = {pct(g.currentPct)}.
-                </p>
-                {g.action === 'trim' ? (
-                  <>
-                    <p>
-                      <b>Selling shrinks the total.</b> The {g.overCount} stock{g.overCount === 1 ? '' : 's'} above {g.limit}% are trimmed together ({rs(g.overTrim)} in all), so the
-                      new total = {rs(g.total)} − {rs(g.overTrim)} = {rs(g.finalTotal)}.
-                    </p>
-                    <p>
-                      <b>Target:</b> {g.limit}% × {rs(g.finalTotal)} = {rs(g.value - g.amount)}. Trim = {rs(g.value)} − {rs(g.value - g.amount)} = <b>{rs(g.amount)}</b>.
-                    </p>
-                    {!g.feasible && <p>You hold too few stocks for every one to be under {g.limit}% by selling alone, so this is the amount for this stock on its own.</p>}
-                  </>
-                ) : (
-                  <p>
-                    <b>New money grows the total.</b> Add x so that ({rs(g.value)} + x) ÷ ({rs(g.total)} + x) = {g.limit}%, which gives x = ({g.limit}% × {rs(g.total)} − {rs(g.value)}) ÷ (1 − {g.limit}%) ={' '}
-                    <b>{rs(g.amount)}</b>. This is for this stock on its own; it is a gap to {g.limit}%, not a target for every stock.
-                  </p>
-                )}
-                {g.sector && (
-                  <p>
-                    <b>Sector plan:</b> all sector moves are solved together (sell {rs(g.sector.totalTrim)}, add {rs(g.sector.totalAdd)}), giving a new total of {rs(g.sector.newTotal)}.{' '}
-                    {g.sector.label} must end at {g.sector.limitPct}% × {rs(g.sector.newTotal)} = {rs(g.sector.newTotal * (g.sector.limitPct / 100))}, so it {g.sector.kind === 'trim' ? 'loses' : 'gains'} {rs(g.sector.amount)}.
-                    {g.sector.kind === 'trim' ? ' The biggest holdings are sold down first, to one common size.' : ' The smallest holdings are lifted first.'} Full working: Sector allocation → warning icon → Show calculation.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         );
       })()}
@@ -5007,8 +4971,9 @@ function HoldingDetailView({
         </div>
       </Modal>
 
-
-    </div>
+      {/* Pull-down hint at the foot (the time sits in the price row above). */}
+      {canOpenQuote && <LastUpdated updatedAt={quotesUpdatedAt} hideTime />}
+    </PullToRefresh>
   );
 }
 
@@ -10005,6 +9970,10 @@ function SnapshotBreakdown({ snap, privacyMode }: { snap: Snapshot; privacyMode:
   );
 }
 
+/** Extra room at the foot of a page on phones, so the last card clears the floating bottom nav and the eye button
+ *  (the page already reserves most of it; this adds the phone's home-bar inset and a little air). */
+const PHONE_BOTTOM_CLEARANCE = 'pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pb-0';
+
 /** How many holdings each side of the Performs tab lists. */
 const PERFORMS_COUNT = 6;
 
@@ -10013,8 +9982,36 @@ type PerformRow = {
   percent: number;
   /** Total rupee change today = per-unit change × quantity. */
   total: number | undefined;
+  /** What the position was worth at yesterday's close (quantity × previous close). */
+  prevValue: number | undefined;
   price: number | undefined;
 };
+
+/** The Performs filter chips. Anything not listed (gold, FDs...) has no live day change, so it never appears here. */
+type PerformFilter = 'all' | 'stocks' | 'etfs' | 'funds';
+const PERFORM_FILTERS: { key: PerformFilter; label: string; noun: string }[] = [
+  { key: 'all', label: 'All', noun: 'holdings' },
+  { key: 'stocks', label: 'Stocks', noun: 'stocks' },
+  { key: 'etfs', label: 'ETFs', noun: 'ETFs' },
+  { key: 'funds', label: 'Funds', noun: 'funds' },
+];
+function performGroup(a: Asset): Exclude<PerformFilter, 'all'> | null {
+  switch (a.assetClass) {
+    case 'stock':
+    case 'international_equity':
+      return 'stocks';
+    case 'etf':
+      return 'etfs';
+    case 'equity_mutual_fund':
+    case 'index_fund':
+    case 'hybrid_mutual_fund':
+    case 'debt_mutual_fund':
+    case 'sip':
+      return 'funds';
+    default:
+      return null;
+  }
+}
 
 function PerformsList({
   title,
@@ -10109,8 +10106,8 @@ function PerformsList({
   );
 }
 
-/** Performs: today's six best and six worst holdings by 1D % change, each expandable to all gainers / losers (same
- *  numbers as the Assets table's 1D column). */
+/** Performs: today's total move for the portfolio, then the six best and six worst holdings by 1D % change, each
+ *  expandable to all gainers / losers (same numbers as the Assets table's 1D column). */
 function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const navigate = useNavigate();
   // Open the same Holding details page the Assets tab opens (it restores from ?holding=<id>).
@@ -10123,8 +10120,11 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const dayChangeResetActive = useDayChangeResetWindow();
+  const privacyMode = useUiStore((s) => s.privacyMode);
+  const [filter, setFilter] = useState<PerformFilter>('all');
 
-  const { best, worst, bestAll, worstAll, count } = useMemo(() => {
+  // Every holding with a live day change (before the All / Stocks / ETFs / Funds filter).
+  const baseRows = useMemo(() => {
     const assets = (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets).filter(
       (a) => !isFullySold(a)
     );
@@ -10140,13 +10140,48 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         asset: a,
         percent: (perUnit / previousClose) * 100,
         total: a.quantity ? perUnit * a.quantity : undefined,
+        prevValue: a.quantity ? previousClose * a.quantity : undefined,
         price: computed.currentPrice,
       });
     }
+    return rows;
+  }, [allAssets, activeProfileId, livePrices, previousCloses, sipValues, liveGoldPricePerGram, dayChangeResetActive]);
+
+  // Chips only for the kinds the person actually holds, and only when there is more than one to choose between.
+  const groupCounts = useMemo(() => {
+    const c: Record<Exclude<PerformFilter, 'all'>, number> = { stocks: 0, etfs: 0, funds: 0 };
+    for (const r of baseRows) {
+      const g = performGroup(r.asset);
+      if (g) c[g] += 1;
+    }
+    return c;
+  }, [baseRows]);
+  const visibleFilters = PERFORM_FILTERS.filter((f) => f.key === 'all' || groupCounts[f.key as Exclude<PerformFilter, 'all'>] > 0);
+  const showChips = visibleFilters.length > 2;
+  // A chip whose holdings are all sold / gone falls back to All.
+  const activeFilter: PerformFilter = visibleFilters.some((f) => f.key === filter) ? filter : 'all';
+  const activeNoun = PERFORM_FILTERS.find((f) => f.key === activeFilter)?.noun ?? 'holdings';
+
+  const { best, worst, bestAll, worstAll, count, dayTotal, dayPercent, mixedCurrency } = useMemo(() => {
+    const rows = (activeFilter === 'all' ? baseRows : baseRows.filter((r) => performGroup(r.asset) === activeFilter)).slice();
     rows.sort((x, y) => y.percent - x.percent);
     // Split so the two lists never share a holding when there are few of them.
     const n = Math.min(PERFORMS_COUNT, Math.ceil(rows.length / 2));
     const m = Math.min(PERFORMS_COUNT, Math.floor(rows.length / 2));
+    // The ₹ strip adds up the per-holding ₹ changes. Holdings priced in another currency (US stocks) can't be
+    // added to rupees without a rate, so they stay out of the ₹ total (they are still counted as up / down).
+    let total = 0;
+    let prev = 0;
+    let mixed = false;
+    for (const r of rows) {
+      if (r.total === undefined || r.prevValue === undefined) continue;
+      if (r.asset.currency !== 'INR') {
+        mixed = true;
+        continue;
+      }
+      total += r.total;
+      prev += r.prevValue;
+    }
     return {
       best: rows.slice(0, n),
       worst: rows.slice(rows.length - m).reverse(),
@@ -10154,28 +10189,24 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       bestAll: rows.filter((r) => r.percent >= 0),
       worstAll: rows.filter((r) => r.percent < 0).reverse(),
       count: rows.length,
+      dayTotal: total,
+      dayPercent: prev > 0 ? (total / prev) * 100 : 0,
+      mixedCurrency: mixed,
     };
-  }, [allAssets, activeProfileId, livePrices, previousCloses, sipValues, liveGoldPricePerGram, dayChangeResetActive]);
+  }, [baseRows, activeFilter]);
+
+  const totalTone = dayTotal > 0 ? 'text-positive' : dayTotal < 0 ? 'text-negative' : 'text-ink';
+  const sign = dayTotal > 0 ? '+' : dayTotal < 0 ? '−' : '';
 
   return (
-    <div className="space-y-4">
+    <PullToRefresh className="space-y-4">
       <PageHeader
         title="Performs"
-        description={
-          count > 0 ? (
-            <HeaderPills
-              singleLine
-              pills={[
-                { value: count, label: 'tracked today', tone: 'neutral' },
-                { value: bestAll.length, label: 'up', tone: 'brand', valueTone: 'positive' },
-                { value: worstAll.length, label: 'down', tone: 'red', valueTone: 'negative' },
-              ]}
-            />
-          ) : undefined
-        }
+        actions={<UpdatedStamp />}
+        actionsInline
       />
       <TabNav tab={tab} setTab={setTab} />
-      {count === 0 ? (
+      {baseRows.length === 0 ? (
         <Card padding="none">
           <EmptyState
             icon={<TrendingUp size={18} />}
@@ -10184,13 +10215,70 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} />
-          <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} />
-        </div>
+        <>
+          {/* Today's total move across the portfolio: the per-holding ₹ changes added up. */}
+          <Card padding="none">
+            <div className="px-5 py-4">
+              <p className="text-xs text-muted">
+                Today across {count} {activeNoun}
+              </p>
+              <p className={`mt-1 flex flex-wrap items-baseline gap-x-2 font-numeric ${totalTone}`}>
+                <span className="text-2xl font-semibold">
+                  {privacyMode ? PRIVACY_DOTS : `${sign}${formatPreciseCurrency(Math.abs(dayTotal), 'INR')}`}
+                </span>
+                <span className="text-sm font-medium">
+                  ({privacyMode ? PRIVACY_DOTS : `${sign}${formatPercentMagnitude(dayPercent)}`})
+                </span>
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                <span className="font-numeric">{bestAll.length}</span> up · <span className="font-numeric">{worstAll.length}</span> down
+                {mixedCurrency ? ' · ₹ total covers rupee holdings only' : ''}
+              </p>
+            </div>
+          </Card>
+
+          {showChips && (
+            <div role="tablist" aria-label="Filter by type" className="flex flex-wrap gap-2">
+              {visibleFilters.map((f) => {
+                const on = f.key === activeFilter;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setFilter(f.key)}
+                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                      on ? 'bg-ink text-surface' : 'border border-line text-ink-2 hover:bg-surface-hover'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {count === 0 ? (
+            <Card padding="none">
+              <p className="px-5 py-8 text-sm text-muted text-center">Nothing to show for this filter yet.</p>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} />
+              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} />
+            </div>
+          )}
+        </>
       )}
-    </div>
+      <PerformsFoot />
+    </PullToRefresh>
   );
+}
+
+/** Foot of Performs: the pull-down hint (the time itself sits by the title). Clears the floating nav on phones. */
+function PerformsFoot() {
+  return <LastUpdated updatedAt={useQuotesUpdatedAt()} hideTime className={PHONE_BOTTOM_CLEARANCE} />;
 }
 
 function AnalyticsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {

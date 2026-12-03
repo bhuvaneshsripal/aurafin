@@ -34,11 +34,21 @@ let guardStack: Array<() => void> = [];
 let entryPushed = false;
 let listenerAdded = false;
 let pendingCollapse: ReturnType<typeof setTimeout> | null = null;
+// When the shared guard entry became the active one (performance.now()). A popstate event that was
+// created BEFORE this moment belongs to an earlier navigation, not to the guard being popped.
+let guardReadyAt = 0;
+// True from the moment we call history.back() to drop an unused guard until its popstate arrives.
+let backInFlight = false;
 
 function ensurePopstateListener() {
   if (listenerAdded) return;
   listenerAdded = true;
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (event) => {
+    if (backInFlight) {
+      // The pop we started ourselves, to drop an unused guard entry. Nothing to close.
+      backInFlight = false;
+      return;
+    }
     // Only treat this as "the guard entry got popped" if we actually have
     // one active. Note we can't identify the guard by checking
     // `event.state` here: pushState() attaches the state object to the
@@ -48,6 +58,14 @@ function ensurePopstateListener() {
     // never present on the event that pops it; we just track "is a guard
     // currently the active top history entry" ourselves instead.
     if (!entryPushed || guardStack.length === 0) {
+      return;
+    }
+    // Coming Back from another page onto a screen that was open (e.g. Holding details -> stock
+    // page -> Back) lands on this screen's old guard entry. React handles that popstate first
+    // (router location change -> the screen is restored from the URL -> it registers a guard) and
+    // flushes synchronously BEFORE this listener runs. Without this check, that very same event
+    // would then be mistaken for "the guard was popped" and close the screen it just restored.
+    if (event.timeStamp < guardReadyAt) {
       return;
     }
     entryPushed = false;
@@ -78,8 +96,14 @@ export function useModalBackClose(isOpen: boolean, onClose: () => void) {
     handleRef.current = handle;
     guardStack.push(handle);
     if (!entryPushed) {
-      window.history.pushState({ __modalGuard: true }, '', window.location.href);
+      // Already sitting on a guard entry (we came Back onto one, or the page was refreshed on
+      // one)? Adopt it instead of stacking a second guard on top of it, so a single Back press
+      // closes the screen and no dead entry is left behind.
+      if (!backInFlight && !window.history.state?.__modalGuard) {
+        window.history.pushState({ __modalGuard: true }, '', window.location.href);
+      }
       entryPushed = true;
+      guardReadyAt = performance.now();
     }
 
     return () => {
@@ -98,7 +122,10 @@ export function useModalBackClose(isOpen: boolean, onClose: () => void) {
             // modal closed because the person navigated (e.g. tapped a link in
             // the More sheet), the current entry is the new page — going back
             // here would bounce them straight back to where they came from.
-            if (window.history.state?.__modalGuard) window.history.back();
+            if (window.history.state?.__modalGuard) {
+              backInFlight = true;
+              window.history.back();
+            }
           }
         }, 0);
       }

@@ -362,7 +362,8 @@ export default async function handler(req, res) {
             title: `${a.name ?? sym} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
             body: `Now ${money(q.price, cur)}`,
             tag: `${dateKey}:${sym}:${dir}${top}`,
-            url: '/wealth',
+            // Tapping opens this holding's details page.
+            url: `/wealth?tab=assets&holding=${encodeURIComponent(doc.id)}`,
           });
         }
 
@@ -395,7 +396,8 @@ export default async function handler(req, res) {
                 title: `${st.name ?? sym} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
                 body: `Now ${money(q.price, 'INR')}`,
                 tag: `${dateKey}:${sym}:${dir}${top}`,
-                url: '/watchlist',
+                // Tapping opens this stock's page.
+                url: `/stock?${new URLSearchParams({ symbol: sym, market: 'IN', ex: isBse ? 'BSE' : 'NSE', ...(st.name ? { name: st.name } : {}) }).toString()}`,
               });
             }
           }
