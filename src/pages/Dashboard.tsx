@@ -488,7 +488,10 @@ export default function Dashboard() {
   const savingsRate = monthIncome > 0 ? (savedThisMonth / monthIncome) * 100 : null;
 
   return (
-    <div className="space-y-5">
+    // Phones: a flex column so sections can be re-ordered (Gold price and Top holdings come before the graph).
+    // Desktop (lg+): unchanged block layout.
+    <div className="flex flex-col gap-5 lg:block lg:space-y-5">
+      <div className="-order-3 lg:order-none">
       <PageHeader
         title={
           <>
@@ -500,9 +503,10 @@ export default function Dashboard() {
           </>
         }
       />
+      </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr] gap-3 sm:gap-4">
+      <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr] gap-3 sm:gap-4">
         {/* Full-width on phones so Net worth gets its own row; on desktop it
            sits in the four-column strip like the other cards. */}
         <div className="col-span-2 lg:col-span-1">
@@ -665,13 +669,15 @@ export default function Dashboard() {
       </div>
 
       {/* Performance + allocation */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Graph, then the one-line live gold price, then (on phones) Allocation below. */}
-        <div className="lg:col-span-2 flex flex-col gap-4">
-          <div className="flex-1 min-h-0">
+      <div className="contents lg:grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Desktop: graph, then the one-line live gold price. Phones: Gold price and Top holdings sit above the graph. */}
+        <div className="contents lg:flex lg:col-span-2 lg:flex-col lg:gap-4">
+          <div className="lg:flex-1 lg:min-h-0">
             <NetWorthOverTimeCard privacyMode={privacyMode} ready={netWorthReady} liveNetWorth={householdNetWorth} allProfilesNote={!!activeProfileId} />
           </div>
-          <GoldPriceCard />
+          <div className="-order-2 lg:contents">
+            <GoldPriceCard />
+          </div>
         </div>
         <AllocationCard
           data={allocation}
@@ -682,7 +688,7 @@ export default function Dashboard() {
       </div>
 
       {/* Cash flow + goals */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="contents lg:grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
           <CashflowCard
             loading={!cashflowDataKnown}
@@ -704,11 +710,13 @@ export default function Dashboard() {
       </div>
 
       {/* Recent transactions + top holdings */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="contents lg:grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
           <RecentTransactionsCard rows={recentTransactions} loading={!cashflowDataKnown} privacyMode={privacyMode} />
         </div>
-        <TopHoldingsCard rows={topHoldings} loading={!ready} privacyMode={privacyMode} />
+        <div className="-order-1 lg:contents">
+          <TopHoldingsCard rows={topHoldings} loading={!ready} privacyMode={privacyMode} />
+        </div>
       </div>
 
       <PriceUpdatedLine />

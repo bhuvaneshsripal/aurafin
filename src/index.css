@@ -1958,14 +1958,15 @@ select:-webkit-autofill {
 }
 .wallet-leave {
   transition: none;
-  animation: wallet-leave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: wallet-leave 0.76s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes wallet-leave {
-  0%   { transform: translateY(0) scale(1); z-index: 30; }
-  42%  { transform: translateY(56px) scale(0.985); z-index: 30; }
-  43%  { z-index: 5; }
-  100% { transform: translateY(var(--end-y)) scale(var(--end-s)); z-index: 5; }
+  0%   { transform: translate(var(--sx, 0px), var(--sy, 0px)) rotate(var(--sr, 0deg)) scale(1); z-index: 30; }
+  35%  { transform: translate(var(--fx, 0px), var(--fy, 56px)) rotate(var(--fr, 0deg)) scale(0.98); z-index: 30; }
+  36%  { z-index: 5; }
+  100% { transform: translate(0px, var(--end-y)) rotate(0deg) scale(var(--end-s)); z-index: 5; }
 }
+
 .wallet-line {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
@@ -1980,14 +1981,14 @@ select:-webkit-autofill {
 
 /* ---- Overview: Net worth hero card (green gradient, white text). ---- */
 .nw-hero {
-  background-image: linear-gradient(135deg, #0f4d2f 0%, #1b7f4b 60%, #34a56a 100%) !important;
+  background-image: linear-gradient(135deg, #073B4C 0%, #0B6384 55%, #118AB2 100%) !important;
   border-color: transparent !important;
   border-radius: 24px !important;
-  box-shadow: 0 14px 30px rgb(27 127 75 / 0.28);
+  box-shadow: 0 14px 30px rgb(17 138 178 / 0.30);
   color: #fff;
 }
 .nw-hero .text-ink, .nw-hero .text-positive, .nw-hero .text-negative { color: #fff !important; }
 .nw-hero .text-muted, .nw-hero .text-faint, .nw-hero .text-ink-2 { color: rgb(255 255 255 / 0.82) !important; }
 .nw-hero button:hover { background-color: rgb(255 255 255 / 0.16) !important; }
 .nw-hero a { color: #fff !important; text-decoration: underline; }
-.dark .nw-hero { box-shadow: 0 0 40px rgb(34 224 122 / 0.14); }
+.dark .nw-hero { box-shadow: 0 0 40px rgb(17 138 178 / 0.20); }

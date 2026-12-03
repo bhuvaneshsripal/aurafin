@@ -6,7 +6,7 @@ import { TrendArrow } from './ui/DeltaChip';
 /**
  * Phone Overview hero: a small "wallet" of three cards.
  * Net worth sits in front; Total invested and Profit / loss are tucked behind it
- * (you see their coloured edges peeking out). Tap the card, swipe it, or tap a dot
+ * (you see their coloured edges peeking out). Tap the card, or drag / flick it in any direction (left, right, up, down),
  * and the front card drops to the back while the next one rises into place.
  */
 
@@ -43,7 +43,7 @@ export interface NetWorthWalletProps {
 }
 
 const CARD_COUNT = 3;
-const LEAVE_MS = 620;
+const LEAVE_MS = 760;
 
 /** Resting pose of a card by how far back it is in the stack (0 = front). */
 const POSE = [
@@ -87,10 +87,25 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const go = useCallback(
-    (to: number) => {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const cardEl = (i: number) => groupRef.current?.querySelector<HTMLElement>(`[data-wc="${i}"]`) ?? null;
+
+  /** Send the front card away along (fx, fy) — starting from where the finger left it — and bring the next one up. */
+  const advance = useCallback(
+    (to: number, v?: { sx: number; sy: number; fx: number; fy: number; fr: number; sr: number }) => {
       const next = ((to % CARD_COUNT) + CARD_COUNT) % CARD_COUNT;
       if (next === active) return;
+      const el = cardEl(active);
+      if (el) {
+        const set = (k: string, val: string) => el.style.setProperty(k, val);
+        set('--sx', `${v?.sx ?? 0}px`);
+        set('--sy', `${v?.sy ?? 0}px`);
+        set('--sr', `${v?.sr ?? 0}deg`);
+        set('--fx', `${v?.fx ?? 0}px`);
+        set('--fy', `${v?.fy ?? 56}px`);
+        set('--fr', `${v?.fr ?? 0}deg`);
+        el.style.transition = '';
+      }
       setLeaving(active);
       setActive(next);
       window.clearTimeout(timer.current);
@@ -98,41 +113,82 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     },
     [active]
   );
+  const go = (to: number) => advance(to);
 
-  // Tap = next card. Swipe (any direction) = next / previous.
-  const down = useRef<{ x: number; y: number } | null>(null);
+  /** Fly the front card out in a straight direction (keyboard / tap use fixed directions). */
+  const flyDir = (ux: number, uy: number) =>
+    advance(active + 1, { sx: 0, sy: 0, sr: 0, fx: ux * 300, fy: uy * 200 + (uy === 0 ? 0 : 0), fr: ux * 14 });
+
+  // Drag the front card with the finger in ANY direction. Let go past the threshold and it flies
+  // off that way and tucks in at the back; let go early and it springs back.
+  const drag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean; ignore: boolean } | null>(null);
+  const THRESHOLD = 56;
   const onPointerDown = (e: ReactPointerEvent) => {
-    down.current = { x: e.clientX, y: e.clientY };
+    drag.current = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false,
+      ignore: !!(e.target as HTMLElement).closest('button, a'),
+    };
   };
-  const onPointerUp = (e: ReactPointerEvent) => {
-    const start = down.current;
-    down.current = null;
-    if (!start) return;
-    if ((e.target as HTMLElement).closest('button, a')) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    const dist = Math.max(Math.abs(dx), Math.abs(dy));
-    if (dist < 12) return go(active + 1);
-    const forward = Math.abs(dx) > Math.abs(dy) ? dx < 0 : dy < 0;
-    go(active + (forward ? 1 : -1));
+  const onPointerMove = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d || d.ignore || leaving !== null) return;
+    d.dx = e.clientX - d.x;
+    d.dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(d.dx, d.dy) > 8) {
+      d.moved = true;
+      try { groupRef.current?.setPointerCapture(d.id); } catch { /* ignore */ }
+    }
+    if (d.moved) {
+      const el = cardEl(active);
+      if (el) {
+        el.style.transition = 'none';
+        el.style.transform = `translate(${d.dx}px, ${d.dy}px) rotate(${Math.max(-18, Math.min(18, d.dx / 14))}deg)`;
+      }
+    }
+  };
+  const onPointerUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.ignore || leaving !== null) return;
+    const dist = Math.hypot(d.dx, d.dy);
+    if (!d.moved) return advance(active + 1); // plain tap
+    if (dist >= THRESHOLD) {
+      const ux = d.dx / dist;
+      const uy = d.dy / dist;
+      return advance(active + 1, {
+        sx: d.dx, sy: d.dy, sr: Math.max(-18, Math.min(18, d.dx / 14)),
+        fx: ux * 320, fy: uy * 220, fr: ux * 16,
+      });
+    }
+    // Not far enough: spring back.
+    const el = cardEl(active);
+    if (el) {
+      el.style.transition = '';
+      el.style.transform = `translateY(${POSE[0].y}px) scale(${POSE[0].s})`;
+    }
+  };
+  const onPointerCancel = () => {
+    const d = drag.current;
+    drag.current = null;
+    const el = cardEl(active);
+    if (d?.moved && el) {
+      el.style.transition = '';
+      el.style.transform = `translateY(${POSE[0].y}px) scale(${POSE[0].s})`;
+    }
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      go(active + 1);
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      go(active + 1);
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      go(active - 1);
-    }
+    if (leaving !== null) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); flyDir(1, 0); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); flyDir(-1, 0); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); flyDir(0, -1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); flyDir(0, 1); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(active + 1); }
   };
 
   const path = useMemo(() => trendPath(trend ?? []), [trend]);
   const hasTrend = !!path;
 
-  const pnlTone = pnlNeutral ? 'text-[#0f2f45]' : pnlPositive ? 'text-[#0b4a2a]' : 'text-[#7f1d1d]';
+  const pnlTone = pnlNeutral ? 'text-[#073B4C]' : pnlPositive ? 'text-[#0b4a2a]' : 'text-[#7f1d1d]';
 
   const cardStyle = (i: number): CSSProperties => {
     const p = (i - active + CARD_COUNT) % CARD_COUNT;
@@ -151,23 +207,27 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
 
   const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-100');
 
+  // isolate + z-0: the cards' own z-indexes stay inside this box, so the sticky top bar (z-30)
+  // and index ticker (z-20) always scroll over the wallet.
   return (
-    <div className="relative" style={{ height: 206 + 38 }}>
+    <div className="relative isolate z-0" style={{ height: 206 + 38 }}>
       <div
         role="group"
         aria-roledescription="carousel"
         aria-label="Net worth, total invested and profit / loss. Tap to see the next card."
         tabIndex={0}
+        ref={groupRef}
         onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (down.current = null)}
+        onPointerCancel={onPointerCancel}
         onKeyDown={onKeyDown}
-        className="absolute inset-0 cursor-pointer select-none touch-pan-x outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-[24px]"
+        className="absolute inset-0 cursor-grab active:cursor-grabbing select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-[24px]"
       >
         {/* ───────── 3 · Profit / loss (back) ───────── */}
-        <div className={cardClass(2)} style={{ ...cardStyle(2), background: 'linear-gradient(135deg,#b3d4ec 0%,#8fbbdc 100%)', boxShadow: '0 10px 24px rgb(63 120 160 / 0.28)' }} aria-hidden={active !== 2}>
-          <div className="relative h-full p-5 text-[#0f2f45] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#0f2f45]/70">
+        <div data-wc="2" className={cardClass(2)} style={{ ...cardStyle(2), background: 'linear-gradient(135deg,#CDEFF2 0%,#9FDDE6 100%)', boxShadow: '0 10px 24px rgb(70 160 180 / 0.28)' }} aria-hidden={active !== 2}>
+          <div className="relative h-full p-5 text-[#073B4C] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#073B4C]/70">
               <span>Profit / loss{includeSold ? ' · Realized' : ''}</span>
               <Dots active={2} dark />
             </div>
@@ -180,34 +240,34 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                 {pnlPercent}
               </div>
             )}
-            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#0f2f45]/80 pb-1">
-              <span>Invested <b className="font-semibold text-[#0f2f45]">{investedCompact}</b></span>
-              <span>XIRR <b className="font-semibold text-[#0f2f45]">{xirr}</b></span>
+            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#073B4C]/80 pb-1">
+              <span>Invested <b className="font-semibold text-[#073B4C]">{investedCompact}</b></span>
+              <span>XIRR <b className="font-semibold text-[#073B4C]">{xirr}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#0f2f45]/75 transition-opacity duration-300 ${caption(2)}`}>Profit / loss</span>
+            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#073B4C]/75 transition-opacity duration-300 ${caption(2)}`}>Profit / loss</span>
           </div>
         </div>
 
         {/* ───────── 2 · Total invested (middle) ───────── */}
-        <div className={cardClass(1)} style={{ ...cardStyle(1), background: 'linear-gradient(135deg,#cfc86f 0%,#b3ab52 100%)', boxShadow: '0 10px 24px rgb(140 130 50 / 0.28)' }} aria-hidden={active !== 1}>
-          <div className="relative h-full p-5 text-[#2b2a10] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#2b2a10]/70">
+        <div data-wc="1" className={cardClass(1)} style={{ ...cardStyle(1), background: 'linear-gradient(135deg,#F3E3C3 0%,#E6C98F 100%)', boxShadow: '0 10px 24px rgb(190 150 70 / 0.28)' }} aria-hidden={active !== 1}>
+          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#4a3508]/70">
               <span>Total invested{includeSold ? ' · incl. sold' : ''}</span>
               <Dots active={1} dark />
             </div>
             <div className="mt-3 font-numeric text-[34px] leading-[44px] font-semibold tracking-[-0.02em]">
               {loading ? <LoadingDots /> : invested}
             </div>
-            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#2b2a10]/80 pb-1">
-              <span>Net worth <b className="font-semibold text-[#2b2a10]">{netWorth}</b></span>
-              <span>P&amp;L <b className="font-semibold text-[#2b2a10]">{pnlCompact}</b></span>
+            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#4a3508]/80 pb-1">
+              <span>Net worth <b className="font-semibold text-[#4a3508]">{netWorth}</b></span>
+              <span>P&amp;L <b className="font-semibold text-[#4a3508]">{pnlCompact}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#2b2a10]/75 transition-opacity duration-300 ${caption(1)}`}>Total invested</span>
+            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#4a3508]/75 transition-opacity duration-300 ${caption(1)}`}>Total invested</span>
           </div>
         </div>
 
         {/* ───────── 1 · Net worth (front) ───────── */}
-        <div className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#0f4d2f 0%,#1b7f4b 60%,#34a56a 100%)', boxShadow: '0 14px 30px rgb(27 127 75 / 0.28)' }} aria-hidden={active !== 0}>
+        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#073B4C 0%,#0B6384 55%,#118AB2 100%)', boxShadow: '0 14px 30px rgb(17 138 178 / 0.30)' }} aria-hidden={active !== 0}>
           <div className="relative h-full p-5 text-white flex flex-col">
             <div className="flex items-center justify-between text-[13px] font-medium text-white/85">
               <span className="inline-flex items-center gap-0.5">
@@ -286,8 +346,8 @@ function Dots({ active, dark }: { active: number; dark?: boolean }) {
         <span
           key={i}
           className={`h-2.5 w-2.5 rounded-full border-[1.5px] transition-colors ${
-            dark ? 'border-[#0f2f45]/70' : 'border-white/90'
-          } ${i === active ? (dark ? 'bg-[#0f2f45]/80' : 'bg-white') : 'bg-transparent'}`}
+            dark ? 'border-[#073B4C]/70' : 'border-white/90'
+          } ${i === active ? (dark ? 'bg-[#073B4C]/80' : 'bg-white') : 'bg-transparent'}`}
         />
       ))}
     </span>
