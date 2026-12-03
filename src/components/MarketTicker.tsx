@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { cn } from './ui/cn';
 import { useIndexQuotes, isStaleIndexQuote, type IndexQuote } from '../utils/indexQuotes';
 import { useIndexResetWindow } from '../utils/marketHours';
+import { useTickerOwnZoom } from '../hooks/useTickerOwnZoom';
 
 const ORDER = [
   { key: 'nifty', name: 'NIFTY' },
@@ -88,6 +89,8 @@ export default function MarketTicker() {
   const reset = useIndexResetWindow();
   const items = renderItems(quotes, reset);
   const scroller = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const { zoom, active } = useTickerOwnZoom(box);
 
   // When the window is too narrow for all three indices the strip used to just cut
   // the last one off. Now it scrolls sideways: drag it with the mouse (like swiping on
@@ -147,7 +150,12 @@ export default function MarketTicker() {
   // Always the full "NAME  level  ±points (±pct%)", spread evenly when there is room.
   // Font size is fixed so it never changes between pages.
   return (
-    <div className="@container flex-1 min-w-0 h-5" aria-label="Market indices">
+    <div
+      ref={box}
+      className={cn('@container flex-1 min-w-0 h-5 rounded-md', active && 'outline outline-1 outline-offset-4 outline-brand-500/50')}
+      style={zoom !== 1 ? { zoom } : undefined}
+      aria-label="Market indices"
+    >
       <div
         ref={scroller}
         className="no-scrollbar h-5 overflow-x-auto overflow-y-hidden overscroll-x-contain flex items-center justify-between gap-x-4 whitespace-nowrap text-[13px] leading-5 cursor-grab"

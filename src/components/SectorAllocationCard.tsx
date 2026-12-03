@@ -11,6 +11,8 @@ import type { ValuedAsset } from '../utils/portfolioAnalytics';
 import { DEFAULT_TARGETS, useSectorTargetsStore } from '../store/sectorTargetsStore';
 import { checkTargets, type TargetCheck } from '../utils/sectorTargets';
 import { ALL_SECTORS } from '../utils/sectors';
+import { splitAdd, splitTrim, type JointPlan } from '../utils/rebalanceMath';
+import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
 
 const PILL: Record<'low' | 'high' | 'ok', string> = {
   low: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
@@ -58,11 +60,22 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
     };
     return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || b.pct - a.pct);
   }, [rows, check, targetsOn, total]);
-  const money = (v: number) => maskAmount(Math.round(v / 100) * 100, currency, privacyMode, { fractionDigits: 0 });
-  const advice = (c: TargetCheck) =>
-    c.status === 'low'
-      ? `Below ${c.range.min}% · add about ${money(c.amount)}`
-      : `Above ${c.range.max}% · trim about ${money(c.amount)}`;
+  // Exact rupees (not rounded to hundreds) so the sector figure and the per-stock figures tie out.
+  const money = (v: number) => maskAmount(Math.round(v), currency, privacyMode, { fractionDigits: 0 });
+  const advice = (c: TargetCheck) => {
+    if (c.pulledIn) {
+      return c.kind === 'trim'
+        ? `Above ${c.range.max}% once the others move · trim ${money(c.amount)}`
+        : `Below ${c.range.min}% once the others move · add ${money(c.amount)}`;
+    }
+    return c.status === 'low' ? `Below ${c.range.min}% · add ${money(c.amount)}` : `Above ${c.range.max}% · trim ${money(c.amount)}`;
+  };
+  const [showCalc, setShowCalc] = useState(false);
+  const moves = useMemo(() => [...check.bySector.values()].filter((c) => c.kind !== 'none'), [check]);
+  const sells = moves.filter((c) => c.kind === 'trim');
+  const buys = moves.filter((c) => c.kind === 'add');
+  const sellTotal = sells.reduce((n, c) => n + Math.round(c.amount), 0);
+  const buyTotal = buys.reduce((n, c) => n + Math.round(c.amount), 0);
 
   return (
     <Card padding="lg">
@@ -120,29 +133,49 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
       {targetsOn && total > 0 && showWarn && (
         <div
           className={`mb-3 rounded-xl border px-3.5 py-3 text-xs ${
-            check.off.length
+            check.off.length || moves.length
               ? 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
               : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10'
           }`}
         >
-          {check.off.length ? (
+          {check.off.length || moves.length ? (
             <>
               <p className="flex items-center gap-1.5 font-semibold text-ink">
                 <AlertTriangle size={14} className="text-amber-600" />
                 {check.off.length} {check.off.length === 1 ? 'sector is' : 'sectors are'} outside your target range
               </p>
               <ul className="mt-2 space-y-1">
-                {check.off.map((c) => (
+                {moves.map((c) => (
                   <li key={c.key} className="flex flex-wrap items-baseline justify-between gap-x-3 text-muted">
                     <span className="text-ink">
                       {c.label} <span className="font-numeric">{pctLabel(c.pct)}</span>
                     </span>
-                    <span className={c.status === 'low' ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-400'}>
+                    <span className={c.kind === 'add' ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-400'}>
                       {advice(c)}
                     </span>
                   </li>
                 ))}
               </ul>
+              {moves.length > 0 && (
+                <p className="mt-2 border-t border-amber-200/70 pt-2 text-muted dark:border-amber-500/20">
+                  All together: sell <span className="font-numeric text-ink">{money(sellTotal)}</span>
+                  {buyTotal > 0 && (
+                    <>
+                      {' '}and add <span className="font-numeric text-ink">{money(buyTotal)}</span>
+                    </>
+                  )}
+                  . Your stocks &amp; ETFs go from <span className="font-numeric text-ink">{money(total)}</span> to{' '}
+                  <span className="font-numeric text-ink">{money(total - sellTotal + buyTotal)}</span>{check.plan.feasible ? ', and every sector above ends inside its range.' : '. These limits cannot all be met at once, so each amount is for that sector on its own.'}
+                </p>
+              )}
+              {moves.length > 0 && (
+                <>
+                  <button type="button" onClick={() => setShowCalc((v) => !v)} aria-expanded={showCalc} className="mt-1.5 font-medium text-primary-ink hover:underline">
+                    {showCalc ? 'Hide calculation' : 'Show calculation'}
+                  </button>
+                  {showCalc && <PlanCalc plan={check.plan} money={money} sells={sells} buys={buys} sellTotal={sellTotal} buyTotal={buyTotal} />}
+                </>
+              )}
             </>
           ) : (
             <p className="flex items-center gap-1.5 font-semibold text-ink">
@@ -154,17 +187,18 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
 
       <ul className="divide-y divide-line-soft">
         {sortedRows.map((r) => {
-          const held = r.holdings.length > 0;
-          const expanded = open === r.key && held;
           const c = targetsOn && total > 0 ? check.bySector.get(r.key) : undefined;
+          const held = r.holdings.length > 0;
+          const openable = held || c?.kind === 'add'; // a sector that needs an "add" can be opened even when you hold nothing in it yet
+          const expanded = open === r.key && openable;
           return (
             <li key={r.key}>
               <button
                 type="button"
-                disabled={!held}
+                disabled={!openable}
                 onClick={() => setOpen(expanded ? null : r.key)}
                 aria-expanded={expanded}
-                className={`w-full text-left py-2.5 flex items-center gap-3 ${held ? 'cursor-pointer' : 'cursor-default'}`}
+                className={`w-full text-left py-2.5 flex items-center gap-3 ${openable ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: r.color, opacity: held ? 1 : 0.35 }} />
                 <span className={`flex-1 min-w-0 text-sm truncate ${held ? 'text-ink font-medium' : 'text-muted'}`}>{r.label}</span>
@@ -189,22 +223,13 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
                 </span>
                 <ChevronDown
                   size={14}
-                  className={`shrink-0 transition-transform ${held ? 'text-muted' : 'opacity-0'} ${expanded ? 'rotate-180' : ''}`}
+                  className={`shrink-0 transition-transform ${openable ? 'text-muted' : 'opacity-0'} ${expanded ? 'rotate-180' : ''}`}
                 />
               </button>
 
               {expanded && (
                 <div className="pb-3 pl-6 pr-2">
-                  <ul className="space-y-1.5">
-                    {r.holdings.map((h) => (
-                      <li key={h.id} className="flex items-center justify-between gap-3 text-xs">
-                        <span className="min-w-0 truncate text-ink">{h.name}</span>
-                        <span className="font-numeric text-muted shrink-0">
-                          {pctLabel(h.pct)} · {maskAmount(h.value, currency, privacyMode, { fractionDigits: 0 })}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <SectorHoldings row={r} check={c} plan={check.plan} money={money} />
                 </div>
               )}
             </li>
@@ -216,6 +241,109 @@ export default function SectorAllocationCard({ items, currency }: { items: Value
         <TargetsEditor />
       </Modal>
     </Card>
+  );
+}
+
+/** Holdings of one sector; when the sector is being trimmed / added to, each holding's share of that amount (adds up exactly). */
+function SectorHoldings({
+  row,
+  check,
+  plan,
+  money,
+}: {
+  row: { holdings: { id: string; name: string; value: number; pct: number }[] };
+  check: TargetCheck | undefined;
+  plan: JointPlan;
+  money: (v: number) => string;
+}) {
+  const amount = check && check.kind !== 'none' ? Math.round(check.amount) : 0;
+  const trimSplit = amount > 0 && check?.kind === 'trim' ? new Map(splitTrim(row.holdings, amount).map((x) => [x.id, x] as const)) : null;
+  const cap = (SINGLE_STOCK_LIMIT_PCT / 100) * plan.finalTotal;
+  const addSplit = amount > 0 && check?.kind === 'add' ? splitAdd(row.holdings, amount, cap) : null;
+  const addMap = addSplit ? new Map(addSplit.rows.map((x) => [x.id, x] as const)) : null;
+  const done = trimSplit ? [...trimSplit.values()].reduce((n, x) => n + x.trim, 0) : addSplit ? addSplit.rows.reduce((n, x) => n + x.add, 0) : 0;
+  return (
+    <>
+      <ul className="space-y-1.5">
+        {row.holdings.map((h) => {
+          const t = trimSplit?.get(h.id);
+          const a = addMap?.get(h.id);
+          return (
+            <li key={h.id} className="flex items-center justify-between gap-3 text-xs">
+              <span className="min-w-0 truncate text-ink">{h.name}</span>
+              <span className="font-numeric text-muted shrink-0 text-right">
+                {pctLabel(h.pct)} · {money(h.value)}
+                {t && t.trim > 0 && <span className="ml-2 text-red-600 dark:text-red-400">sell {money(t.trim)} → {money(t.endsAt)}</span>}
+                {a && a.add > 0 && <span className="ml-2 text-amber-700 dark:text-amber-300">add {money(a.add)} → {money(a.endsAt)}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {amount > 0 && check && (
+        <p className="mt-2 text-[11px] text-muted">
+          {check.kind === 'trim'
+            ? `Sell the biggest holdings down to one common size until ${money(amount)} is taken out (${money(done)} in the list above). Biggest first, so no stock stays above ${SINGLE_STOCK_LIMIT_PCT}% of your new total.`
+            : `Lift the smallest holdings first, each up to at most ${SINGLE_STOCK_LIMIT_PCT}% of your new total (${money(cap)}).`}
+          {addSplit && addSplit.leftover > 0 && ` ${money(addSplit.leftover)} more is left to put into another stock in this sector${row.holdings.length === 0 ? ' (you hold none yet)' : ''}.`}
+        </p>
+      )}
+      {amount > 0 && check?.kind === 'add' && row.holdings.length === 0 && (
+        <p className="mt-1 text-[11px] text-muted">You hold nothing here yet: put the {money(amount)} into one or more stocks of this sector.</p>
+      )}
+    </>
+  );
+}
+
+/** Step-by-step working behind every add / trim figure on the card. */
+function PlanCalc({
+  plan,
+  money,
+  sells,
+  buys,
+  sellTotal,
+  buyTotal,
+}: {
+  plan: JointPlan;
+  money: (v: number) => string;
+  sells: TargetCheck[];
+  buys: TargetCheck[];
+  sellTotal: number;
+  buyTotal: number;
+}) {
+  const newTotal = Math.round(plan.total) - sellTotal + buyTotal;
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-surface/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted dark:bg-white/5">
+      <p>
+        <span className="font-semibold text-ink">1. Everything is solved together.</span> Selling takes money out of your stocks and adding puts new money in, so the
+        total changes. Working each sector alone (the old way) therefore never added up.
+      </p>
+      <p>
+        <span className="font-semibold text-ink">2. New total</span> = {money(plan.total)} − {money(sellTotal)} sold + {money(buyTotal)} added ={' '}
+        <span className="font-numeric text-ink">{money(newTotal)}</span>
+      </p>
+      <div>
+        <p className="font-semibold text-ink">3. Each moved sector ends exactly on its limit of the new total</p>
+        <ul className="mt-1 space-y-0.5 font-numeric">
+          {[...sells, ...buys].map((c) => {
+            const start = Math.round(c.value);
+            const amt = Math.round(c.amount);
+            const end = c.kind === 'trim' ? start - amt : start + amt;
+            return (
+              <li key={c.key}>
+                {c.label}: {c.limitPct}% × {money(newTotal)} ≈ {money(end)}; {c.kind === 'trim' ? `${money(start)} − ${money(end)} = sell ${money(amt)}` : `${money(end)} − ${money(start)} = add ${money(amt)}`}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <p>
+        <span className="font-semibold text-ink">4. Check.</span>{' '}
+        {[...sells, ...buys].map((c) => `${c.label} ${pctLabel(c.finalPct)}`).join(' · ')} of the new total.
+        {sells.length > 0 && ` ${money(sellTotal - buyTotal)} of the sale money is left over to take out.`}
+      </p>
+      <p>Sell = take the money out of stocks &amp; ETFs. Add = new money from outside. Amounts use today&rsquo;s prices.</p>
+    </div>
   );
 }
 

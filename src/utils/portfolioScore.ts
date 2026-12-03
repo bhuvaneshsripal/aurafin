@@ -10,6 +10,7 @@ import {
 import type { TargetRange } from '../store/sectorTargetsStore';
 import type { HoldingPnl } from './investmentPnl';
 import { isUnknownHolding } from './holdingKnown';
+import { addToReach, planBuckets, planStockCaps } from './rebalanceMath';
 
 /**
  * Portfolio score (0-100) for your stocks & ETFs, built from seven checks.
@@ -45,7 +46,7 @@ export interface Finding {
   suffix?: string;
   band?: Band;
   /** What to do about it, with the rupee amount in the portfolio's currency. */
-  action?: { kind: 'add' | 'trim' | 'review'; amount: number };
+  action?: { kind: 'add' | 'trim' | 'review'; amount: number; /** Worked out for this one group on its own (not part of the all-together plan). */ alone?: boolean };
   /** Red/green hint for the row. */
   tone?: 'good' | 'bad' | 'neutral';
 }
@@ -108,12 +109,13 @@ export function computePortfolioScore(input: {
   const criteria: Criterion[] = [];
 
   // 1 ── Single stock max 5% ------------------------------------------------
+  // Same rule as the holding page: single stocks only (ETFs are funds), at CURRENT value, and every
+  // stock over the limit is cut together to 5% of the NEW total (selling shrinks the total).
   const stocks = eligible.filter((i) => i.asset.assetClass !== 'etf');
   const stockTotal = stocks.reduce((s, i) => s + i.value, 0);
   if (stockTotal > 0) {
-    const rows = stocks
-      .map((i) => ({ name: i.asset.name, pct: (i.value / stockTotal) * 100, value: i.value }))
-      .sort((a, b) => b.pct - a.pct);
+    const capPlan = planStockCaps(stocks.map((i) => ({ id: i.asset.id, label: i.asset.name, value: i.value })), SINGLE_STOCK_LIMIT_PCT);
+    const rows = capPlan.rows;
     const over = rows.filter((r) => r.pct > SINGLE_STOCK_LIMIT_PCT);
     const excess = over.reduce((s, r) => s + (r.pct - SINGLE_STOCK_LIMIT_PCT), 0);
     const credit = Math.max(0, 1 - excess / SINGLE_EXCESS_FOR_ZERO);
@@ -125,18 +127,20 @@ export function computePortfolioScore(input: {
       summary: over.length ? `${over.length} stock${over.length === 1 ? ' is' : 's are'} above the limit` : 'No stock is above the limit',
       listPrefix: 'More in',
       findings: over.map((r) => ({
-        label: r.name,
+        label: r.label,
         detail: pct1(r.pct),
         tone: 'bad' as const,
-        action: { kind: 'trim' as const, amount: Math.max(0, r.value - (SINGLE_STOCK_LIMIT_PCT / 100) * stockTotal) },
+        action: { kind: 'trim' as const, amount: r.trim, alone: !capPlan.feasible },
       })),
-      how: `Keep each stock at or below ${SINGLE_STOCK_LIMIT_PCT}% of your stocks. Trim the heaviest ones or add to the rest. Each extra point above the limit costs score (${SINGLE_EXCESS_FOR_ZERO} points of excess = zero).`,
+      how: `Keep each stock at or below ${SINGLE_STOCK_LIMIT_PCT}% of your stocks (ETFs left out), at current value. Sell the amount shown and the stock lands on ${SINGLE_STOCK_LIMIT_PCT}% of what is left: all the trims are worked out together, because selling shrinks the total. Each extra point above the limit costs score (${SINGLE_EXCESS_FOR_ZERO} points of excess = zero).`,
     });
   }
 
   // Sector shares (stocks + ETFs) ------------------------------------------
   const trackedKeys = Object.keys(targets);
   const { rows: sectorRows } = buildSectorAllocation(eligible, profiles, trackedKeys, customs);
+  // The SAME all-together plan the Sector allocation card shows, so both screens give identical amounts.
+  const sectorPlan = planBuckets(sectorRows.map((r) => ({ key: r.key, label: r.label, value: r.value, range: targets[r.key] })));
   const sectorGroup = (
     key: string,
     title: string,
@@ -148,12 +152,17 @@ export function computePortfolioScore(input: {
     const findings: Finding[] = group.map((r) => {
       const range = rangeOf(r.key);
       const band = bandOf(r.pct, range);
-      const action =
-        band === 'less'
-          ? { kind: 'add' as const, amount: Math.max(0, (range.min / 100) * total - r.value) }
-          : band === 'more'
-            ? { kind: 'trim' as const, amount: Math.max(0, r.value - (range.max / 100) * total) }
-            : undefined;
+      const planned = targets[r.key] ? sectorPlan.byKey.get(r.key) : undefined;
+      let action: Finding['action'];
+      if (planned && planned.kind !== 'none') {
+        // Part of the all-together plan: same figure as the Sector allocation card.
+        action = { kind: planned.kind, amount: planned.amount };
+      } else if (band === 'less') {
+        // Slightly under its minimum ("Medium" on the Sector card, so not in the plan): money needed on its own.
+        action = { kind: 'add', amount: addToReach(r.value, total, range.min), alone: true };
+      } else if (band === 'more') {
+        action = { kind: 'trim', amount: Math.max(0, (r.value - (range.max / 100) * total) / (1 - range.max / 100)), alone: true };
+      }
       return { label: r.label, detail: pct1(r.pct), band, tone: band === 'adequate' ? 'good' : 'bad', action };
     });
     criteria.push({
@@ -163,7 +172,7 @@ export function computePortfolioScore(input: {
       score: rangeGroupScore(group.map((r) => ({ pct: r.pct, range: rangeOf(r.key) }))),
       summary: `${findings.filter((f) => f.band === 'adequate').length} of ${group.length} sectors inside their target`,
       findings,
-      how,
+      how: `${how} Add / trim amounts come from the same all-together plan as the Sector allocation card (selling shrinks your total, adding grows it).`,
     });
   };
   const trackedRows = (keys: string[]) => sectorRows.filter((r) => keys.includes(r.key) && targets[r.key]);
@@ -206,7 +215,7 @@ export function computePortfolioScore(input: {
       score: rangeGroupScore(capRows),
       summary: `${findings.filter((f) => f.band === 'adequate').length} of 3 size bands inside range`,
       findings,
-      how: 'Aim for 20–40% in each of large, mid and small cap (ETFs are left out of this mix).',
+      how: 'Aim for 20–40% in each of large, mid and small cap (ETFs are left out of this mix). Here the money is moved between the three size bands (sold from the big band, put into the small one), so the total stays the same: amount = limit% × total − what you hold.',
     });
   }
 

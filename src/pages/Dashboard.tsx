@@ -67,6 +67,7 @@ import { ASSET_CLASS_TO_CATEGORY } from '../utils/taxonomy';
 import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import type { Goal, Snapshot, Transaction } from '../types';
+import ProfileSwitcher from '../components/ProfileSwitcher';
 
 const INVESTMENT_CLASSES = new Set([
   'stock',
@@ -453,7 +454,17 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Overview" />
+      <PageHeader
+        title={
+          <>
+            {/* Phones: tapping "Overview" opens the profile switcher (it used to sit in the header). */}
+            <span className="md:hidden">
+              <ProfileSwitcher titleLabel="Overview" />
+            </span>
+            <span className="hidden md:inline">Overview</span>
+          </>
+        }
+      />
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr] gap-3 sm:gap-4">

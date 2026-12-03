@@ -36,6 +36,39 @@ const MOVE_LEVELS = [2, 5]; // index moves
 const HOLDING_LEVELS = [4, 5]; // a holding must move 4% or 5% before it alerts
 const INDEX_KEYS = ['nifty', 'sensex', 'banknifty'];
 
+// Per-person switches from Settings > Notifications > Advanced (saved by the app at
+// users/{uid}/meta/notificationPrefs). Same defaults as src/store/notificationPreferencesStore.ts.
+const DEFAULT_ADVANCED = {
+  sessionPreOpen: true,
+  sessionOpen: true,
+  sessionClose: true,
+  indexMoves: true,
+  holdingMoveLevels: HOLDING_LEVELS,
+  quietHoursEnabled: false,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+};
+
+function mergeAdvanced(raw) {
+  const a = { ...DEFAULT_ADVANCED, ...(raw && typeof raw === 'object' ? raw : {}) };
+  const levels = Array.isArray(a.holdingMoveLevels) ? a.holdingMoveLevels.map(Number).filter((n) => n > 0 && Number.isFinite(n)) : [];
+  a.holdingMoveLevels = levels.length ? [...new Set(levels)].sort((x, y) => x - y) : HOLDING_LEVELS;
+  return a;
+}
+
+/** True when `nowMins` (IST minutes since midnight) falls in the person's quiet window (overnight windows included). */
+function inQuietHours(a, nowMins) {
+  if (!a.quietHoursEnabled) return false;
+  const toMins = (t) => {
+    const [h, m] = String(t).split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const start = toMins(a.quietStart);
+  const end = toMins(a.quietEnd);
+  if (start === end) return false;
+  return start < end ? nowMins >= start && nowMins < end : nowMins >= start || nowMins < end;
+}
+
 // Same session windows as the in-app alerts (minutes since midnight, IST).
 const PRE_OPEN = [9 * 60, 9 * 60 + 15];
 const OPEN = [9 * 60 + 15, 9 * 60 + 45];
@@ -227,6 +260,30 @@ export default async function handler(req, res) {
     if (mins < PRE_OPEN[0] || mins >= CLOSE[1]) return res.status(200).json({ ...summary, skipped: 'outside market window' });
     if (everyone.length === 0) return res.status(200).json({ ...summary, skipped: 'no subscribed devices' });
 
+    // Each person's own alert switches (Settings > Notifications). A person who has never changed
+    // them gets the defaults, so nothing changes for them.
+    const prefsByUid = new Map();
+    await Promise.all(
+      [...byUser.keys()].map(async (uid) => {
+        try {
+          const d = await db.collection('users').doc(uid).collection('meta').doc('notificationPrefs').get();
+          prefsByUid.set(uid, mergeAdvanced(d.exists ? d.data()?.advanced : null));
+        } catch {
+          prefsByUid.set(uid, mergeAdvanced(null));
+        }
+      })
+    );
+    /** Devices of everyone whose switches allow this alert right now (not in their quiet hours). */
+    const subsWhere = (allow) => {
+      const out = [];
+      for (const [uid, subs] of byUser) {
+        const a = prefsByUid.get(uid) ?? DEFAULT_ADVANCED;
+        if (inQuietHours(a, mins) || !allow(a)) continue;
+        out.push(...subs);
+      }
+      return out;
+    };
+
     const inWin = (w) => mins >= w[0] && mins < w[1];
     const marketOpen = mins >= MARKET_HOURS[0] && mins < MARKET_HOURS[1];
 
@@ -236,7 +293,9 @@ export default async function handler(req, res) {
 
     // --- Pre-open / open / close summary: one notification per index. ---
     const which = inWin(PRE_OPEN) ? 'pre' : inWin(OPEN) ? 'open' : inWin(CLOSE) ? 'close' : null;
-    if (which && indices.length) {
+    const sessionKey = which === 'pre' ? 'sessionPreOpen' : which === 'open' ? 'sessionOpen' : 'sessionClose';
+    const sessionSubs = which ? subsWhere((a) => a[sessionKey]) : [];
+    if (which && indices.length && sessionSubs.length) {
       const won = await claim(db, sharedRef, dateKey, [which]);
       if (won.length) {
         const verb = which === 'pre' ? 'Pre-market' : which === 'open' ? 'Opened' : 'Closed';
@@ -247,13 +306,14 @@ export default async function handler(req, res) {
             body: `${fmt(i.price)}${pct !== undefined ? ` (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)` : ''}`,
           };
         });
-        summary.sent += await pushParts(everyone, parts, `${dateKey}:${which}`);
+        summary.sent += await pushParts(sessionSubs, parts, `${dateKey}:${which}`);
       }
     }
 
     if (marketOpen) {
       // --- Big index moves (2% / 5%). ---
-      for (const i of indices) {
+      const indexSubs = subsWhere((a) => a.indexMoves);
+      for (const i of indexSubs.length ? indices : []) {
         if (!i.previousClose) continue;
         const pct = ((i.price - i.previousClose) / i.previousClose) * 100;
         const dir = pct >= 0 ? 'up' : 'down';
@@ -262,7 +322,7 @@ export default async function handler(req, res) {
         const top = crossed[crossed.length - 1];
         const won = await claim(db, sharedRef, dateKey, [...crossed.map((l) => `${i.key}:${dir}${l}`)]);
         if (won.includes(`${i.key}:${dir}${top}`)) {
-          summary.sent += await pushTo(everyone, {
+          summary.sent += await pushTo(indexSubs, {
             title: `${i.name} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
             body: `Now ${fmt(i.price)}`,
             tag: `${dateKey}:${i.key}:${dir}${top}`,
@@ -271,7 +331,7 @@ export default async function handler(req, res) {
         }
       }
 
-      // --- Each person's own holdings (4% / 5% vs yesterday's close). ---
+      // --- Each person's own holdings (their chosen levels, default 4% / 5%, vs yesterday's close). ---
       const quotes = new Map();
       const quoteFor = (symbol, market) => {
         const k = `${market}:${symbol}`;
@@ -279,6 +339,9 @@ export default async function handler(req, res) {
         return quotes.get(k);
       };
       for (const [uid, subs] of byUser) {
+        const adv = prefsByUid.get(uid) ?? DEFAULT_ADVANCED;
+        // Quiet hours: nothing is claimed, so a move that is still on after they end alerts then.
+        if (inQuietHours(adv, mins)) continue;
         const assets = await db.collection('users').doc(uid).collection('assets').get();
         const stateRef = db.collection('users').doc(uid).collection('meta').doc('pushState');
         for (const doc of assets.docs) {
@@ -288,7 +351,7 @@ export default async function handler(req, res) {
           if (!q?.price || !q.previousClose) continue;
           const pct = ((q.price - q.previousClose) / q.previousClose) * 100;
           const dir = pct >= 0 ? 'up' : 'down';
-          const crossed = HOLDING_LEVELS.filter((l) => Math.abs(pct) >= l);
+          const crossed = adv.holdingMoveLevels.filter((l) => Math.abs(pct) >= l);
           if (!crossed.length) continue;
           const top = crossed[crossed.length - 1];
           const sym = String(a.symbol).toUpperCase();
@@ -322,7 +385,7 @@ export default async function handler(req, res) {
               if (!q?.price || !q.previousClose) continue;
               const pct = ((q.price - q.previousClose) / q.previousClose) * 100;
               const dir = pct >= 0 ? 'up' : 'down';
-              const crossed = HOLDING_LEVELS.filter((l) => Math.abs(pct) >= l);
+              const crossed = adv.holdingMoveLevels.filter((l) => Math.abs(pct) >= l);
               if (!crossed.length) continue;
               const top = crossed[crossed.length - 1];
               const sym = bare(st.symbol);

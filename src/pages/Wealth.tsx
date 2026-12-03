@@ -61,7 +61,9 @@ import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter,
 import { newId } from '../utils/id';
 import { goldPricePerGram22k } from '../utils/goldPrice';
 import { computeHoldingPnl, isFullySold, isInvestmentHolding } from '../utils/investmentPnl';
-import { classifyAsset, customSectorDefs, isSectorAsset, SECTOR_BY_KEY } from '../utils/sectors';
+import { buildSectorAllocation, classifyAsset, customSectorDefs, isSectorAsset, SECTOR_BY_KEY } from '../utils/sectors';
+import { addToReach, planBuckets, planStockCaps, splitAdd, splitTrim } from '../utils/rebalanceMath';
+import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
 import { useSectorTargetsStore } from '../store/sectorTargetsStore';
 import { computeBreakdown, BREAKDOWN_GROUPS } from '../utils/snapshotBreakdown';
@@ -104,6 +106,7 @@ import {
   Tabs,
   SegmentedControl,
   inputClasses,
+  inputClassesFit,
   fieldBase,
   chart,
   DateInput,
@@ -4154,9 +4157,6 @@ function SipBuyMoreModal({
   );
 }
 
-/** Asset classes counted as "overall stocks" for the 5% position-size guide. */
-const STOCK_WEIGHT_CLASSES = new Set<AssetClass>(['stock', 'etf', 'international_equity']);
-
 /** Broker-app-style "Holding details" screen — mirrors the layout of a
  *  Kite/Groww holding page (Current/Invested, Unrealised/1D returns, Mkt
  *  price/Avg price/Qty, XIRR, per-lot breakdown, order history, and a
@@ -4186,6 +4186,17 @@ function HoldingDetailView({
   onLogTransaction: (t: Transaction) => void | Promise<void>;
   onDeleteDividend?: (t: Transaction) => void | Promise<void>;
 }) {
+  const navigate = useNavigate();
+  // Tapping the stock's logo/name opens its full quote page (live price + chart),
+  // the same /stock page that search and the Watchlist open.
+  const canOpenQuote = !!asset.symbol && MARKET_SELECTABLE_CLASSES.has(asset.assetClass);
+  const openQuote = () => {
+    const market = asset.market ?? 'IN';
+    const exch = market === 'US' ? 'US market' : /\.BO$/i.test(asset.symbol ?? '') ? 'BSE' : 'NSE';
+    navigate(
+      `/stock?symbol=${encodeURIComponent(asset.symbol ?? '')}&market=${market}&name=${encodeURIComponent(asset.name)}&ex=${encodeURIComponent(exch)}`
+    );
+  };
   const livePrices = useLivePricesStore((s) => s.prices);
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const previousCloses = useLivePricesStore((s) => s.previousCloses);
@@ -4262,38 +4273,83 @@ function HoldingDetailView({
 
   const orderedLots = [...lots].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
 
-  // Position-size guide: how much to trim or add so this holding is exactly
-  // TARGET_WEIGHT_PCT of the money invested in all stock holdings you still own
-  // (same profile, same classes the Known/Unknown buttons cover; sold-out
-  // holdings excluded). Selling takes money out of the stock pool and
-  // buying puts money in, so the total moves too — hence the /(1 - w) maths:
-  //   trim: (V - x) / (T - x) = w  =>  x = (V - wT) / (1 - w)
-  //   add:  (V + x) / (T + x) = w  =>  x = (wT - V) / (1 - w)
-  const allHoldings = useAssetsStore((s) => s.assets);
-  const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
-  const TARGET_WEIGHT_PCT = 5;
-  const weightGuide = (() => {
-    if (!STOCK_WEIGHT_CLASSES.has(asset.assetClass)) return null;
-    // Weights are measured on money invested in what is held NOW: fully-sold
-    // holdings are skipped (they linger in the store with their old value).
-    const investedOf = (h: typeof asset) => {
-      const r = resolveAssetValues(h, livePrices, sipValues, liveGoldPricePerGram);
-      return r.invested ?? r.value;
-    };
-    const mine = invested ?? value;
-    let total = 0;
-    for (const h of allHoldings) {
-      if (!STOCK_WEIGHT_CLASSES.has(h.assetClass)) continue;
-      if (activeProfileId && h.profileId !== activeProfileId) continue;
-      if (h.id !== asset.id && isFullySold(h)) continue;
-      total += h.id === asset.id ? mine : investedOf(h);
+  // Position-size guide. Same numbers as the Portfolio score and Sector allocation cards
+  // (all of them come from utils/rebalanceMath):
+  //  - base = CURRENT value of your single stocks (ETFs are funds, left out), not invested money;
+  //  - selling takes money out of the pool and adding puts new money in, so the total moves;
+  //  - every stock above the limit is trimmed TOGETHER to limit% of the new total;
+  //  - if this stock's sector is off target, its share of the sector's all-together plan is shown too.
+  const { allocItems: poolItems } = useAnalyticsData();
+  const sectorTargetMap = useSectorTargetsStore((s) => s.targets);
+  const customSectorMap = useSectorTargetsStore((s) => s.customSectors);
+  const guideCustoms = useMemo(() => customSectorDefs(customSectorMap ?? {}), [customSectorMap]);
+  const guideEligible = useMemo(() => poolItems.filter((i) => isSectorAsset(i.asset)), [poolItems]);
+  const { profiles: guideProfiles } = useSectorProfiles(useMemo(() => guideEligible.map((i) => i.asset), [guideEligible]));
+  const [guideCalcOpen, setGuideCalcOpen] = useState(false);
+  const weightGuide = useMemo(() => {
+    if (!isSectorAsset(asset) || asset.assetClass === 'etf') return null;
+    const stocks = guideEligible.filter((i) => i.asset.assetClass !== 'etf' && i.value > 0);
+    const me = stocks.find((i) => i.asset.id === asset.id);
+    if (!me) return null;
+    const limit = SINGLE_STOCK_LIMIT_PCT;
+    const caps = planStockCaps(stocks.map((i) => ({ id: i.asset.id, label: i.asset.name, value: i.value })), limit);
+    const row = caps.byId.get(asset.id);
+    if (!row) return null;
+    const over = row.trim > 0;
+    const addAmt = over ? 0 : addToReach(row.value, caps.total, limit);
+    const amount = over ? row.trim : addAmt;
+    const overCount = caps.rows.filter((r) => r.trim > 0).length;
+    const overTrim = caps.rows.reduce((n, r) => n + r.trim, 0);
+
+    // This stock's slice of its sector's all-together plan.
+    const { total: poolTotal, rows } = buildSectorAllocation(guideEligible, guideProfiles, Object.keys(sectorTargetMap), guideCustoms);
+    const plan = planBuckets(rows.map((r) => ({ key: r.key, label: r.label, value: r.value, range: sectorTargetMap[r.key] })));
+    const sectorKey = classifyAsset(asset, guideProfiles, guideCustoms);
+    const sb = plan.byKey.get(sectorKey);
+    const sectorRow = rows.find((r) => r.key === sectorKey);
+    let sector:
+      | { label: string; kind: 'add' | 'trim'; pct: number; limitPct: number; amount: number; share: number; endsAt: number; newTotal: number; totalAdd: number; totalTrim: number; leftover: number }
+      | undefined;
+    if (sb && sb.kind !== 'none' && sectorRow && sb.limitPct !== undefined) {
+      const amt = Math.round(sb.amount);
+      let share = 0;
+      let leftover = 0;
+      if (sb.kind === 'trim') share = splitTrim(sectorRow.holdings, amt).find((x) => x.id === asset.id)?.trim ?? 0;
+      else {
+        const sp = splitAdd(sectorRow.holdings, amt, (limit / 100) * plan.finalTotal);
+        share = sp.rows.find((x) => x.id === asset.id)?.add ?? 0;
+        leftover = sp.leftover;
+      }
+      sector = {
+        label: sb.label,
+        kind: sb.kind,
+        pct: sb.pct,
+        limitPct: sb.limitPct,
+        amount: amt,
+        share,
+        endsAt: me.value + (sb.kind === 'trim' ? -share : share),
+        newTotal: plan.finalTotal,
+        totalAdd: plan.totalAdd,
+        totalTrim: plan.totalTrim,
+        leftover,
+      };
+      void poolTotal;
     }
-    if (!(total > 0) || !(mine > 0)) return null;
-    const w = TARGET_WEIGHT_PCT / 100;
-    const currentPct = (mine / total) * 100;
-    const diff = (mine - w * total) / (1 - w); // >0 trim, <0 add
-    return { currentPct, total, amount: Math.abs(diff), action: diff > 0 ? 'trim' : 'add', onTarget: Math.abs(diff) < 1 } as const;
-  })();
+    return {
+      currentPct: row.pct,
+      value: row.value,
+      total: caps.total,
+      finalTotal: caps.finalTotal,
+      limit,
+      feasible: caps.feasible,
+      amount,
+      action: over ? ('trim' as const) : ('add' as const),
+      onTarget: !over && Math.abs(addAmt) < 1,
+      overCount,
+      overTrim,
+      sector,
+    };
+  }, [asset, guideEligible, guideProfiles, sectorTargetMap, guideCustoms]);
 
   return (
     <div className="space-y-4">
@@ -4395,28 +4451,67 @@ function HoldingDetailView({
 
       {/* Symbol row — name + last price/day-change, styled after a
           brokerage app's holding header. */}
-      <div className="flex items-center gap-3 px-1">
-        {(asset.symbol || asset.assetClass === 'etf') && MARKET_SELECTABLE_CLASSES.has(asset.assetClass) && (
-          <CompanyLogo symbol={asset.symbol} name={asset.name} market={asset.market ?? 'IN'} isin={asset.isin} size={44} />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-lg sm:text-xl font-semibold text-ink truncate">
-            {asset.symbol || asset.name}
-          </p>
-          <p className="text-sm mt-0.5">
+      {canOpenQuote ? (
+        // Stocks / ETFs: company name + "SYMBOL · EXCHANGE", a chevron that opens the stock page, and the price with today's move.
+        <div className="bg-surface rounded-2xl border border-line p-4">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={openQuote}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openQuote(); } }}
+            title="Open stock page"
+            className="flex items-center gap-3 cursor-pointer rounded-lg active:opacity-70"
+          >
+            <CompanyLogo symbol={asset.symbol} name={asset.name} market={asset.market ?? 'IN'} isin={asset.isin} size={44} />
+            <div className="min-w-0 flex-1">
+              <p className="text-base sm:text-lg font-semibold text-ink truncate">{asset.name || asset.symbol}</p>
+              <p className="text-xs text-muted truncate">
+                {(asset.symbol ?? '').replace(/\.(NS|BO)$/i, '').toUpperCase()}
+                {' · '}
+                {(asset.market ?? 'IN') === 'US' ? 'US' : /\.BO$/i.test(asset.symbol ?? '') ? 'BSE' : 'NSE'}
+              </p>
+            </div>
+            <ChevronRight size={18} className="text-muted shrink-0" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-3 pt-3 border-t border-line-soft">
             {currentPrice !== undefined && (
-              <span className="text-slate-600">{mPrecise(currentPrice, asset.currency)}</span>
+              <span className="text-xl font-semibold text-ink">{mPrecise(currentPrice, asset.currency)}</span>
             )}
-            {/* Overall profit/loss on the whole holding (not the 1-day move — that stays in the card below). */}
-            {pnl !== undefined && (
-              <span className={`ml-1.5 font-medium ${positive ? 'text-emerald-600' : 'text-red-500'}`}>
-                {mSigned(pnl, asset.currency)}
-                {invested ? ` (${mPct((pnl / invested) * 100)})` : ''}
+            {dayChangePercent !== undefined ? (
+              <span className={`text-sm font-medium ${dayChangePercent >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                {dayChangePercent >= 0 ? '+' : '−'}
+                {mPct(Math.abs(dayChangePercent))} today
               </span>
+            ) : (
+              pnl !== undefined && (
+                <span className={`text-sm font-medium ${positive ? 'text-emerald-600' : 'text-red-500'}`}>
+                  {mSigned(pnl, asset.currency)}
+                  {invested ? ` (${mPct((pnl / invested) * 100)})` : ''}
+                </span>
+              )
             )}
-          </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center gap-3 px-1">
+          {(asset.symbol || asset.assetClass === 'etf') && MARKET_SELECTABLE_CLASSES.has(asset.assetClass) && (
+            <CompanyLogo symbol={asset.symbol} name={asset.name} market={asset.market ?? 'IN'} isin={asset.isin} size={44} />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-lg sm:text-xl font-semibold text-ink truncate">{asset.symbol || asset.name}</p>
+            <p className="text-sm mt-0.5">
+              {currentPrice !== undefined && <span className="text-slate-600">{mPrecise(currentPrice, asset.currency)}</span>}
+              {/* Overall profit/loss on the whole holding (not the 1-day move — that stays in the card below). */}
+              {pnl !== undefined && (
+                <span className={`ml-1.5 font-medium ${positive ? 'text-emerald-600' : 'text-red-500'}`}>
+                  {mSigned(pnl, asset.currency)}
+                  {invested ? ` (${mPct((pnl / invested) * 100)})` : ''}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="bg-surface rounded-2xl border border-line p-5">
         <div className="flex items-start justify-between">
@@ -4763,10 +4858,8 @@ function HoldingDetailView({
       })()}
 
       {asset.symbol && (asset.assetClass === 'stock' || asset.assetClass === 'etf' || asset.assetClass === 'international_equity') && (
-        <div className="grid grid-cols-2 gap-3 pt-2">
-          {/* Both buttons share one look (same background); the colour of the outline says which is
-              which. Nothing picked yet: both are outlined. Once you pick one it gets the thick outline
-              and the other loses its outline completely, until you pick the other. */}
+        <div className="bg-slate-100 dark:bg-slate-800/60 rounded-xl p-1 grid grid-cols-2 gap-1 mt-2" role="group" aria-label="Known or unknown holding">
+          {/* One compact switch: the picked side is raised (white) and carries its icon colour. */}
           <button
             type="button"
             aria-pressed={asset.boughtWithoutAnalysis === true}
@@ -4776,59 +4869,118 @@ function HoldingDetailView({
               if (asset.boughtWithoutAnalysis !== true) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: true, updatedAt: Date.now() });
               onBack();
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover transition ${
-              asset.boughtWithoutAnalysis === true ? 'border-2 border-red-500' : 'border border-transparent'
+            className={`flex items-center justify-center gap-2 rounded-lg py-2.5 px-3 text-sm font-semibold transition ${
+              asset.boughtWithoutAnalysis === true ? 'bg-surface text-ink border border-line shadow-xs' : 'text-muted border border-transparent hover:text-ink'
             }`}
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/40">
-              <AlertTriangle size={17} strokeWidth={2.25} className="text-red-500" />
-            </span>
-            <span className="text-base font-semibold">Unknown</span>
+            <AlertTriangle size={15} strokeWidth={2.25} className={asset.boughtWithoutAnalysis === true ? 'text-red-500' : 'text-muted'} />
+            Unknown
           </button>
           <button
             type="button"
             aria-pressed={asset.boughtWithoutAnalysis !== true}
             onClick={() => {
-              // Remember the choice (false = known) so the outline stays until "Unknown" is
+              // Remember the choice (false = known) so it stays picked until "Unknown" is
               // tapped again, remove the red icon, then go back to the Wealth list.
               if (asset.boughtWithoutAnalysis !== false) void onQuickUpdate({ ...asset, boughtWithoutAnalysis: false, updatedAt: Date.now() });
               onBack();
             }}
-            className={`flex items-center justify-center gap-2.5 rounded-2xl bg-surface py-4 px-3 text-ink hover:bg-surface-hover transition ${
-              asset.boughtWithoutAnalysis !== true ? 'border-2 border-emerald-600' : 'border border-transparent'
+            className={`flex items-center justify-center gap-2 rounded-lg py-2.5 px-3 text-sm font-semibold transition ${
+              asset.boughtWithoutAnalysis !== true ? 'bg-surface text-ink border border-line shadow-xs' : 'text-muted border border-transparent hover:text-ink'
             }`}
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950/40">
-              <CheckCircle2 size={17} strokeWidth={2.25} className="text-emerald-600" />
-            </span>
-            <span className="text-base font-semibold">Known</span>
+            <CheckCircle2 size={15} strokeWidth={2.25} className={asset.boughtWithoutAnalysis !== true ? 'text-emerald-600' : 'text-muted'} />
+            Known
           </button>
         </div>
       )}
 
-      {weightGuide && (
-        <div
-          className={`rounded-2xl border p-4 text-sm ${
-            weightGuide.onTarget
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-              : weightGuide.action === 'trim'
-                ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
-                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
-          }`}
-        >
-          <p className="font-semibold">
-            {weightGuide.onTarget
-              ? `On target — about ${TARGET_WEIGHT_PCT}% of your stocks`
-              : weightGuide.action === 'trim'
-                ? `Trim ${maskPreciseAmount(weightGuide.amount, asset.currency, privacyMode)} to reach ${TARGET_WEIGHT_PCT}%`
-                : `Add ${maskPreciseAmount(weightGuide.amount, asset.currency, privacyMode)} to reach ${TARGET_WEIGHT_PCT}%`}
-          </p>
-          <p className="mt-1 text-xs opacity-80">
-            This stock is {mNum(`${weightGuide.currentPct.toFixed(2)}%`)} of your overall invested stocks (
-            {maskPreciseAmount(weightGuide.total, asset.currency, privacyMode)}).
-          </p>
-        </div>
-      )}
+      {weightGuide && (() => {
+        const g = weightGuide;
+        const rs = (v: number) => maskAmount(Math.round(v), asset.currency, privacyMode, { fractionDigits: 0 });
+        const pct = (v: number) => mNum(`${v.toFixed(2)}%`);
+        return (
+          <div
+            className={`rounded-2xl border p-4 text-sm ${
+              g.onTarget
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : g.action === 'trim'
+                  ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                  : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
+            }`}
+          >
+            <div className="flex items-baseline justify-between text-xs opacity-90">
+              <span>Share of your stocks</span>
+              <span className="font-semibold">
+                {pct(g.currentPct)} of {g.limit}%
+              </span>
+            </div>
+            <div className="mt-1.5 mb-2.5 h-1.5 rounded-full bg-current/15 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={g.limit} aria-valuenow={privacyMode ? undefined : Math.round(g.currentPct * 100) / 100}>
+              <div className="h-full rounded-full bg-current" style={{ width: privacyMode ? '0%' : `${Math.max(2, Math.min(100, (g.currentPct / g.limit) * 100))}%` }} />
+            </div>
+            <p className="font-semibold">
+              {g.onTarget
+                ? `On target — about ${g.limit}% of your stocks`
+                : g.action === 'trim'
+                  ? `Trim ${rs(g.amount)} to reach ${g.limit}%`
+                  : `Add ${rs(g.amount)} to reach ${g.limit}%`}
+            </p>
+            <p className="mt-1 text-xs opacity-80">
+              {rs(g.value)} of {rs(g.total)} (current value, ETFs left out).
+            </p>
+            {g.sector && (
+              <p className="mt-2 border-t border-current/20 pt-2 text-xs">
+                <span className="font-semibold">{g.sector.label} sector plan:</span> {g.sector.label} is {pct(g.sector.pct)} (limit {g.sector.limitPct}%), so{' '}
+                {g.sector.kind === 'trim' ? 'trim' : 'add'} {rs(g.sector.amount)} across its stocks.{' '}
+                {g.sector.share > 0
+                  ? `This stock's share: ${g.sector.kind === 'trim' ? 'sell' : 'add'} ${rs(g.sector.share)}, leaving it at ${rs(g.sector.endsAt)}.`
+                  : g.sector.kind === 'trim'
+                    ? 'This stock is already small enough, so nothing is taken from it.'
+                    : 'Nothing is added to this stock in the plan.'}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setGuideCalcOpen((v) => !v)}
+              aria-expanded={guideCalcOpen}
+              className="mt-2 text-xs font-semibold underline underline-offset-2"
+            >
+              {guideCalcOpen ? 'Hide calculation' : 'Show calculation'}
+            </button>
+            {guideCalcOpen && (
+              <div className="mt-2 space-y-1.5 text-xs leading-relaxed opacity-90">
+                <p>
+                  <b>Base:</b> your single stocks at current value = {rs(g.total)}. This stock = {rs(g.value)} ÷ {rs(g.total)} = {pct(g.currentPct)}.
+                </p>
+                {g.action === 'trim' ? (
+                  <>
+                    <p>
+                      <b>Selling shrinks the total.</b> The {g.overCount} stock{g.overCount === 1 ? '' : 's'} above {g.limit}% are trimmed together ({rs(g.overTrim)} in all), so the
+                      new total = {rs(g.total)} − {rs(g.overTrim)} = {rs(g.finalTotal)}.
+                    </p>
+                    <p>
+                      <b>Target:</b> {g.limit}% × {rs(g.finalTotal)} = {rs(g.value - g.amount)}. Trim = {rs(g.value)} − {rs(g.value - g.amount)} = <b>{rs(g.amount)}</b>.
+                    </p>
+                    {!g.feasible && <p>You hold too few stocks for every one to be under {g.limit}% by selling alone, so this is the amount for this stock on its own.</p>}
+                  </>
+                ) : (
+                  <p>
+                    <b>New money grows the total.</b> Add x so that ({rs(g.value)} + x) ÷ ({rs(g.total)} + x) = {g.limit}%, which gives x = ({g.limit}% × {rs(g.total)} − {rs(g.value)}) ÷ (1 − {g.limit}%) ={' '}
+                    <b>{rs(g.amount)}</b>. This is for this stock on its own; it is a gap to {g.limit}%, not a target for every stock.
+                  </p>
+                )}
+                {g.sector && (
+                  <p>
+                    <b>Sector plan:</b> all sector moves are solved together (sell {rs(g.sector.totalTrim)}, add {rs(g.sector.totalAdd)}), giving a new total of {rs(g.sector.newTotal)}.{' '}
+                    {g.sector.label} must end at {g.sector.limitPct}% × {rs(g.sector.newTotal)} = {rs(g.sector.newTotal * (g.sector.limitPct / 100))}, so it {g.sector.kind === 'trim' ? 'loses' : 'gains'} {rs(g.sector.amount)}.
+                    {g.sector.kind === 'trim' ? ' The biggest holdings are sold down first, to one common size.' : ' The smallest holdings are lifted first.'} Full working: Sector allocation → warning icon → Show calculation.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <Modal open={dividendToDelete !== null} onClose={() => setDividendToDelete(null)} title="Delete this dividend?">
         <p className="text-sm text-muted mb-6">
@@ -5413,7 +5565,7 @@ function BuySellDividendModal({
                 Quantity to sell ({unitLabel}) — you hold {multiAccount ? (sellPosition ? sellLimit : 'units across several accounts') : currentQty}<RequiredMark />
               </label>
               <input type="number" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 5" className={inputClass} autoFocus />
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {[25, 50, 75, 100].map((pct) => {
                   const pctQty = String(Math.round(sellLimit * pct * 1e4 / 100) / 1e4);
                   const selected = qty === pctQty;
@@ -5579,7 +5731,7 @@ function BuySellDividendModal({
 
             <div>
               <label className="text-xs font-medium text-muted">Type</label>
-              <div className="mt-1 flex gap-2">
+              <div className="mt-1 flex flex-wrap gap-2">
                 {(['interim', 'final', 'special'] as const).map((k) => (
                   <button
                     key={k}
@@ -5600,7 +5752,7 @@ function BuySellDividendModal({
 
             <div>
               <label className="text-xs font-medium text-muted">TDS deducted (%)</label>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <input
                   type="number"
                   inputMode="decimal"
@@ -5608,7 +5760,7 @@ function BuySellDividendModal({
                   max={100}
                   value={tdsPct}
                   onChange={(e) => setTdsPct(e.target.value)}
-                  className={`${inputClasses} w-24`}
+                  className={`${inputClassesFit} w-24 min-w-0`}
                 />
                 {['0', '10', '20'].map((v) => (
                   <button
@@ -9869,9 +10021,12 @@ function PerformsList({
   tone,
   topRows,
   allRows,
+  onOpen,
 }: {
   title: string;
   tone: 'up' | 'down';
+  /** Tapping a row opens that holding's Holding details page. */
+  onOpen: (a: Asset) => void;
   /** The collapsed view: the best / worst few. */
   topRows: PerformRow[];
   /** Every gainer (or loser) of the day, shown when expanded. */
@@ -9910,31 +10065,41 @@ function PerformsList({
         <p className="px-5 py-8 text-sm text-muted text-center">Nothing to show yet.</p>
       ) : (
         <ul className="divide-y divide-line-soft">
-          {rows.map((r, i) => {
+          {rows.map((r) => {
             const a = r.asset;
             const up = r.percent >= 0;
             const flat = r.percent === 0;
             return (
-              <li key={a.id} className="flex items-center gap-3 px-5 py-3">
-                <span className="w-4 text-xs text-muted font-numeric">{i + 1}</span>
+              <li
+                key={a.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpen(a)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpen(a);
+                  }
+                }}
+                className="flex items-center gap-3 px-5 py-3 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 hover:bg-surface-hover transition-colors"
+              >
                 <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={32} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink truncate">{a.name}</p>
                   <p className="text-xs text-muted truncate">
                     {r.price !== undefined ? formatPreciseCurrency(r.price, a.currency) : a.symbol ?? ''}
+                    {a.quantity ? ` · ${formatGrams(a.quantity)} qty` : ''}
                   </p>
                 </div>
-                <div className="text-right shrink-0">
-                  <p className={`text-sm font-semibold font-numeric ${flat ? 'text-muted' : up ? 'text-positive' : 'text-negative'}`}>
-                    {flat ? '' : up ? '+' : '−'}
-                    {formatPercentMagnitude(r.percent)}
-                  </p>
-                  {r.total !== undefined && (
-                    <p className={`text-xs font-numeric ${flat ? 'text-muted' : up ? 'text-positive' : 'text-negative'}`}>
-                      {formatSignedCurrency(r.total, a.currency)}
-                    </p>
-                  )}
-                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold font-numeric ${
+                    flat ? 'bg-slate-100 text-muted dark:bg-slate-800' : up ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'
+                  }`}
+                >
+                  {flat ? '' : up ? '+' : '−'}
+                  {formatPercentMagnitude(r.percent)}
+                </span>
+                <ChevronRight size={16} className="text-muted shrink-0 -ml-1" />
               </li>
             );
           })}
@@ -9947,6 +10112,10 @@ function PerformsList({
 /** Performs: today's six best and six worst holdings by 1D % change, each expandable to all gainers / losers (same
  *  numbers as the Assets table's 1D column). */
 function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  const navigate = useNavigate();
+  // Open the same Holding details page the Assets tab opens (it restores from ?holding=<id>).
+  const openHoldingDetails = (a: Asset) =>
+    navigate(`/wealth?tab=assets&holding=${encodeURIComponent(a.id)}`);
   const allAssets = useAssetsStore((s) => s.assets);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const livePrices = useLivePricesStore((s) => s.prices);
@@ -10016,8 +10185,8 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} />
-          <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} />
+          <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} />
+          <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} />
         </div>
       )}
     </div>

@@ -23,8 +23,9 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../utils/currency';
 import { toIsoDate } from '../utils/date';
+import { xirr as solveXirr } from '../utils/xirr';
 import CustomSelect from '../components/CustomSelect';
-import { DateInput, inputClasses, RequiredMark } from '../components/ui';
+import { DateInput, inputClasses, inputClassesFit, RequiredMark } from '../components/ui';
 import { PageHeader } from '../components/ui';
 
 type CalcKey = 'xirr' | 'sip' | 'lumpsum' | 'phased' | 'cagr' | 'emi' | 'swp' | 'retirement' | 'fd';
@@ -261,18 +262,24 @@ function SipCalculator() {
     const stepUpPct = Number(stepUp) || 0;
     const monthlyRate = annualRate / 12 / 100;
 
+    // Whole months, so a 2.5-year SIP runs 30 months (it used to stop at 2 years).
+    const totalMonths = Math.max(0, Math.round(n * 12));
     let balance = 0;
     let totalInvested = 0;
     let currentMonthly = P;
     const data: { year: number; value: number }[] = [{ year: 0, value: 0 }];
 
-    for (let year = 1; year <= n; year++) {
-      for (let m = 0; m < 12; m++) {
-        balance = balance * (1 + monthlyRate) + currentMonthly;
-        totalInvested += currentMonthly;
+    // Each month: last month's balance grows by one month of return, then this month's instalment goes in
+    // (instalment at the END of the month). The instalment steps up once every 12 months.
+    for (let month = 1; month <= totalMonths; month++) {
+      balance = balance * (1 + monthlyRate) + currentMonthly;
+      totalInvested += currentMonthly;
+      if (month % 12 === 0) {
+        data.push({ year: month / 12, value: Math.round(balance) });
+        currentMonthly = currentMonthly * (1 + stepUpPct / 100);
+      } else if (month === totalMonths) {
+        data.push({ year: Math.round((month / 12) * 100) / 100, value: Math.round(balance) });
       }
-      data.push({ year, value: Math.round(balance) });
-      currentMonthly = currentMonthly * (1 + stepUpPct / 100);
     }
 
     return { chartData: data, invested: Math.round(totalInvested), maturity: Math.round(balance) };
@@ -310,6 +317,9 @@ function SipCalculator() {
               <p className="text-xl font-bold text-brand-600 dark:text-brand-300">{formatCurrency(maturity)}</p>
             </div>
           </div>
+          <p className="text-xs text-muted">
+            How: every month, balance = last balance × (1 + annual return ÷ 12) + that month&rsquo;s instalment (paid at the end of the month); the instalment steps up once a year.
+          </p>
         </>
       }
       chartData={chartData}
@@ -471,7 +481,7 @@ function PhasedCalculator() {
                     placeholder="From"
                     value={p.from}
                     onChange={(e) => updatePhase(p.id, 'from', e.target.value)}
-                    className={`${inputClass} w-20`}
+                    className={`${inputClassesFit} w-20`}
                   />
                 </Field>
                 <Field label={i === 0 ? 'To Year' : ''} required={i === 0}>
@@ -480,7 +490,7 @@ function PhasedCalculator() {
                     placeholder="To"
                     value={p.to}
                     onChange={(e) => updatePhase(p.id, 'to', e.target.value)}
-                    className={`${inputClass} w-20`}
+                    className={`${inputClassesFit} w-20`}
                   />
                 </Field>
                 <button
@@ -668,15 +678,16 @@ function EmiCalculator() {
     const annualRate = Number(rate) || 0;
     const n = (Number(years) || 0) * 12;
     const r = annualRate / 12 / 100;
-    const monthlyEmi = r > 0 && n > 0 ? (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1) : 0;
+    // 0% interest: the loan is simply split into n equal parts (the formula below divides by zero then).
+    const monthlyEmi = n > 0 ? (r > 0 ? (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1) : P / n) : 0;
     const total = monthlyEmi * n;
     const interest = total - P;
 
     const data: { year: number; value: number }[] = [];
     let balance = P;
     data.push({ year: 0, value: Math.round(balance) });
-    for (let year = 1; year <= Number(years); year++) {
-      for (let m = 0; m < 12; m++) {
+    for (let year = 1; year <= Math.ceil(Number(years)); year++) {
+      for (let m = 0; m < 12 && (year - 1) * 12 + m < n; m++) {
         const interestPortion = balance * r;
         const principalPortion = monthlyEmi - interestPortion;
         balance = Math.max(0, balance - principalPortion);
@@ -727,7 +738,9 @@ function EmiCalculator() {
               </div>
             </div>
           </div>
-          <p className="text-xs text-muted">Remaining loan balance by year, below.</p>
+          <p className="text-xs text-muted">
+            EMI = P × r × (1 + r)<sup>n</sup> ÷ ((1 + r)<sup>n</sup> − 1), with r = annual rate ÷ 12 and n = months. Remaining loan balance by year, below.
+          </p>
         </>
       }
       chartData={chartData}
@@ -741,33 +754,10 @@ interface Cashflow {
   amount: string;
 }
 
+/** Same solver as every other XIRR in the app (utils/xirr.ts): finds the real root instead of
+ *  Newton's method from a fixed 10% guess, which could wander off or return a wrong rate. */
 function xirrRate(cashflows: { date: Date; amount: number }[]): number | null {
-  if (cashflows.length < 2) return null;
-  const t0 = cashflows[0].date.getTime();
-  const years = cashflows.map((c) => (c.date.getTime() - t0) / (365 * 24 * 3600 * 1000));
-
-  const npv = (rate: number) =>
-    cashflows.reduce((sum, c, i) => sum + c.amount / Math.pow(1 + rate, years[i]), 0);
-  const dnpv = (rate: number) =>
-    cashflows.reduce(
-      (sum, c, i) => sum - (years[i] * c.amount) / Math.pow(1 + rate, years[i] + 1),
-      0
-    );
-
-  let rate = 0.1;
-  for (let i = 0; i < 100; i++) {
-    const f = npv(rate);
-    const df = dnpv(rate);
-    if (Math.abs(df) < 1e-10) break;
-    const next = rate - f / df;
-    if (!Number.isFinite(next)) break;
-    if (Math.abs(next - rate) < 1e-7) {
-      rate = next;
-      break;
-    }
-    rate = next;
-  }
-  return Number.isFinite(rate) ? rate : null;
+  return solveXirr(cashflows);
 }
 
 function XirrCalculator() {
@@ -982,27 +972,30 @@ function RetirementCalculator() {
     // Monthly expense projected to the retirement date.
     const expenseAtRetirement = (Number(monthlyExpense) || 0) * 12 * Math.pow(1 + g, yearsToRetirement);
 
-    // Present value (at retirement) of a growing annuity of expenses through retirement.
-    let corpus: number;
-    if (yearsInRetirement <= 0) {
-      corpus = 0;
-    } else if (Math.abs(postR - g) < 1e-9) {
-      corpus = expenseAtRetirement * yearsInRetirement;
-    } else {
-      const ratio = Math.pow((1 + g) / (1 + postR), yearsInRetirement);
-      corpus = (expenseAtRetirement * (1 - ratio)) / (postR - g);
+    // Corpus needed at retirement = today's value of every monthly withdrawal, worked out the SAME way as the
+    // depletion chart below (monthly return = post-return ÷ 12, withdrawal at month end, withdrawal raised by
+    // inflation once a year), so the chart ends at about zero. (The old formula used one withdrawal a year, so
+    // the chart and the corpus never agreed.)
+    const retYears = Math.round(yearsInRetirement);
+    const mi = postR / 12;
+    let corpus = 0;
+    if (retYears > 0) {
+      const a12 = mi > 0 ? (1 - Math.pow(1 + mi, -12)) / mi : 12; // value of 12 month-end payments of 1
+      const q = (1 + g) / Math.pow(1 + mi, 12); // each year's payments are worth q times the year before
+      const years = Math.abs(q - 1) < 1e-12 ? retYears : (1 - Math.pow(q, retYears)) / (1 - q);
+      corpus = (expenseAtRetirement / 12) * a12 * years;
     }
 
     // Future value of current savings by retirement.
     const fvCurrentSavings = (Number(currentSavings) || 0) * Math.pow(1 + preR, yearsToRetirement);
     const shortfall = Math.max(0, corpus - fvCurrentSavings);
 
-    // Monthly SIP required to reach the shortfall by retirement.
+    // Monthly SIP required to reach the shortfall by retirement: the same month-end SIP as the SIP calculator.
     const n = yearsToRetirement * 12;
     const i = preR / 12;
     let sip = 0;
     if (n > 0) {
-      const factor = i > 0 ? ((Math.pow(1 + i, n) - 1) / i) * (1 + i) : n;
+      const factor = i > 0 ? (Math.pow(1 + i, n) - 1) / i : n;
       sip = factor > 0 ? shortfall / factor : 0;
     }
 
@@ -1011,7 +1004,7 @@ function RetirementCalculator() {
     let balance = corpus;
     let expense = expenseAtRetirement / 12;
     data.push({ year: 0, value: Math.round(balance) });
-    for (let year = 1; year <= yearsInRetirement; year++) {
+    for (let year = 1; year <= retYears; year++) {
       for (let m = 0; m < 12; m++) {
         balance = balance * (1 + postR / 12) - expense;
       }

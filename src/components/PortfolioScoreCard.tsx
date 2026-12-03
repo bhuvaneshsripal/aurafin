@@ -26,7 +26,7 @@ const BANDS: Band[] = ['less', 'adequate', 'more'];
 
 /** Points shown for a check: rounded up to a whole number, like the original score. */
 const shownPoints = (c: Criterion) => Math.min(c.max, Math.ceil(c.score - 1e-9));
-const ACTION_WORD = { add: 'add about', trim: 'trim about', review: 'value' } as const;
+const ACTION_WORD = { add: 'add', trim: 'trim', review: 'value' } as const;
 
 /**
  * Portfolio score — one 0-100 number for your stocks & ETFs, with the seven
@@ -64,9 +64,9 @@ export default function PortfolioScoreCard({
 
   if (!score.hasData) return null;
   const hide = (s: string) => (privacyMode ? PRIVACY_DOTS : s);
-  const money = (v: number) => maskAmount(Math.round(v / 100) * 100, currency, false, { fractionDigits: 0 });
+  const money = (v: number) => maskAmount(Math.round(v), currency, false, { fractionDigits: 0 });
   const findingText = (f: Finding) =>
-    `${f.label} (${f.detail})${f.suffix ?? ''}${f.action ? ` · ${ACTION_WORD[f.action.kind]} ${money(f.action.amount)}` : ''}`;
+    `${f.label} (${f.detail})${f.suffix ?? ''}${f.action ? ` · ${ACTION_WORD[f.action.kind]} ${money(f.action.amount)}${f.action.alone ? ' (this one alone)' : ''}` : ''}`;
 
   return (
     <Card padding="lg">

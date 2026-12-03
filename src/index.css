@@ -366,6 +366,13 @@ textarea {
   outline: 2px solid var(--color-brand-500);
   outline-offset: 2px;
 }
+/* tabindex="-1" containers (the <main> page area, modal panels…) are only focused by code,
+   e.g. "Skip to content" or after a click, never reached with Tab. Drawing the ring on them
+   showed up as green lines down both sides of the page. */
+:where([tabindex="-1"]):focus,
+:where([tabindex="-1"]):focus-visible {
+  outline: none;
+}
 /* Recharts puts tabindex="0" on its chart SVG/sector elements (and, in
    newer versions, further nested focusable bits) purely for keyboard
    accessibility — it isn't a real clickable control, so clicking or
@@ -968,6 +975,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     padding-left: 0;
     padding-right: 0;
   }
+  /* Rail: stack the lock button under the logo. */
+  .sb-brand {
+    flex-direction: column;
+    justify-content: center;
+  }
 }
 @media (min-width: 1024px) {
   html[data-sidebar="collapsed"] {
@@ -984,6 +996,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     justify-content: center;
     padding-left: 0;
     padding-right: 0;
+  }
+  html[data-sidebar="collapsed"] .sb-brand {
+    flex-direction: column;
+    justify-content: center;
   }
 }
 
@@ -1845,4 +1861,35 @@ select:-webkit-autofill {
 .dark .focus\:bg-slate-50:focus:not([class*="dark:focus:bg-"]),
 .dark .active\:bg-slate-100:active:not([class*="dark:active:bg-"]) {
   background-color: var(--color-surface-hover);
+}
+
+/* Top bar ignores browser page zoom and Settings → Screen size on desktop (see useTopbarZoomLock). */
+@media (min-width: 768px) {
+  #app-topbar {
+    /* The bar sits inside .app-scale (zoom: --app-zoom, default 0.95), so it is divided back out:
+       Settings → Screen size no longer resizes the bar, and 0.95 keeps its default look. */
+    zoom: calc(var(--bar-zoom, 1) * 0.95 / var(--app-zoom, 0.95));
+  }
+}
+
+/* Blinking "market is live" dot at the end of the stock chart line. */
+.live-dot-core,
+.live-dot-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.live-dot-core {
+  animation: live-dot-blink 1.2s ease-in-out infinite;
+}
+.live-dot-halo {
+  opacity: 0.25;
+  animation: live-dot-halo 1.2s ease-out infinite;
+}
+@keyframes live-dot-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+@keyframes live-dot-halo {
+  0% { transform: scale(0.6); opacity: 0.35; }
+  100% { transform: scale(1.8); opacity: 0; }
 }

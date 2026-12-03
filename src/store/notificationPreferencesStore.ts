@@ -9,8 +9,8 @@ import { create } from 'zustand';
 export type NotificationChannelKey = 'weeklyDigestEmail' | 'budgetAlertsInApp';
 
 /** Advanced notification controls shown on Settings ▸ Notifications ▸ Advanced.
- *  These only affect alerts raised while the app is running; alerts the server
- *  pushes while the app is closed are not filtered by them. */
+ *  They apply to alerts raised while the app is running and, once saved to the cloud
+ *  (users/{uid}/meta/notificationPrefs), to the alerts the server pushes while it is closed. */
 export interface AdvancedNotificationSettings {
   /** Pre-market (9:00), market-open (9:15) and market-close (3:30 PM) summaries. */
   sessionPreOpen: boolean;

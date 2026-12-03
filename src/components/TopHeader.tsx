@@ -1,4 +1,5 @@
 import { useTopbarMenuFlag } from '../hooks/useTopbarMenuFlag';
+import { useTopbarZoomLock } from '../hooks/useTopbarZoomLock';
 import RefreshBar from './RefreshBar';
 import { SHORTCUT_HINT } from '../config/shortcuts';
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { useDisplayName } from '../hooks/useDisplayName';
 import { useUiStore } from '../store/uiStore';
 import { toast } from '../store/toastStore';
 import QuickAddMenu from './QuickAddMenu';
-import ProfileSwitcher from './ProfileSwitcher';
+import LockButton from './LockButton';
 import AppLogo from './AppLogo';
 import GlobalSearch from './GlobalSearch';
 import NotificationBell from './NotificationBell';
@@ -34,6 +35,8 @@ export default function TopHeader() {
   const togglePrivacy = useUiStore((s) => s.togglePrivacy);
   const navigate = useNavigate();
   const location = useLocation();
+  // Browser page zoom shouldn't resize the top bar / indices strip.
+  useTopbarZoomLock();
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -139,13 +142,13 @@ export default function TopHeader() {
         id="app-topbar"
         className="sticky top-0 z-30 h-14 grid grid-cols-[auto_1fr] md:flex items-center gap-2 sm:gap-3 px-4 sm:px-6 md:px-8 bg-surface border-b border-line md:justify-between"
       >
-        {/* Mobile: brand mark + profile switcher together, left-aligned */}
+        {/* Mobile: brand mark + lock button (when a PIN is set), left-aligned. The profile switcher lives on the Overview title. */}
         <span className="md:hidden flex items-center gap-2 min-w-0">
           <AppLogo className="w-6 h-6 rounded-full shrink-0" />
           <span className="font-brand text-[15px] text-ink truncate shrink-0">
             Aurafin<span className="text-brand-600">.</span>
           </span>
-          <ProfileSwitcher compact />
+          <LockButton />
         </span>
 
         {/* Desktop */}

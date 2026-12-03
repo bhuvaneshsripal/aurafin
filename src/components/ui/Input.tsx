@@ -52,6 +52,10 @@ export const fieldBase =
 /** Standard full-width text field: 40px tall on phones, 36px on desktop. The green
  *  focus border/ring comes from the global `:focus` rule in index.css. */
 export const inputClasses = `w-full min-h-10 sm:min-h-9 py-1.5 ${fieldBase}`;
+/** Same as inputClasses but WITHOUT `w-full`: use this when you give the field its own
+ *  width (w-24, flex-1…). Mixing `w-full` with another `w-*` lets the stylesheet order
+ *  decide, which made fields render full-width and push their neighbours out of the box. */
+export const inputClassesFit = `min-h-10 sm:min-h-9 py-1.5 ${fieldBase}`;
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
   invalid?: boolean;

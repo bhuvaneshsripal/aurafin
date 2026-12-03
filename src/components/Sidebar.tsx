@@ -24,6 +24,7 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useUiStore } from '../store/uiStore';
 import ProfileSwitcher from './ProfileSwitcher';
 import AppLogo from './AppLogo';
+import LockButton from './LockButton';
 import FeedbackModal from './FeedbackModal';
 import { openContactLink, openSupportMail } from '../config/support';
 import UpdateDot from './UpdateDot';
@@ -133,13 +134,15 @@ export default function Sidebar() {
       className="hidden md:flex md:sticky top-0 left-0 flex-col shrink-0 h-screen border-r border-line bg-surface px-3 py-4 transition-[width] duration-200"
     >
       {/* Brand */}
-      <div className="h-9 mb-4 px-1 flex items-center justify-between gap-2">
+      <div className="sb-brand min-h-9 mb-4 px-1 flex items-center justify-between gap-2">
         <span className="flex items-center gap-2.5 min-w-0">
           <AppLogo className="w-7 h-7 rounded-full" />
           <span className="sb-label font-brand text-[17px] text-ink truncate">
             Aurafin<span className="text-brand-600">.</span>
           </span>
         </span>
+        {/* Shown only when an App Lock PIN is set. */}
+        <LockButton />
       </div>
 
       {/* Profile / account selector */}

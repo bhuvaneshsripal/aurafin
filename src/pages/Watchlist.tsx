@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
+import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { Button, Card, DeltaChip, EmptyState, Field, IconButton, Input, PageHeader, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr } from '../components/ui';
 import Modal from '../components/Modal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
@@ -558,10 +559,39 @@ export default function Watchlist() {
   // Landing = the list of watchlists (with an "ALL" row on top). Stocks only show inside a list or in ALL.
   const showStocks = lists.length === 0 || active !== ALL;
 
+  // Phones: swipe sideways anywhere on the page to move between the tabs (ALL WATCHLISTS → pinned lists).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const swipeKeys = useMemo(() => [ALL, ...pinnedLists.map((l) => l.id)], [pinnedLists]);
+  const swipeState = useRef({ keys: swipeKeys, active, blocked: false });
+  swipeState.current = {
+    keys: swipeKeys,
+    active,
+    // No page change while a row is being dragged, a menu/modal/edit mode is open.
+    blocked: pinMode || dragKey !== null || menuKey !== null || listMenu || listModal !== null || noteKey !== null || confirmDelete,
+  };
+  useHorizontalSwipe(rootRef, {
+    enabled: () => !swipeState.current.blocked && lists.length > 0,
+    onSwipe: (dir) => {
+      const { keys, active: cur } = swipeState.current;
+      const i = keys.indexOf(cur);
+      let next: string | undefined;
+      if (i === -1) {
+        // On a list that isn't a tab (opened from ALL WATCHLISTS): swiping right goes back to it.
+        if (dir === 'prev') next = ALL;
+      } else {
+        next = keys[i + (dir === 'next' ? 1 : -1)];
+      }
+      if (!next || next === cur) return;
+      setQuery('');
+      setPinMode(false);
+      setActive(next);
+    },
+  });
+
   const noteStock = noteKey ? items.find((x) => skey(x) === noteKey) ?? null : null;
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4 min-h-[60vh]">
       <PageHeader
         className="!mb-0"
         title="Watchlist"

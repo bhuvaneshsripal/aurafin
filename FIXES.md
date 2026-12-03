@@ -1,5 +1,20 @@
 # Aurafin — fixes & improvements (this pass)
 
+## Add / trim amounts now add up (v50)
+- **Bug:** every "trim about ₹X / add about ₹X" was worked out alone, as if nothing else would change, and three screens used three different formulas (Sector card, Portfolio score, holding page). Selling shrinks your stocks total and adding grows it, so the separate answers never added up: following the old advice (trim Gold ₹33.6k and add to the 3 low sectors) left Gold at ~18.6%, below its 20% minimum.
+- **Fix:** one shared engine, `src/utils/rebalanceMath.ts`. All sector moves are solved together: new total T' = untouched money + each moved sector's final value, where a sector to trim ends at max% x T' and one to add ends at min% x T'. A sector that was inside its range but is pushed out by the other moves is pulled into the plan too.
+- Sector allocation: warning box shows the all-together summary and a "Show calculation" panel; opening a sector lists each holding's share, which adds up exactly to the sector amount (biggest holdings sold first; smallest lifted first for adds). Amounts are exact rupees, no longer rounded to hundreds.
+- Portfolio score: sector amounts come from the same plan; single-stock trims are solved together too (stocks only, current value).
+- Holding page position guide: now on current value of single stocks (was invested money, ETFs mixed in), trims solved together, plus this stock's share of its sector plan and a "Show calculation" section. The guide is not shown for ETFs (the 5% rule is a single-stock rule).
+- Tests: `node scripts/rebalanceMath.test.mjs` (uses the numbers from the Gold screenshot).
+
+## Calculators
+- SIP: a part-year term (e.g. 2.5 years) was cut to whole years; now runs whole months.
+- EMI: 0% interest showed EMI 0 (division by zero); now loan / months.
+- Retirement: corpus needed used one withdrawal a year while the depletion chart used monthly ones, so the chart never ended near zero. Both now use the same monthly maths (chart ends at 0). The required SIP now uses the same month-end SIP as the SIP calculator (it had an extra start-of-month factor).
+- XIRR calculator: replaced the fixed-guess Newton solver with the shared solver in `utils/xirr.ts` (same answer as every other XIRR in the app, and it no longer fails on big losses).
+- Tests: `node scripts/calculators.test.mjs`.
+
 ## X/2 · X/3 valuation: accuracy audit
 - Audited: the maths (Year-N EPS = TTM EPS × (1+g)^N, X = Year-N EPS × lowest P/E, X/2, X/3, adequate price = X ÷ (1+r)^N) matches an independent re-implementation on 2,000 random cases (0 mismatches) and reproduces the TATASTEEL screen exactly. No formula change was needed.
 - The page computed warnings and the growth-source note but never showed them. Now shown: under the growth and lowest-P/E fields, and in a "Why these numbers may be unreliable / Things to check" card.

@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, ChevronsUpDown, Layers, Settings } from 'lucide-react';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -10,7 +10,14 @@ import { inToast } from '../utils/toastGuard';
  * the default is the sidebar's bordered selector, which collapses to just the
  * coloured initial when the sidebar is an icon rail (`.sb-*` rules in index.css).
  */
-export default function ProfileSwitcher({ compact = false }: { compact?: boolean }) {
+export default function ProfileSwitcher({
+  compact = false,
+  titleLabel,
+}: {
+  compact?: boolean;
+  /** Render the trigger as a page-title button (e.g. "Overview") that opens the profile menu. */
+  titleLabel?: ReactNode;
+}) {
   const profiles = useHouseholdProfilesStore((s) => s.profiles);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const setActiveProfileId = useHouseholdProfilesStore((s) => s.setActiveProfileId);
@@ -40,8 +47,9 @@ export default function ProfileSwitcher({ compact = false }: { compact?: boolean
   const showPhoto = !!avatarUrl && (!activeProfile || activeProfile.id === ownerProfile?.id);
 
   // Only worth showing once there's actually more than one profile to
-  // switch between — otherwise it's just an inert label.
-  if (profiles.length === 0) return null;
+  // switch between — otherwise it's just an inert label. As a title trigger
+  // it falls back to the plain title.
+  if (profiles.length === 0) return titleLabel ? <>{titleLabel}</> : null;
 
   const itemClass =
     'w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface-hover';
@@ -95,6 +103,25 @@ export default function ProfileSwitcher({ compact = false }: { compact?: boolean
       </button>
     </div>
   );
+
+  if (titleLabel) {
+    return (
+      <span className="relative inline-block" ref={ref}>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`${activeLabel} — switch profile`}
+          className="tap-scale inline-flex items-center gap-1.5 text-left"
+        >
+          {titleLabel}
+          <ChevronDown size={16} className={`text-muted shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && menu}
+      </span>
+    );
+  }
 
   if (compact) {
     return (

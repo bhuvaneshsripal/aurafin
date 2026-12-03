@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isMarketOpen } from '../../utils/marketHours';
 import { fmtPrice, pointTimeLabel, type Candle, type Market, type RangeKey } from '../../utils/stockDetail';
 
 export const STOCK_UP = '#00b386';
@@ -21,6 +22,33 @@ function sessionWindow(ms: number, market: Market, tz: string): [number, number]
   const dayStart = ms - sinceMidnight - (ms % 1000);
   const [open, close] = SESSION[market];
   return [dayStart + open * 60_000, dayStart + close * 60_000];
+}
+
+/** Is this exchange trading right now? NSE/BSE use the app's holiday-aware calendar; the US is
+ *  checked by New York weekday + 9:30-16:00 (holidays are caught by the stale-data check below). */
+function marketOpenNow(market: Market): boolean {
+  if (market === 'IN') return isMarketOpen();
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value])
+  );
+  if (parts.weekday === 'Sat' || parts.weekday === 'Sun') return false;
+  const mins = Number(parts.hour) * 60 + Number(parts.minute);
+  return mins >= SESSION.US[0] && mins < SESSION.US[1];
+}
+
+/** True while the market is open and (on 1D) the latest candle is fresh, re-checked every 30s. */
+function useMarketLive(market: Market, lastTs: number | undefined, range: RangeKey): boolean {
+  const calc = () => marketOpenNow(market) && (range !== '1D' || (lastTs !== undefined && Date.now() - lastTs < 30 * 60_000));
+  const [live, setLive] = useState(calc);
+  useEffect(() => {
+    setLive(calc());
+    const id = window.setInterval(() => setLive(calc()), 30_000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [market, lastTs, range]);
+  return live;
 }
 
 interface Props {
@@ -92,6 +120,7 @@ export default function StockChart({ points, baseline, range, market, timezone, 
   const first = baseline ?? points[0]?.[4] ?? 0;
   const last = points[points.length - 1]?.[4] ?? 0;
   const color = last >= first ? STOCK_UP : STOCK_DOWN;
+  const live = useMarketLive(market, points[points.length - 1]?.[0], range);
 
   const linePath = useMemo(
     () => points.map((p, i) => `${i === 0 ? 'M' : 'L'}${geo.x(i).toFixed(1)},${geo.y(p[4]).toFixed(1)}`).join(' '),
@@ -168,6 +197,14 @@ export default function StockChart({ points, baseline, range, market, timezone, 
               </g>
             );
           })
+        )}
+
+        {/* Market live: a blinking dot at the end of the line (the latest price). */}
+        {live && points.length > 1 && (
+          <g className="live-dot" pointerEvents="none" aria-hidden>
+            <circle className="live-dot-halo" cx={geo.x(points.length - 1)} cy={geo.y(last)} r={7} fill={color} />
+            <circle className="live-dot-core" cx={geo.x(points.length - 1)} cy={geo.y(last)} r={3.5} fill={color} />
+          </g>
         )}
 
         {hp && (

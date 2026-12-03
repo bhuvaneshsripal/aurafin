@@ -19,20 +19,11 @@ const GUEST_LOCK_KEY_PREFIX = 'aurafin-guest-applock-';
 // the moment the tab/window/installed app is actually closed — exactly the
 // "stay unlocked across a refresh, but re-lock once really closed" behavior.
 const SESSION_UNLOCKED_KEY = 'aurafin-unlocked-session';
-// Set right before we force a sign-out for too many wrong PIN attempts, and
-// consumed (cleared) the next time the lock state loads after a fresh
-// sign-in — that's what lets a Google re-login skip the PIN screen once,
-// the same trust level the email-OTP reset flow already grants.
-const LOCKOUT_BYPASS_KEY = 'aurafin-lock-bypass-next-login';
 
 // There is deliberately NO time-based auto-lock: switching tabs or apps and
 // coming back keeps the app unlocked. The PIN is asked again only after the tab
 // / window is closed or the app is cleared from recents (sessionStorage is wiped
 // then — see SESSION_UNLOCKED_KEY), or when "Lock now" is used.
-// Wrong PIN entries allowed before we sign the person out and send them
-// back to Login (from which they can prove who they are with Google/email
-// instead of guessing the PIN forever).
-const MAX_PIN_ATTEMPTS = 3;
 const LOW_NETWORK_MESSAGE = 'Low network connectivity. Please check your internet and try again.';
 
 // authStore's `user` can be either a full Firebase `User` or the trimmed
@@ -194,37 +185,18 @@ interface AppLockState {
    *  there is no cached copy to check against. */
   unlockWithCache: (pin: string) => Promise<'ok' | 'wrong' | 'unavailable'>;
   /** Checks the current PIN without unlocking anything (used before changing
-   *  the PIN). Wrong entries share the same 3-attempt limit as the lock
-   *  screen: the 3rd one signs the person out. */
+   *  the PIN). Wrong entries are counted but never limited. */
   verifyPin: (pin: string) => { ok: boolean; error?: string };
   lockNow: () => void;
 }
 
 export const useAppLockStore = create<AppLockState & { _storedPin: string | null }>((set, get) => {
-  /** Counts a wrong lock-screen PIN; the 3rd one signs the person out. */
+  /** Counts a wrong lock-screen PIN. There is no attempt limit: the person can keep
+   *  trying, and nobody is signed out for wrong guesses. */
   const registerWrongPin = () => {
     const attempts = get().failedAttempts + 1;
-    if (attempts >= MAX_PIN_ATTEMPTS) {
-      // Too many wrong guesses: sign out and send them to Login rather than
-      // letting them keep guessing. Flag this session so that once they
-      // prove who they are again (Google/email), the PIN screen is skipped
-      // instead of immediately re-locking them out.
-      writeAttempts(0);
-      set({ pinAttemptError: 'Too many incorrect attempts. Logging you out…', failedAttempts: 0 });
-      ssSet(LOCKOUT_BYPASS_KEY, 'true');
-      // Small delay so the message above is actually readable before the
-      // screen switches to Login.
-      window.setTimeout(() => {
-        void useAuthStore.getState().logout();
-      }, 900);
-      return;
-    }
     writeAttempts(attempts);
-    const left = MAX_PIN_ATTEMPTS - attempts;
-    set({
-      pinAttemptError: `Incorrect PIN. ${left} ${left === 1 ? 'attempt' : 'attempts'} left.`,
-      failedAttempts: attempts,
-    });
+    set({ pinAttemptError: 'Incorrect PIN.', failedAttempts: attempts });
   };
 
   return {
@@ -252,11 +224,7 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
     // the person just proved who they are again (Google/email re-login),
     // treat this session as already unlocked instead of asking for the PIN
     // they just got locked out of.
-    const bypass = ssGet(LOCKOUT_BYPASS_KEY) === 'true';
-    if (bypass) {
-      ssRemove(LOCKOUT_BYPASS_KEY);
-      ssSet(SESSION_UNLOCKED_KEY, 'true');
-    }
+    const bypass = false; // no lockout sign-out exists any more, so nothing to bypass
     const syncUser = useAuthStore.getState().user;
     if (pin && enabled && syncUser) void cacheVerifier(syncUser.uid, pin);
     set((state) => ({
@@ -328,7 +296,7 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
     // The real PIN lives in Firestore. If it hasn't loaded yet (slow/no
     // network), we can't tell whether the entry is right or wrong — so say
     // that, instead of calling it an incorrect PIN, and don't count it
-    // toward the 3-attempt sign-out.
+    // (there is no attempt limit).
     if (!_storedPin) {
       set({ pinAttemptError: LOW_NETWORK_MESSAGE });
       return false;
@@ -371,19 +339,9 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
       return { ok: true };
     }
     const attempts = failedAttempts + 1;
-    if (attempts >= MAX_PIN_ATTEMPTS) {
-      writeAttempts(0);
-      set({ failedAttempts: 0 });
-      ssSet(LOCKOUT_BYPASS_KEY, 'true');
-      window.setTimeout(() => {
-        void useAuthStore.getState().logout();
-      }, 900);
-      return { ok: false, error: 'Too many incorrect attempts. Logging you out…' };
-    }
     writeAttempts(attempts);
     set({ failedAttempts: attempts });
-    const left = MAX_PIN_ATTEMPTS - attempts;
-    return { ok: false, error: `Incorrect current PIN. ${left} ${left === 1 ? 'attempt' : 'attempts'} left.` };
+    return { ok: false, error: 'Incorrect current PIN.' };
   },
 
   lockNow: () => {
@@ -394,3 +352,24 @@ export const useAppLockStore = create<AppLockState & { _storedPin: string | null
   },
 };
 });
+
+// Logging out (manually or otherwise) re-arms the lock: the next sign-in on this
+// tab must enter the PIN again, even if the app was unlocked before logging out.
+{
+  let prevUid = useAuthStore.getState().user?.uid ?? null;
+  useAuthStore.subscribe((state) => {
+    const uid = state.user?.uid ?? null;
+    if (prevUid && !uid) {
+      ssRemove(SESSION_UNLOCKED_KEY);
+      writeAttempts(0);
+      useAppLockStore.setState({
+        locked: lsGet(ENABLED_CACHE_KEY) === 'true',
+        pinLoaded: false,
+        failedAttempts: 0,
+        pinAttemptError: null,
+        _storedPin: null,
+      });
+    }
+    prevUid = uid;
+  });
+}

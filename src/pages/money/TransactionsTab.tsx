@@ -39,6 +39,7 @@ import {
   StatCard,
   cn,
   inputClasses,
+  inputClassesFit,
   DateInput,
   RequiredMark,
 } from '../../components/ui';
@@ -523,9 +524,9 @@ export default function TransactionsTab() {
         )}
         {period === 'custom' && (
           <div className="flex items-center gap-2">
-            <DateInput value={customFrom} onChange={setCustomFrom} className={`${inputClasses} w-36`} />
+            <DateInput value={customFrom} onChange={setCustomFrom} className={`${inputClassesFit} w-36`} />
             <span className="text-muted text-sm">to</span>
-            <DateInput value={customTo} onChange={setCustomTo} className={`${inputClasses} w-36`} />
+            <DateInput value={customTo} onChange={setCustomTo} className={`${inputClassesFit} w-36`} />
           </div>
         )}
       </div>
@@ -639,7 +640,7 @@ export default function TransactionsTab() {
           <CustomSelect
             value={categoryFilter}
             onChange={setCategoryFilter}
-            className={`${inputClasses} w-44`}
+            className={`${inputClassesFit} w-44`}
             options={[
               { value: '', label: 'All categories' },
               ...categoryCounts.map(([k, v]) => ({ value: k, label: `${v.name} (${v.count})` })),
