@@ -6,7 +6,7 @@ import { computePortfolioXirr, MIN_XIRR_DAYS } from '../utils/portfolioXirr';
 import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, Plus, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
 import { fetchLiveQuotes, type PriceLookup } from '../utils/marketPrices';
 import { fetchLiveGoldPrice } from '../utils/goldPrice';
 import { applyGoldPremium, useGoldSettingsStore } from '../store/goldSettingsStore';
@@ -31,7 +31,9 @@ import { useTransactionsStore } from '../store/transactionsStore';
 import { useGoalsStore } from '../store/goalsStore';
 import LoadingDots from '../components/LoadingDots';
 import { useSnapshotsStore } from '../store/snapshotsStore';
-import { useLivePricesStore, isPriceCacheFresh, isPriceCacheUsable } from '../store/livePricesStore';
+import { useLivePricesStore, isPriceCacheFresh, isPriceCacheUsable, resolvePreviousClose } from '../store/livePricesStore';
+import { useDayChangeResetWindow } from '../utils/marketHours';
+import NetWorthWallet from '../components/NetWorthWallet';
 import { useStartupGrace } from '../hooks/useStartupGrace';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
@@ -242,6 +244,39 @@ export default function Dashboard() {
   // includes Cash & Savings at face value). Only shown for the normal (current)
   // view; the realized-only view shows just the amount.
   const netWorthPnlPercent = investedShown > 0 ? (netWorthPnl / investedShown) * 100 : 0;
+
+  // Net worth card: today's move = Σ qty × (price − previous close) over live-priced ₹ holdings
+  // (pinned to 0 between 8:00 and market open, like the Wealth page, so yesterday's move never lingers).
+  const previousCloses = useLivePricesStore((s) => s.previousCloses);
+  const dayChangeResetActive = useDayChangeResetWindow();
+  const dayChange = useMemo(() => {
+    let total = 0;
+    let any = false;
+    for (const a of profileAssets) {
+      if (a.currency !== 'INR' || isFullySold(a) || !a.symbol || !a.quantity) continue;
+      const price = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).currentPrice;
+      const prev = resolvePreviousClose(a.symbol, previousCloses);
+      if (price === undefined || prev === undefined) continue;
+      any = true;
+      total += a.quantity * (price - prev);
+    }
+    if (!any) return null;
+    if (dayChangeResetActive) total = 0;
+    total = Math.round(total);
+    const base = netWorth - total;
+    return { amount: total, percent: base > 0 ? (total / base) * 100 : 0 };
+  }, [profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive, netWorth]);
+
+  // Line under the Net worth number: last 30 saved days ending at the live value.
+  // Snapshots cover the whole household, so the line is hidden when one profile is selected.
+  const snapshotsForTrend = useSnapshotsStore((s) => s.snapshots);
+  const netWorthTrend = useMemo(() => {
+    if (activeProfileId || !netWorthReady) return [];
+    const byDate = new Map<string, number>();
+    for (const sn of [...snapshotsForTrend].sort((x, y) => x.date.localeCompare(y.date))) byDate.set(sn.date, sn.netWorth);
+    byDate.set(toIsoDate(), householdNetWorth);
+    return [...byDate.values()].slice(-30);
+  }, [snapshotsForTrend, activeProfileId, netWorthReady, householdNetWorth]);
 
   // XIRR: the annualised return on every dated buy, sale and installment, with today's value of
   // what is still held as the last flow. Built from the same P&L engine output as the cards above
@@ -471,18 +506,69 @@ export default function Dashboard() {
         {/* Full-width on phones so Net worth gets its own row; on desktop it
            sits in the four-column strip like the other cards. */}
         <div className="col-span-2 lg:col-span-1">
-          <StatCard
-            dense
-            hero
-            compact
-            label="Net worth"
-            loading={!ready}
-            value={money(hasWealth ? netWorthShown : 0)}
-            onToggle={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
-            toggled={includeSold}
-            sublabel={hasWealth ? undefined : <Link to="/wealth" className="text-primary-ink font-medium hover:underline">Add your first asset</Link>}
-          />
+          {/* Phones: wallet of three cards — Net worth in front, Total invested and Profit / loss behind it. */}
+          <div className="lg:hidden">
+            <NetWorthWallet
+              loading={!ready}
+              netWorth={money(hasWealth ? netWorthShown : 0)}
+              emptyHint={hasWealth ? undefined : <Link to="/wealth" className="text-base font-medium text-white underline">Add your first asset</Link>}
+              dayChange={
+                hasWealth && dayChange
+                  ? {
+                      amount: privacyMode ? '••••' : formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
+                      percent: privacyMode ? '••' : formatPercentMagnitude(Math.abs(dayChange.percent)),
+                      positive: dayChange.amount >= 0,
+                    }
+                  : null
+              }
+              trend={hasWealth && !privacyMode ? netWorthTrend : []}
+              invested={money(hasWealth ? investedShown : 0)}
+              investedCompact={privacyMode ? '••••' : formatAxisAmount(hasWealth ? investedShown : 0)}
+              pnl={hasWealth ? signedMoney(netWorthPnl) : money(0)}
+              pnlCompact={
+                privacyMode ? '••••' : `${netWorthPnl > 0 ? '+' : ''}${formatAxisAmount(hasWealth ? netWorthPnl : 0)}`
+              }
+              pnlPercent={
+                hasWealth && !includeSold && investedShown > 0 && !privacyMode ? formatPercentMagnitude(Math.abs(netWorthPnlPercent)) : undefined
+              }
+              pnlPositive={netWorthPnl >= 0}
+              pnlNeutral={!hasWealth || (!includeSold && investedShown <= 0)}
+              xirr={xirr.percent === null || !hasWealth ? '—' : privacyMode ? '••••' : `${xirr.percent < 0 ? '−' : ''}${formatPercentMagnitude(Math.abs(xirr.percent), 1)}`}
+              includeSold={includeSold}
+              onToggleSold={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
+            />
+          </div>
+          {/* Desktop: unchanged Net worth tile in the four-column strip. */}
+          <div className="hidden lg:block h-full">
+            <StatCard
+              className="nw-hero"
+              dense
+              hero
+              compact
+              label="Net worth"
+              loading={!ready}
+              value={money(hasWealth ? netWorthShown : 0)}
+              onToggle={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
+              toggled={includeSold}
+              sublabel={hasWealth ? undefined : <Link to="/wealth" className="text-primary-ink font-medium hover:underline">Add your first asset</Link>}
+            />
+          </div>
         </div>
+        {/* Phones: the four things people reach for most, one tap away. */}
+        <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
+          {[
+            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
+            { to: '/wealth?tab=trades', label: 'Buy', icon: <ArrowUpRight size={20} />, state: undefined },
+            { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
+            { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
+          ].map((a) => (
+            <Link key={a.label} to={a.to} state={a.state} className="tap-scale flex flex-col items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
+              <span className="flex h-[56px] w-full items-center justify-center rounded-[18px] border border-line bg-surface text-ink-2 shadow-sm">{a.icon}</span>
+              {a.label}
+            </Link>
+          ))}
+        </div>
+        <div className="hidden lg:block">
         <StatCard
           dense
           medium
@@ -490,6 +576,8 @@ export default function Dashboard() {
           loading={!ready}
           value={money(hasWealth ? investedShown : 0)}
         />
+        </div>
+        <div className="hidden lg:block">
         <StatCard
           dense
           medium
@@ -505,6 +593,7 @@ export default function Dashboard() {
               : undefined
           }
         />
+        </div>
         {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
         <div className="col-span-2 lg:hidden">
           <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
@@ -671,6 +760,29 @@ function ChartTooltip({
 }
 
 type Range = '3M' | '6M' | '1Y' | 'ALL';
+
+/** Coloured Goals / Report glyphs for the phone quick-action row (the other two stay plain line icons). */
+function GoalsGlyph() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden>
+      <circle cx="12" cy="14" r="9.5" fill="#fff" stroke="#e2402f" strokeWidth="1.6" />
+      <circle cx="12" cy="14" r="6.2" fill="#e2402f" />
+      <circle cx="12" cy="14" r="3.6" fill="#fff" />
+      <circle cx="12" cy="14" r="1.7" fill="#e2402f" />
+      <path d="M12 14 21 5" stroke="#2f6fd6" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="21.5" cy="4.5" r="2.4" fill="#2f6fd6" />
+    </svg>
+  );
+}
+function ReportGlyph() {
+  return (
+    <svg width="24" height="26" viewBox="0 0 24 26" aria-hidden>
+      <path d="M4 1.5h11l6 6V23a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 23V3A1.5 1.5 0 0 1 4 1.5Z" fill="#f4f6fa" stroke="#c9d0dc" strokeWidth="1.2" />
+      <path d="M15 1.5v4.5a1.5 1.5 0 0 0 1.5 1.5H21" fill="#dfe5ee" stroke="#c9d0dc" strokeWidth="1.2" />
+      <path d="M7 12.5h10M7 16h10M7 19.5h6" stroke="#3b82f6" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /** Tooltip for the Net worth over time chart. Unlike the generic
  *  ChartTooltip above, this also looks up the *previous* real history

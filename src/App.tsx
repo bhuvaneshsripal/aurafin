@@ -50,6 +50,7 @@ import { useVisualViewportOffset } from './hooks/useVisualViewportOffset';
 import BottomNav from './components/BottomNav';
 import PrivacyFab from './components/PrivacyFab';
 import RevealEyePrompt from './components/RevealEyePrompt';
+import SuccessOverlay from './components/SuccessOverlay';
 import Toaster from './components/Toaster';
 import NetworkBanner from './components/NetworkBanner';
 import UpdateBanner from './components/UpdateBanner';
@@ -213,6 +214,7 @@ function AppShell() {
       <NetworkBanner />
       <PrivacyFab />
       <RevealEyePrompt />
+      <SuccessOverlay />
       <InstallPromptModal />
     </div>
   );

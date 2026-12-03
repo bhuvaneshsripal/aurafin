@@ -81,6 +81,7 @@ import HeaderPills from '../components/HeaderPills';
 import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
 import LastUpdated from '../components/ui/LastUpdated';
 import MiniPriceChart from '../components/stock/MiniPriceChart';
+import { showSuccessFlash } from '../utils/successFlash';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore } from '../store/wealthFilterStore';
@@ -5018,6 +5019,9 @@ function BuySellDividendModal({
 }) {
   const open = mode !== null;
   useModalBackClose(open, onClose);
+  const privacyHidden = useUiStore((st) => st.privacyMode);
+  // Success screen text: amounts stay hidden while the eye is closed.
+  const flashAmt = (v: number, c: string) => (privacyHidden ? '•••' : formatPreciseCurrency(v, c));
   useEffect(() => {
     if (open) window.scrollTo(0, 0);
   }, [open]);
@@ -5399,6 +5403,12 @@ function BuySellDividendModal({
       };
       if (asset.profileId) saleTx.profileId = asset.profileId;
       await onLogTransaction(saleTx);
+      const soldPnl = sellProfitAuto;
+      showSuccessFlash({
+        title: `Sold ${qtyNum} ${qtyNum === 1 ? unitLabel.replace(/s$/, '') : unitLabel}`,
+        subtitle: `at ${flashAmt(priceNum, asset.currency)} · ${soldPnl >= 0 ? 'profit' : 'loss'} ${flashAmt(Math.abs(soldPnl), asset.currency)}`,
+        note: account ? `Credited ${flashAmt(proceeds, asset.currency)} to ${account.name}` : undefined,
+      });
       onClose();
     } catch (err) {
       console.error('Sell failed', err);
@@ -5462,6 +5472,11 @@ function BuySellDividendModal({
       };
       if (asset.profileId) tx.profileId = asset.profileId;
       await onLogTransaction(tx);
+      showSuccessFlash({
+        title: 'Dividend recorded',
+        subtitle: `${flashAmt(divNet, asset.currency)} from ${asset.name}`,
+        note: account ? `Credited ${flashAmt(divNet, asset.currency)} to ${account.name}` : undefined,
+      });
       onClose();
     } catch (err) {
       console.error('Dividend failed', err);

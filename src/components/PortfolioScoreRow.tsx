@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import ProgressRing from './ui/ProgressRing';
 import { useAnalyticsData } from '../pages/analytics/useAnalyticsData';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
 import { useSectorTargetsStore } from '../store/sectorTargetsStore';
@@ -8,14 +9,6 @@ import { PRIVACY_DOTS } from '../utils/currency';
 import { computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioScore, ratingFor } from '../utils/portfolioScore';
 import { customSectorDefs, isSectorAsset } from '../utils/sectors';
-
-const TONE_TEXT = {
-  bad: 'text-red-600 dark:text-red-400',
-  warn: 'text-amber-600 dark:text-amber-400',
-  ok: 'text-amber-500 dark:text-amber-300',
-  good: 'text-emerald-600 dark:text-emerald-400',
-  great: 'text-emerald-600 dark:text-emerald-400',
-} as const;
 
 const OVERRIDE_KEY = 'aurafin.scoreOverride';
 const readOverride = (): number | null => {
@@ -115,21 +108,23 @@ export default function PortfolioScoreRow({ expanded, onToggle }: { expanded: bo
       onClick={handleTap}
       aria-expanded={expanded}
       aria-label={expanded ? 'Hide XIRR' : 'Show XIRR'}
-      className="w-full flex items-center gap-2 rounded-2xl bg-surface border border-line-soft px-4 py-3 text-left cursor-pointer select-none"
+      className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-3.5 text-left cursor-pointer select-none shadow-sm"
     >
-      <span className="text-sm text-muted">Portfolio score</span>
-      {shownScore !== null ? (
-        <>
-          <span className={`font-numeric text-base font-semibold ${TONE_TEXT[rating.tone]}`}>
-            {privacyMode ? PRIVACY_DOTS : shownScore}
+      <ProgressRing percent={shownScore ?? 0} size={52} stroke={7}>{''}</ProgressRing>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] text-muted">Portfolio score</span>
+        {shownScore !== null ? (
+          <span className="block font-numeric text-[17px] font-semibold text-ink leading-6">
+            {privacyMode ? PRIVACY_DOTS : shownScore} / 100 · {rating.label}
           </span>
-          <span className="text-xs text-muted">/ 100</span>
-          <span className={`ml-auto text-sm font-semibold ${TONE_TEXT[rating.tone]}`}>{rating.label}</span>
-        </>
-      ) : (
-        <span className="ml-auto text-sm text-muted">—</span>
-      )}
-      <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        ) : (
+          <span className="block text-sm text-muted">—</span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-muted">
+        XIRR
+        <ChevronRight size={14} className={`transition-transform ${expanded ? 'rotate-90' : ''}`} />
+      </span>
     </button>
   );
 }

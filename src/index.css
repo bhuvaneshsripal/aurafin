@@ -1908,15 +1908,86 @@ select:-webkit-autofill {
   background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.08) 50%, transparent 100%);
 }
 .mini-chart-grid { stroke: currentColor; stroke-opacity: 0.12; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; color: var(--color-slate-500); }
+/* Drawn with a left-to-right clip (not stroke-dash: dashes break up under vector-effect non-scaling-stroke). */
 @keyframes mini-chart-draw {
-  0% { stroke-dashoffset: 1; opacity: 0.2; }
-  60% { stroke-dashoffset: 0; opacity: 0.9; }
-  100% { stroke-dashoffset: 0; opacity: 0.3; }
+  0% { clip-path: inset(0 100% 0 0); opacity: 0.3; }
+  60% { clip-path: inset(0 0 0 0); opacity: 0.9; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0.3; }
 }
-.mini-chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mini-chart-draw 1.6s ease-in-out infinite; }
-@keyframes mini-chart-reveal { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.mini-chart-reveal { stroke-dasharray: 1; animation: mini-chart-reveal 0.9s ease-out both; }
+.mini-chart-draw { animation: mini-chart-draw 1.6s ease-in-out infinite; }
+@keyframes mini-chart-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.mini-chart-reveal { animation: mini-chart-reveal 0.9s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .mini-chart-loading, .mini-chart-draw, .mini-chart-reveal { animation: none; }
-  .mini-chart-draw, .mini-chart-reveal { stroke-dashoffset: 0; }
 }
+
+/* ---- Success overlay (after a sale / dividend): pop, ripple, tick draw, dot burst, text rise. ---- */
+@keyframes success-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes success-out { from { opacity: 1; } to { opacity: 0; } }
+.success-flash-in { animation: success-in 0.18s ease-out both; }
+.success-flash-out { animation: success-out 0.22s ease-in both; }
+@keyframes success-pop { 0% { transform: scale(0); } 55% { transform: scale(1.18); } 75% { transform: scale(0.94); } 100% { transform: scale(1); } }
+.success-disc { animation: success-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) 0.05s both; }
+@keyframes success-tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.success-tick { stroke-dasharray: 1; stroke-dashoffset: 1; animation: success-tick 0.4s ease-out 0.4s forwards; }
+@keyframes success-ripple { 0% { transform: scale(0.5); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
+.success-ripple { animation: success-ripple 1.1s ease-out 0.25s both; }
+.success-ripple-2 { animation-delay: 0.5s; }
+@keyframes success-dot {
+  0% { transform: translate(-50%, -50%) rotate(var(--a)) translateY(0) scale(0); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-78px) scale(1); opacity: 0; }
+}
+.success-dot { animation: success-dot 0.75s ease-out both; }
+@keyframes success-text { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+.success-text { animation: success-text 0.4s ease-out 0.55s both; }
+.success-text-2 { animation-delay: 0.65s; }
+.success-text-3 { animation-delay: 0.8s; }
+@media (prefers-reduced-motion: reduce) {
+  .success-disc, .success-ripple, .success-dot, .success-text { animation: none; }
+  .success-tick { animation: none; stroke-dashoffset: 0; }
+  .success-dot, .success-ripple { display: none; }
+}
+
+/* ---- Overview (phones): wallet stack. Net worth in front, Total invested and
+   Profit / loss tucked behind it. The front card sinks to the back while the
+   next one rises (transform only). ---- */
+.wallet-card {
+  transform-origin: 50% 100%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.wallet-leave {
+  transition: none;
+  animation: wallet-leave 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes wallet-leave {
+  0%   { transform: translateY(0) scale(1); z-index: 30; }
+  42%  { transform: translateY(56px) scale(0.985); z-index: 30; }
+  43%  { z-index: 5; }
+  100% { transform: translateY(var(--end-y)) scale(var(--end-s)); z-index: 5; }
+}
+.wallet-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: wallet-line 1.1s ease-out 0.15s forwards;
+}
+@keyframes wallet-line { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .wallet-card { transition: none; }
+  .wallet-leave { animation: none; }
+  .wallet-line { animation: none; stroke-dashoffset: 0; }
+}
+
+/* ---- Overview: Net worth hero card (green gradient, white text). ---- */
+.nw-hero {
+  background-image: linear-gradient(135deg, #0f4d2f 0%, #1b7f4b 60%, #34a56a 100%) !important;
+  border-color: transparent !important;
+  border-radius: 24px !important;
+  box-shadow: 0 14px 30px rgb(27 127 75 / 0.28);
+  color: #fff;
+}
+.nw-hero .text-ink, .nw-hero .text-positive, .nw-hero .text-negative { color: #fff !important; }
+.nw-hero .text-muted, .nw-hero .text-faint, .nw-hero .text-ink-2 { color: rgb(255 255 255 / 0.82) !important; }
+.nw-hero button:hover { background-color: rgb(255 255 255 / 0.16) !important; }
+.nw-hero a { color: #fff !important; text-decoration: underline; }
+.dark .nw-hero { box-shadow: 0 0 40px rgb(34 224 122 / 0.14); }

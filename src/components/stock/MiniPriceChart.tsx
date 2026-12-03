@@ -106,11 +106,12 @@ export default function MiniPriceChart({
           </div>
         ) : chart ? (
           <svg
+            key={`${symbol}-${range}`}
             viewBox={`0 0 ${W} ${H}`}
             preserveAspectRatio="none"
             role="img"
             aria-label={`${symbol} price, ${range}: ${up ? 'up' : 'down'} ${Math.abs(chart.pct).toFixed(2)}%`}
-            className={cn('h-full w-full', up ? 'text-emerald-600' : 'text-red-500', state === 'loading' && 'opacity-50')}
+            className={cn('mini-chart-reveal h-full w-full', up ? 'text-emerald-600' : 'text-red-500', state === 'loading' && 'opacity-50')}
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -119,7 +120,7 @@ export default function MiniPriceChart({
               </linearGradient>
             </defs>
             <path d={chart.area} fill={`url(#${gradId})`} />
-            <path key={`${range}-${chart.line.length}`} d={chart.line} pathLength={1} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="mini-chart-reveal" />
+            <path d={chart.line} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </svg>
         ) : (
           <div className="mini-chart-loading relative h-full w-full overflow-hidden rounded-xl" role="status" aria-label="Loading chart">
@@ -127,15 +128,15 @@ export default function MiniPriceChart({
               <line x1="0" y1={H * 0.25} x2={W} y2={H * 0.25} className="mini-chart-grid" />
               <line x1="0" y1={H * 0.5} x2={W} y2={H * 0.5} className="mini-chart-grid" />
               <line x1="0" y1={H * 0.75} x2={W} y2={H * 0.75} className="mini-chart-grid" />
+            </svg>
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className="mini-chart-draw absolute inset-0 h-full w-full text-emerald-600">
               <path
                 d="M4 60 C 30 54, 45 34, 70 42 S 110 66, 140 46 S 185 18, 215 32 S 265 52, 296 22"
-                pathLength={1}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                className="mini-chart-draw"
               />
             </svg>
           </div>
