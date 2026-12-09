@@ -74,6 +74,7 @@ import { useAnalyticsSettingsStore } from '../store/analyticsSettingsStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useLiabilitiesStore } from '../store/liabilitiesStore';
 import { useAuthStore } from '../store/authStore';
+import { isViewOnly } from '../utils/viewOnly';
 import { useUiStore } from '../store/uiStore';
 import SectorAllocationCard from '../components/SectorAllocationCard';
 import MarketCapCard from '../components/MarketCapCard';
@@ -348,7 +349,7 @@ export default function Wealth() {
   const swipeLive = useRef({ tab, blocked: false });
 
   const addFlow: EntryType | null =
-    searchParams.get('add') === '1'
+    !isViewOnly() && searchParams.get('add') === '1'
       ? searchParams.get('entry') === 'liability'
         ? 'liability'
         : 'asset'
@@ -425,7 +426,7 @@ export default function Wealth() {
   }
 
   return (
-    <div ref={swipeRootRef} className="min-h-[60vh]">
+    <div ref={swipeRootRef} className="min-h-[calc(100dvh-15rem)]">
     <div key={tab} className={`space-y-4 ${tabSlideCls}`}>
       {tab === 'assets' && (
         <AssetsTab tab={tab} setTab={setTab} onAdd={handleAddAsset} />
@@ -2481,6 +2482,7 @@ function AssetsTab({
     : sortedRows;
 
   const openEdit = (a: Asset, fromDetail = false, addPurchase = false) => {
+    if (isViewOnly()) return;
     editReturnRef.current = fromDetail ? a : null;
     setEditAddPurchase(addPurchase);
     // Remember the list's scroll spot (unless we came from a detail page,

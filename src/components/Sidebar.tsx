@@ -30,6 +30,7 @@ import { openContactLink, openSupportMail } from '../config/support';
 import UpdateDot from './UpdateDot';
 
 import { handleActiveTabTap } from '../utils/tabTap';
+import { isViewOnly } from '../utils/viewOnly';
 
 type NavLinkDef = { to: string; label: string; icon: typeof LayoutDashboard; end?: boolean };
 
@@ -66,6 +67,15 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
 const accountLinks: NavLinkDef[] = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
+
+// A share link opens only the portfolio screens (Overview, Wealth, Performance, Money): no tools, settings or feedback.
+const VIEW_ONLY = isViewOnly();
+const navGroups = VIEW_ONLY
+  ? [
+      groups[0],
+      { label: 'Money & planning', links: groups[1].links.filter((l) => l.to === '/transactions') },
+    ]
+  : groups;
 
 function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
   const location = useLocation();
@@ -106,7 +116,9 @@ function AccountChip() {
   return (
     <button
       type="button"
-      onClick={() => navigate('/settings')}
+      onClick={() => {
+        if (!VIEW_ONLY) navigate('/settings');
+      }}
       title={name}
       className="sb-chip w-full h-10 flex items-center gap-2.5 px-2.5 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-surface-hover transition-colors"
     >
@@ -150,7 +162,7 @@ export default function Sidebar() {
 
       {/* Navigation */}
       <div className="flex-1 overflow-y-auto slim-scroll -mx-1 px-1 space-y-4">
-        {groups.map((g) => (
+        {navGroups.map((g) => (
           <nav key={g.label} aria-label={g.label}>
             <p className="sb-label px-2.5 mb-1 text-xs font-medium text-faint">{g.label}</p>
             <div className="sb-rail-only h-px bg-line-soft mx-2 mb-2" />
@@ -166,10 +178,10 @@ export default function Sidebar() {
       {/* Account */}
       <div className="pt-3 mt-3 border-t border-line-soft">
         <nav aria-label="Account" className="flex flex-col gap-0.5">
-          {accountLinks.map((link) => (
+          {!VIEW_ONLY && accountLinks.map((link) => (
             <NavItem key={link.to} {...link} />
           ))}
-          <button
+          {!VIEW_ONLY && <button
             type="button"
             onClick={() => setFeedbackOpen(true)}
             title="Feedback"
@@ -177,7 +189,7 @@ export default function Sidebar() {
           >
             <MessageSquare size={18} strokeWidth={1.75} className="shrink-0" />
             <span className="sb-label truncate">Feedback</span>
-          </button>
+          </button>}
         </nav>
 
         <button
@@ -191,7 +203,7 @@ export default function Sidebar() {
           <span className="sb-label">Collapse</span>
         </button>
 
-        <p className="sb-label px-2.5 pt-3 text-xs text-faint leading-relaxed">
+        {!VIEW_ONLY && <p className="sb-label px-2.5 pt-3 text-xs text-faint leading-relaxed">
           Developed by Bhuvanesh S ·{' '}
           <button
             type="button"
@@ -208,9 +220,9 @@ export default function Sidebar() {
           >
             Support
           </button>
-        </p>
+        </p>}
       </div>
-      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {!VIEW_ONLY && <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </aside>
   );
 }

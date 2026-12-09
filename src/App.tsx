@@ -1,4 +1,11 @@
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from './firebase/config';
+import { VIEW_ONLY_BASE, VIEW_ONLY_TOKEN } from './utils/viewOnly';
+import { hydrateViewerStores, parseSharePayload, revealAmountsForViewer } from './viewer/hydrate';
+import ViewOnlyGuard from './components/ViewOnlyGuard';
+import ViewOnlyBanner from './components/ViewOnlyBanner';
+import type { ShareDoc } from './utils/shareLink';
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
@@ -44,6 +51,7 @@ import { usePushSubscription } from './hooks/usePushSubscription';
 import { useResumeRefresh } from './hooks/useResumeRefresh';
 import { usePageShortcuts } from './hooks/usePageShortcuts';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
+import LoadingDots from './components/LoadingDots';
 import Sidebar from './components/Sidebar';
 import TopHeader from './components/TopHeader';
 import { useVisualViewportOffset } from './hooks/useVisualViewportOffset';
@@ -114,8 +122,9 @@ const Onboarding = lazyWithRetry(() => import('./pages/Onboarding'));
 // quickly never show it for more than a blink; slow ones look "loading", not broken.
 const RouteFallback = PageSkeleton;
 
-function AppShell() {
+function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number } }) {
   const location = useLocation();
+  const viewOnly = !!viewer;
   const needsOnboarding = useAuthStore((s) => s.needsOnboarding);
   // Re-render the whole page tree when the eye toggles, so formatters that
   // read the privacy flag (utils/privateFormat) repaint everywhere at once.
@@ -145,7 +154,7 @@ function AppShell() {
   // /onboarding and bouncing on to the Dashboard.
   const handingOffToAddAsset =
     location.pathname === '/wealth' && !!(location.state as { startAddAsset?: string } | null)?.startAddAsset;
-  if (needsOnboarding && location.pathname !== '/import' && !handingOffToAddAsset) {
+  if (!viewOnly && needsOnboarding && location.pathname !== '/import' && !handingOffToAddAsset) {
     return (
       <ErrorBoundary key="onboarding">
         <Suspense fallback={<RouteFallback />}>
@@ -171,16 +180,26 @@ function AppShell() {
       >
         Skip to content
       </a>
-      <LockScreen />
+      {!viewOnly && <LockScreen />}
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 app-scale">
-        <UpdateBanner />
+        {!viewOnly && <UpdateBanner />}
         <TopHeader />
+        {viewer && <ViewOnlyBanner ownerName={viewer.ownerName} updatedAt={viewer.updatedAt} />}
         <main id="main-content" tabIndex={-1} className="focus:outline-none flex-1 w-full max-w-[1240px] mx-auto px-4 pt-5 pb-36 sm:px-6 sm:pt-6 sm:pb-36 md:px-8 md:pt-7 md:pb-10">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<RouteFallback />}>
               <div key={location.pathname} className="animate-page-in" data-page>
-                <Routes>
+                {viewOnly ? (
+                  <Routes>
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/wealth" element={<Wealth />} />
+                    <Route path="/wealth/performance" element={<InvestmentPnL />} />
+                    <Route path="/transactions" element={<Transactions />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                ) : (
+                  <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/wealth" element={<Wealth />} />
                   <Route path="/wealth/performance" element={<InvestmentPnL />} />
@@ -204,6 +223,7 @@ function AppShell() {
                   <Route path="/onboarding" element={<Navigate to="/" replace />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
+                )}
               </div>
             </Suspense>
           </ErrorBoundary>
@@ -211,11 +231,12 @@ function AppShell() {
       </div>
       <BottomNav />
       <Toaster />
-      <NetworkBanner />
+      {!viewOnly && <NetworkBanner />}
       <PrivacyFab />
-      <RevealEyePrompt />
-      <SuccessOverlay />
-      <InstallPromptModal />
+      {!viewOnly && <RevealEyePrompt />}
+      {!viewOnly && <SuccessOverlay />}
+      {!viewOnly && <InstallPromptModal />}
+      {viewOnly && <ViewOnlyGuard />}
     </div>
   );
 }
@@ -426,15 +447,96 @@ function AppReady({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export default function App() {
+/**
+ * A page opened from a share link (/share/<token>): the real app (same sidebar, top bar, Overview,
+ * Wealth, Performance and Money screens, same styling) drawn from the owner's shared copy, with every
+ * way of changing data switched off. No account, no sync hooks, nothing saved.
+ */
+function ViewerApp({ token }: { token: string }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error' | 'legacy'>('loading');
+  const [meta, setMeta] = useState<{ ownerName: string; updatedAt: number }>({ ownerName: '', updatedAt: Date.now() });
+  const initTheme = useUiStore((s) => s.initTheme);
+  const initSidebar = useUiStore((s) => s.initSidebar);
+  const initDisplaySettings = useDisplaySettingsStore((s) => s.init);
+
+  useEffect(() => {
+    initTheme();
+    initSidebar();
+    initDisplaySettings();
+    revealAmountsForViewer();
+    hideBootShell();
+    // Keep the shared page out of search engines.
+    const m = document.createElement('meta');
+    m.name = 'robots';
+    m.content = 'noindex, nofollow';
+    document.head.appendChild(m);
+    const prevTitle = document.title;
+    document.title = 'Shared portfolio · Aurafin';
+    return () => {
+      m.remove();
+      document.title = prevTitle;
+    };
+  }, [initTheme, initSidebar, initDisplaySettings]);
+
+  useEffect(() => {
+    return onSnapshot(
+      doc(db, 'shares', token),
+      (snap) => {
+        if (!snap.exists()) {
+          setStatus('missing');
+          return;
+        }
+        const d = snap.data() as ShareDoc;
+        const p = typeof d.payload === 'string' ? parseSharePayload(d.payload) : null;
+        if (!p) {
+          // A link made by an older version holds a short summary only: show that simple page until
+          // the owner's app refreshes the link (it does so by itself the next time it is open).
+          setStatus(typeof d.payload === 'string' && d.payload.includes('"v":1') ? 'legacy' : 'error');
+          return;
+        }
+        hydrateViewerStores(p, d.ownerName || '');
+        setMeta({ ownerName: d.ownerName || '', updatedAt: d.updatedAt || d.createdAt || Date.now() });
+        setStatus('ready');
+      },
+      (err) => setStatus(err?.code === 'permission-denied' || err?.code === 'not-found' ? 'missing' : 'error')
+    );
+  }, [token]);
+
+  if (status === 'legacy') return <Suspense fallback={null}><SharedView token={token} /></Suspense>;
+  if (status === 'ready') {
+    return (
+      <BrowserRouter basename={VIEW_ONLY_BASE}>
+        <AppShell viewer={meta} />
+      </BrowserRouter>
+    );
+  }
+  return (
+    <div className="min-h-screen bg-page flex items-center justify-center px-6 text-center">
+      {status === 'loading' ? (
+        <LoadingDots />
+      ) : (
+        <div className="max-w-sm">
+          <p className="text-lg font-semibold text-ink">
+            {status === 'missing' ? 'This link is no longer active' : 'This link could not be opened'}
+          </p>
+          <p className="mt-2 text-sm text-muted">
+            {status === 'missing'
+              ? 'The owner has stopped sharing this portfolio, or the link is not correct. Ask them for a new link.'
+              : 'Please check your connection and try again.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MainApp() {
   // Public policy pages: reachable signed-out (and by Google's verification bot).
   const legalPath = window.location.pathname.replace(/\/+$/, '');
   const legalKind = legalPath === '/privacy' ? 'privacy' : legalPath === '/terms' ? 'terms' : null;
   // "Reset PIN" / "Reset Password" buttons in the emails: work in any browser, signed in or not.
   const resetPinPage = legalPath === '/reset-pin';
   const resetPasswordPage = legalPath === '/reset-password';
-  // View-only link from Settings > Shared access: opens for anyone, signed in or not, and can only read.
-  const shareToken = /^\/share\/([A-Za-z0-9_-]{20,})$/.exec(legalPath)?.[1] ?? null;
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
   const init = useAuthStore((s) => s.init);
@@ -458,13 +560,12 @@ export default function App() {
 
   useEffect(() => {
     // Signed-out or legal pages have no Overview to wait for: drop the shell straight away.
-    if (legalKind || resetPinPage || resetPasswordPage || shareToken || (!loading && !user)) hideBootShell();
-  }, [legalKind, resetPinPage, resetPasswordPage, shareToken, loading, user]);
+    if (legalKind || resetPinPage || resetPasswordPage || (!loading && !user)) hideBootShell();
+  }, [legalKind, resetPinPage, resetPasswordPage, loading, user]);
 
   if (legalKind) return <Suspense fallback={null}><LegalPage kind={legalKind} /></Suspense>;
   if (resetPinPage) return <Suspense fallback={null}><ResetPinPage /></Suspense>;
   if (resetPasswordPage) return <Suspense fallback={null}><ResetPasswordPage /></Suspense>;
-  if (shareToken) return <Suspense fallback={null}><SharedView token={shareToken} /></Suspense>;
 
   if (loading) {
     return null;
@@ -523,4 +624,11 @@ export default function App() {
       </AppReady>
     </BrowserRouter>
   );
+}
+
+export default function App() {
+  // View-only link from Settings > Shared access: opens for anyone, signed in or not, and can only read.
+  // Decided before anything else so a share page never starts the account / sync machinery.
+  if (VIEW_ONLY_TOKEN) return <ViewerApp token={VIEW_ONLY_TOKEN} />;
+  return <MainApp />;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
@@ -596,6 +596,15 @@ export default function Watchlist() {
       ? 'animate-tab-slide-next'
       : 'animate-tab-slide-prev'
     : '';
+  // Switching list (by tap or swipe) always shows the new list from the top, not at the old list's scroll depth.
+  const firstActive = useRef(true);
+  useLayoutEffect(() => {
+    if (firstActive.current) {
+      firstActive.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [active]);
   const swipeState = useRef({ keys: swipeKeys, active, blocked: false });
   swipeState.current = {
     keys: swipeKeys,
@@ -625,7 +634,7 @@ export default function Watchlist() {
   const noteStock = noteKey ? items.find((x) => skey(x) === noteKey) ?? null : null;
 
   return (
-    <div ref={rootRef} className="space-y-4 min-h-[60vh]">
+    <div ref={rootRef} className="space-y-4 min-h-[calc(100dvh-15rem)]">
       <PageHeader
         className="!mb-0"
         title="Watchlist"
@@ -765,7 +774,7 @@ export default function Watchlist() {
         )
       )}
       {showStocks && items.length > 0 && (
-        <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap overflow-hidden pt-1">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 whitespace-nowrap pt-1">
               <button
                 type="button"
                 onClick={() => setMoveFilter(null)}

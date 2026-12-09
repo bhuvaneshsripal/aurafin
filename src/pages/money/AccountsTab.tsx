@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isViewOnly } from '../../utils/viewOnly';
 import { Trash2, Check, Pencil, Star, ChevronDown } from 'lucide-react';
 import { useAssetsStore } from '../../store/assetsStore';
 import { useLiabilitiesStore } from '../../store/liabilitiesStore';
@@ -146,7 +147,10 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
     ]);
   };
 
-  const openEdit = (row: AccountRow) => setEditingRow(row);
+  const openEdit = (row: AccountRow) => {
+    if (isViewOnly()) return;
+    setEditingRow(row);
+  };
 
   const handleSave = async (form: {
     type: AccountType;

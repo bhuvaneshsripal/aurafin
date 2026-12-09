@@ -1,3 +1,4 @@
+import { isViewOnly } from '../utils/viewOnly';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import ValuationIcon from './icons/ValuationIcon';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -50,12 +51,21 @@ const tints: Record<string, React.ReactNode> = {
   '/settings': <circle cx="12" cy="12" r="3" />,
 };
 
-const primaryLinks = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/wealth', label: 'Wealth', icon: Gem },
-  { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
-  { to: '/settings', label: 'Settings', icon: Settings },
-];
+// A share link opens only the portfolio screens, so its bar swaps Valuation / Settings for Performance / Money.
+const VIEW_ONLY = isViewOnly();
+const primaryLinks = VIEW_ONLY
+  ? [
+      { to: '/', label: 'Overview', icon: LayoutDashboard },
+      { to: '/wealth', label: 'Wealth', icon: Gem },
+      { to: '/wealth/performance', label: 'Performance', icon: LineChart },
+      { to: '/transactions', label: 'Money', icon: Wallet },
+    ]
+  : [
+      { to: '/', label: 'Overview', icon: LayoutDashboard },
+      { to: '/wealth', label: 'Wealth', icon: Gem },
+      { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ];
 
 interface MoreLink {
   to: string;
@@ -575,7 +585,7 @@ export default function BottomNav() {
         </nav>
       )}
 
-      {moreMounted && (
+      {moreMounted && !VIEW_ONLY && (
         <div
           className={`${moreClosing ? 'animate-backdrop-out' : 'animate-backdrop-in'} md:hidden fixed inset-0 z-50 bg-slate-900/30 flex items-end`}
           onClick={() => setMoreOpen(false)}
@@ -649,7 +659,7 @@ export default function BottomNav() {
           </div>
         </div>
       )}
-      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {!VIEW_ONLY && <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </>
   );
 }

@@ -10,8 +10,10 @@ import { KEEP_PAGE_FLAG } from '../utils/hardRefresh';
  *    ...) keeps its own position independently.
  *  - New navigation (PUSH) -> the new page starts at the top. This covers the
  *    bottom-nav / sidebar tabs, links, and opening a sub page.
- *  - REPLACE on the same page (URL sync like ?tab=, a redirect inside a page)
- *    -> left alone, so nothing jumps. A REPLACE to a different page starts at top.
+ *  - REPLACE on the same page (URL sync, a redirect inside a page) -> left alone, so nothing
+ *    jumps. EXCEPT when the person switches tab (?tab= / ?view= goes from one real value to
+ *    another, by tapping or swiping): the new tab always starts at the top instead of keeping
+ *    the previous tab's scroll depth. A REPLACE to a different page starts at top.
  *
  * It is an in-memory Map: a real refresh clears it. A refresh instead restores
  * the last position once, through sessionStorage (see `reloadRestore`).
@@ -41,11 +43,14 @@ export function useScrollRestoration() {
   const navType = useNavigationType();
   const entryKey = location.key;
   const urlKey = location.pathname + location.search;
-  const prev = useRef<{ pathname: string; urlKey: string } | null>(null);
+  const prev = useRef<{ pathname: string; urlKey: string; tabs: string } | null>(null);
+  // Which tab / view the page is on. Only these params count as a tab switch (not open=1, _r, ...).
+  const params = new URLSearchParams(location.search);
+  const tabs = `${params.get('tab') ?? ''}|${params.get('view') ?? ''}`;
 
   useLayoutEffect(() => {
     const before = prev.current;
-    prev.current = { pathname: location.pathname, urlKey };
+    prev.current = { pathname: location.pathname, urlKey, tabs };
 
     // Where to land. null = leave the scroll position exactly as it is.
     let target: number | null;
@@ -60,7 +65,13 @@ export function useScrollRestoration() {
       target = urlKey !== before.urlKey ? 0 : null;
     } else {
       // REPLACE
-      target = location.pathname !== before.pathname ? 0 : null;
+      const [prevTab, prevView] = before.tabs.split('|');
+      const [curTab, curView] = tabs.split('|');
+      // A real switch from one tab to another. A tab that was just missing from the address
+      // (the page filling in its default) is not a switch and must not move the page.
+      const switchedTab =
+        (!!prevTab && !!curTab && prevTab !== curTab) || (!!prevView && !!curView && prevView !== curView);
+      target = location.pathname !== before.pathname || switchedTab ? 0 : null;
     }
 
     let raf = 0;

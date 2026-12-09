@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { isViewOnly } from '../../utils/viewOnly';
 import { hideNumber } from '../../utils/privateFormat';
 import {
   Plus,
@@ -380,11 +381,13 @@ export default function TransactionsTab() {
     setAddMenuOpen(false);
   };
   const openEdit = (t: Transaction) => {
+    if (isViewOnly()) return;
     setEditing(t);
     setModalType(t.type);
     setModalOpen(true);
   };
   const duplicate = (t: Transaction) => {
+    if (isViewOnly()) return;
     // New entry prefilled from this one (no id → the form treats it as new).
     setEditing({ ...t, id: '', date: toIsoDate(), assetId: undefined, dividend: undefined });
     setModalType(t.type);
@@ -425,7 +428,7 @@ export default function TransactionsTab() {
           onClick={(e) => e.stopPropagation()}
           onChange={() => toggleSelected(t.id)}
           aria-label="Select transaction"
-          className="h-4 w-4 rounded border-line accent-[var(--color-brand-600,#15803d)] shrink-0"
+          className="vo-hidden h-4 w-4 rounded border-line accent-[var(--color-brand-600,#15803d)] shrink-0"
         />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink truncate flex items-center gap-2">
@@ -784,7 +787,7 @@ export default function TransactionsTab() {
         </Card>
       ) : (
         <Card padding="none" className="overflow-hidden">
-          <div className="flex items-center gap-3 px-3 sm:px-4 py-2 border-b border-line-soft text-xs text-muted">
+          <div className="vo-hidden flex items-center gap-3 px-3 sm:px-4 py-2 border-b border-line-soft text-xs text-muted">
             <input
               type="checkbox"
               checked={allVisibleSelected}

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isViewOnly } from '../utils/viewOnly';
 
 /**
  * Keeps a full-screen sub-view (e.g. a holding's detail page) alive across a
@@ -28,6 +29,11 @@ export function useUrlRestore<T extends { id: string }>(
   // Restore once the data is available.
   useEffect(() => {
     if (readyRef.current) return;
+    // A share link never reopens an edit form from the address.
+    if (isViewOnly() && /^edit/i.test(param)) {
+      readyRef.current = true;
+      return;
+    }
     const id = new URLSearchParams(window.location.search).get(param);
     if (!id) {
       readyRef.current = true;

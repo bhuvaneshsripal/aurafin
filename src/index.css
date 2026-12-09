@@ -2006,3 +2006,8 @@ select:-webkit-autofill {
 .nw-hero button:hover { background-color: rgb(255 255 255 / 0.16) !important; }
 .nw-hero a { color: #fff !important; text-decoration: underline; }
 .dark .nw-hero { box-shadow: 0 0 40px rgb(17 138 178 / 0.20); }
+
+/* Share link (view-only): controls that would change data are hidden — see components/ViewOnlyGuard. */
+html[data-view-only] .vo-hidden {
+  display: none !important;
+}

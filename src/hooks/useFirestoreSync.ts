@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, deleteField, writeBatch, getDocs } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { revokeShareLinkForUser } from '../utils/shareLink';
+import { isViewOnly } from '../utils/viewOnly';
 import { useAuthStore } from '../store/authStore';
 import { useAvatarStore } from '../store/avatarStore';
 import { useAppLockStore, readGuestAppLock } from '../store/appLockStore';
@@ -264,6 +265,8 @@ let flushing = false;
 
 /** Re-sends every journaled save/delete for `uid`. Returns how many it sent. */
 export async function flushPendingWrites(uid: string): Promise<number> {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return 0;
   if (flushing) return 0;
   const list = allPending(uid);
   if (list.length === 0) return 0;
@@ -336,6 +339,8 @@ export async function upsertDoc<T extends { id: string }>(
   collectionName: string,
   item: T
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
 
@@ -413,6 +418,8 @@ export async function bulkUpsertDocs<T extends { id: string }>(
   collectionName: string,
   items: T[]
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
 
@@ -453,6 +460,8 @@ export async function bulkUpsertDocs<T extends { id: string }>(
 }
 
 export async function removeDoc(uidOrUser: string | { uid: string; isAnonymous?: boolean }, collectionName: string, id: string) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
 
@@ -537,6 +546,8 @@ export function useAvatarSync() {
 
 /** Save (or overwrite) the user's custom profile picture. */
 export async function saveAvatar(uid: string, dataUrl: string) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const ref = doc(db, 'users', uid, 'meta', 'avatar');
   writeAvatarCache(uid, dataUrl);
   await setDoc(ref, { dataUrl }, { merge: true });
@@ -545,6 +556,8 @@ export async function saveAvatar(uid: string, dataUrl: string) {
 /** Remove the custom profile picture, falling back to the Google photo (if
  *  any) or initials. */
 export async function removeAvatar(uid: string) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const ref = doc(db, 'users', uid, 'meta', 'avatar');
   writeAvatarCache(uid, null);
   await deleteDoc(ref);
@@ -796,6 +809,8 @@ export async function saveWealthFilters(
   uidOrUser: string | { uid: string; isAnonymous?: boolean },
   value: WealthFilterSelection
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
 
@@ -815,6 +830,8 @@ export async function saveWealthSort(
   uidOrUser: string | { uid: string; isAnonymous?: boolean },
   value: { sortKey: string; sortDir: 'asc' | 'desc' }
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
   if (isGuest) {
@@ -1010,6 +1027,8 @@ export type BasicDetailsPatch = { [K in keyof BasicDetails]?: BasicDetails[K] | 
  * it can't be lost to a weak connection or a closed tab.
  */
 export async function saveBasicDetails(user: { uid: string; isAnonymous?: boolean }, patch: BasicDetailsPatch) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const store = useBasicDetailsStore.getState();
   const previous = store.details;
   const next: Record<string, string> = { ...previous };
@@ -1065,6 +1084,8 @@ export async function setDefaultProfile(
   allProfileIds: string[],
   defaultId: string
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   // A guest's profiles live in localStorage, not Firestore.
   if (typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser)) {
@@ -1094,6 +1115,8 @@ export async function assignOrphanDataToProfile<T extends { id: string; profileI
   items: T[],
   profileId: string
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const orphans = items.filter((item) => !item.profileId);
   if (!orphans.length) return;
   await bulkUpsertDocs(
@@ -1115,6 +1138,8 @@ export async function reassignProfileData<T extends { id: string; profileId?: st
   fromProfileId: string,
   toProfileId: string
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const matching = items.filter((item) => item.profileId === fromProfileId);
   if (!matching.length) return;
   await bulkUpsertDocs(
@@ -1131,6 +1156,8 @@ export async function reassignProfileData<T extends { id: string; profileId?: st
  * clear out the local stores, so there's nothing else to reset by hand.
  */
 export async function deleteAllUserData(uidOrUser: string | { uid: string; isAnonymous?: boolean }) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   // A guest's data lives in localStorage — there is nothing in Firestore to delete.
   if (typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser)) {
@@ -1183,6 +1210,8 @@ export async function saveValuationHistory(
   user: { uid: string; isAnonymous?: boolean },
   items: ValuationHistoryItem[]
 ) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   if (isAnonymousUser(user)) return;
   await setDoc(doc(db, 'users', user.uid, 'meta', 'valuationHistory'), { items }, { merge: false });
 }
@@ -1209,6 +1238,8 @@ export function subscribeValuationWatchlist(
 }
 
 export async function saveValuationWatchlist(user: { uid: string; isAnonymous?: boolean }, items: unknown[]) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   if (isAnonymousUser(user)) return;
   await setDoc(doc(db, 'users', user.uid, 'meta', 'valuationWatchlist'), { items }, { merge: false });
 }
@@ -1239,6 +1270,8 @@ export function subscribeSearchHistory(
 }
 
 export async function saveSearchHistory(user: { uid: string; isAnonymous?: boolean }, items: string[]) {
+  // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
   if (isAnonymousUser(user)) return;
   await setDoc(doc(db, 'users', user.uid, 'meta', 'searchHistory'), { items }, { merge: false });
 }

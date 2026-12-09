@@ -19,6 +19,10 @@ import MarketTicker, { MarketTickerMarquee } from './MarketTicker';
 import { IconButton } from './ui';
 import UpdateDot from './UpdateDot';
 import { inToast } from '../utils/toastGuard';
+import { isViewOnly } from '../utils/viewOnly';
+
+// A share link has no account, search, alerts or quick-add: just the read-only portfolio.
+const VIEW_ONLY = isViewOnly();
 
 const menuPanel =
   'animate-menu-in absolute right-0 mt-2 bg-surface border border-line rounded-xl shadow-lg overflow-hidden z-30';
@@ -155,6 +159,7 @@ export default function TopHeader() {
         {/* Market indices, then the globe button (opens the All Indices page). */}
         <div className="hidden md:flex flex-1 items-center gap-3 min-w-0">
           <MarketTicker />
+          {!VIEW_ONLY && (
           <IconButton
             label="All indices"
             onClick={() => navigate('/indices')}
@@ -162,15 +167,18 @@ export default function TopHeader() {
           >
             <Globe size={18} />
           </IconButton>
+          )}
         </div>
 
         <div className="hidden md:flex items-center gap-1.5 shrink-0">
           {/* Search icon sits just before the green Add button; clicking opens the search box. */}
-          <GlobalSearch />
+          {!VIEW_ONLY && <GlobalSearch />}
 
-          <div className="shrink-0 mr-1">
-            <QuickAddMenu />
-          </div>
+          {!VIEW_ONLY && (
+            <div className="shrink-0 mr-1">
+              <QuickAddMenu />
+            </div>
+          )}
 
           <IconButton
             label={`${privacyMode ? 'Show amounts' : 'Hide amounts'} (${SHORTCUT_HINT.privacy})`}
@@ -180,7 +188,7 @@ export default function TopHeader() {
             {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
           </IconButton>
 
-          <NotificationBell />
+          {!VIEW_ONLY && <NotificationBell />}
 
           <div className="w-px h-6 bg-line mx-1.5 shrink-0" />
 
@@ -203,6 +211,7 @@ export default function TopHeader() {
                 <div className="px-4 py-3 border-b border-line-soft">
                   <p className="text-sm font-semibold text-ink truncate">{displayName || 'Your account'}</p>
                 </div>
+                {!VIEW_ONLY && (
                 <button
                   onClick={() => {
                     setProfileOpen(false);
@@ -213,6 +222,7 @@ export default function TopHeader() {
                   <BookOpen size={16} className="text-muted" />
                   Tutorial
                 </button>
+                )}
                 <button
                   onClick={() => {
                     toggleTheme();
@@ -223,6 +233,8 @@ export default function TopHeader() {
                   {theme === 'dark' ? <Sun size={16} className="text-muted" /> : <Moon size={16} className="text-muted" />}
                   {theme === 'dark' ? 'Light mode' : 'Dark mode'}
                 </button>
+                {!VIEW_ONLY && (
+                  <>
                 <div className="border-t border-line-soft" />
                 <button
                   onClick={handleLogout}
@@ -231,6 +243,8 @@ export default function TopHeader() {
                   <LogOut size={16} />
                   Log out
                 </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -238,12 +252,12 @@ export default function TopHeader() {
 
         {/* Mobile toolbar, right column */}
         <div className="flex md:hidden items-center gap-1 min-[380px]:gap-2.5 shrink-0 justify-self-end">
-          <GlobalSearch />
+          {!VIEW_ONLY && <GlobalSearch />}
 
-          <NotificationBell />
+          {!VIEW_ONLY && <NotificationBell />}
 
           {/* Add (asset, expense, income...). The show/hide eye moved to the middle of the bottom bar. */}
-          <QuickAddMenu variant="header" />
+          {!VIEW_ONLY && <QuickAddMenu variant="header" />}
 
           <div className="relative" ref={mobileMenuRef}>
             <IconButton label="Menu" onClick={() => setMobileMenuOpen((o) => !o)}>
@@ -262,6 +276,7 @@ export default function TopHeader() {
                   </div>
                 </div>
 
+                {!VIEW_ONLY && (
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
@@ -272,6 +287,7 @@ export default function TopHeader() {
                   <BookOpen size={17} className="text-muted" />
                   Tutorial
                 </button>
+                )}
 
                 <button
                   onClick={() => {
@@ -284,6 +300,8 @@ export default function TopHeader() {
                   {theme === 'dark' ? 'Light mode' : 'Dark mode'}
                 </button>
 
+                {!VIEW_ONLY && (
+                  <>
                 <div className="border-t border-line-soft" />
 
                 <button
@@ -293,6 +311,8 @@ export default function TopHeader() {
                   <LogOut size={17} />
                   Log out
                 </button>
+                  </>
+                )}
               </div>
             )}
           </div>

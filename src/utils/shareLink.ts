@@ -4,8 +4,11 @@ import { useAssetsStore } from '../store/assetsStore';
 import { useLiabilitiesStore } from '../store/liabilitiesStore';
 import { useGoalsStore } from '../store/goalsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
-import { useLivePricesStore } from '../store/livePricesStore';
-import { resolveAssetValues } from './assetValues';
+import { useLivePricesStore, type SipLiveEntry } from '../store/livePricesStore';
+import { useSnapshotsStore } from '../store/snapshotsStore';
+import { useTransactionsStore } from '../store/transactionsStore';
+import { useBudgetStore } from '../store/budgetStore';
+import type { Asset, BudgetItem, Goal, HouseholdProfile, Liability, Snapshot, Transaction } from '../types';
 
 /**
  * View-only share link.
@@ -16,8 +19,11 @@ import { resolveAssetValues } from './assetValues';
  * signs in and has no way to write: the rules only let the owner create / update / delete.
  * Deleting the document (Stop sharing) kills the link immediately.
  *
- * Only what the shared page shows is copied: names, types, values, P&L, loans, goals. Notes,
- * account numbers, transactions, PINs and personal details are never included.
+ * The copy is what the real app needs to draw its own screens (Overview, Wealth, Performance,
+ * Money), so the link looks exactly like the app but can only read. Private details are removed
+ * before it leaves the owner's device: notes, account / folio / UAN / registration numbers,
+ * nominee and tenant names, card last-4, transaction notes. PINs, security answers, basic
+ * details, the financial profile and watchlist are never included.
  */
 
 export interface SharedAsset {
@@ -77,11 +83,34 @@ export interface ShareDoc {
   payload: string;
 }
 
+/** Live market numbers frozen at the moment the copy was made, so the viewer sees the owner's exact figures. */
+export interface SharedLive {
+  prices: Record<string, number>;
+  previousCloses: Record<string, number>;
+  sipValues: Record<string, SipLiveEntry>;
+  goldPricePerGram: number | null;
+  goldPriceAsOf: number | null;
+  pricesUpdatedAt: number | null;
+}
+
+/** Version 2: full records for the real app's screens (version 1 was a short summary). */
+export interface SharePayloadV2 {
+  v: 2;
+  currency: string;
+  builtAt: number;
+  assets: Asset[];
+  liabilities: Liability[];
+  goals: Goal[];
+  profiles: HouseholdProfile[];
+  snapshots: Snapshot[];
+  transactions: Transaction[];
+  budgets: BudgetItem[];
+  live: SharedLive;
+}
+
 /** Firestore documents are capped at 1 MiB; stay well under it. */
 const MAX_PAYLOAD_CHARS = 900_000;
-
-const round = (n: number | undefined, digits = 2): number | undefined =>
-  typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 10 ** digits) / 10 ** digits : undefined;
+const BUILT_AT = /"builtAt":\d+,?/;
 
 export function firstName(full: string | null | undefined): string {
   const t = (full ?? '').trim();
@@ -107,63 +136,99 @@ export function shareUrl(token: string): string {
   return `${window.location.origin}/share/${token}`;
 }
 
+/** Removes private details from an asset before it is shared. */
+function cleanAsset(a: Asset): Asset {
+  const out: Asset = { ...a };
+  delete out.notes;
+  delete out.last4;
+  if (out.fundDetails) out.fundDetails = { ...out.fundDetails, folio: undefined };
+  if (out.epf) out.epf = { ...out.epf, uan: undefined };
+  if (out.ppf) out.ppf = { ...out.ppf, accountNumber: undefined, nominee: undefined };
+  if (out.property) {
+    out.property = { ...out.property, registrationNo: undefined, tenantName: undefined, coOwners: undefined };
+  }
+  return out;
+}
+
+function cleanLiability(l: Liability): Liability {
+  const out: Liability = { ...l };
+  delete out.notes;
+  delete out.last4;
+  return out;
+}
+
+function cleanTransaction(t: Transaction): Transaction {
+  const out: Transaction = { ...t };
+  delete out.note;
+  return out;
+}
+
+/** Only the prices of things the person actually holds (the price cache also holds watchlist and search results). */
+function pickHeld(map: Record<string, number>, assets: Asset[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of assets) {
+    const key = a.symbol?.toUpperCase();
+    if (key && map[key] !== undefined) out[key] = map[key];
+  }
+  return out;
+}
+
 /** Builds the read-only copy from what is on screen right now (live prices included). */
-export function buildSharePayload(): SharePayload {
+export function buildSharePayload(): SharePayloadV2 {
   const assets = useAssetsStore.getState().assets;
   const liabilities = useLiabilitiesStore.getState().liabilities;
   const goals = useGoalsStore.getState().goals;
   const profiles = useHouseholdProfilesStore.getState().profiles;
   const live = useLivePricesStore.getState();
 
-  const sharedAssets: SharedAsset[] = assets.map((a) => {
-    const r = resolveAssetValues(a, live.prices, live.sipValues, live.goldPricePerGram);
-    return {
-      id: a.id,
-      name: a.name,
-      cls: a.assetClass,
-      value: round(r.value) ?? 0,
-      invested: round(r.invested),
-      pnl: round(r.pnl),
-      pct: round(r.pnlPercent),
-      qty: round(a.quantity, 4),
-      profileId: a.profileId,
-    };
-  });
-
   // Most common currency among the assets (the app sums values as one currency).
   const counts = new Map<string, number>();
   assets.forEach((a) => counts.set(a.currency, (counts.get(a.currency) ?? 0) + 1));
   const currency = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'INR';
 
+  const sipValues: Record<string, SipLiveEntry> = {};
+  for (const a of assets) {
+    const key = a.symbol?.trim();
+    if (key && live.sipValues[key]) sipValues[key] = live.sipValues[key];
+  }
+
   return {
-    v: 1,
+    v: 2,
     currency,
-    assets: sharedAssets,
-    liabilities: liabilities.map((l) => ({
-      id: l.id,
-      name: l.name,
-      cls: l.liabilityClass,
-      outstanding: round(l.outstanding) ?? 0,
-      emi: round(l.emi),
-      lender: l.lender,
-      profileId: l.profileId,
-    })),
-    goals: goals.map((g) => ({
-      id: g.id,
-      name: g.name,
-      target: round(g.targetAmount) ?? 0,
-      current: round(g.currentAmount) ?? 0,
-      targetDate: g.targetDate,
-      linked: g.linkedToNetWorth || undefined,
-      profileId: g.profileId,
-    })),
-    profiles: profiles.map((p) => ({ id: p.id, name: p.name, colour: p.colour })),
+    builtAt: Date.now(),
+    assets: assets.map(cleanAsset),
+    liabilities: liabilities.map(cleanLiability),
+    goals: [...goals],
+    // The viewer always opens on "All"; the owner's default-profile flag is theirs to keep.
+    profiles: profiles.map((p) => ({ ...p, isDefault: undefined })),
+    snapshots: [...useSnapshotsStore.getState().snapshots],
+    transactions: useTransactionsStore.getState().transactions.map(cleanTransaction),
+    budgets: [...useBudgetStore.getState().items],
+    live: {
+      prices: pickHeld(live.prices, assets),
+      previousCloses: pickHeld(live.previousCloses, assets),
+      sipValues,
+      goldPricePerGram: live.goldPricePerGram,
+      goldPriceAsOf: live.goldPriceAsOf,
+      pricesUpdatedAt: live.pricesUpdatedAt,
+    },
   };
 }
 
-export function serializePayload(p: SharePayload): string {
+export function serializePayload(p: SharePayloadV2): string {
   // JSON.stringify drops `undefined` fields, keeping the copy compact.
-  const json = JSON.stringify(p);
+  let json = JSON.stringify(p);
+  // Too big for one Firestore document: drop the least important history first.
+  if (json.length > MAX_PAYLOAD_CHARS) {
+    json = JSON.stringify({ ...p, budgets: [] });
+  }
+  if (json.length > MAX_PAYLOAD_CHARS) {
+    const keep = [...p.transactions].sort((a, b) => b.date.localeCompare(a.date));
+    for (const n of [500, 250, 100, 0]) {
+      json = JSON.stringify({ ...p, budgets: [], transactions: keep.slice(0, n) });
+      if (json.length <= MAX_PAYLOAD_CHARS) break;
+    }
+  }
   if (json.length > MAX_PAYLOAD_CHARS) throw new Error('Your portfolio is too large to share as a link.');
   return json;
 }
@@ -206,7 +271,8 @@ export async function revokeShareLink(uid: string, token: string | null): Promis
 /** Pushes fresh figures into the existing link. Returns the JSON sent, or null when nothing changed. */
 export async function pushShareUpdate(token: string, ownerName: string, lastJson: string | null): Promise<string | null> {
   const json = serializePayload(buildSharePayload());
-  if (json === lastJson) return null;
+  // `builtAt` changes on every build; only real changes (data or prices) are worth a write.
+  if (lastJson !== null && json.replace(BUILT_AT, '') === lastJson.replace(BUILT_AT, '')) return null;
   await updateDoc(doc(db, 'shares', token), {
     payload: json,
     updatedAt: Date.now(),

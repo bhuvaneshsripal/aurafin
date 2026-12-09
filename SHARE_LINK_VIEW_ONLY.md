@@ -1,0 +1,26 @@
+# Share link = the real app, view only
+
+Opening `/share/<token>` now shows the **same app** (sidebar, top bar, Overview, Wealth with all its
+tabs, Performance, Money) with the same styling, drawn from the owner's shared copy. Nothing can be
+added, edited, deleted or saved.
+
+## How it works
+- `src/utils/shareLink.ts` – the owner's app writes a **v2 copy** (full records + the live prices at that
+  moment) to `shares/{token}`. Private fields are removed first: notes, card last-4, folio, UAN, PPF
+  account no./nominee, property registration no./tenant/co-owners, transaction notes.
+  Never included: PIN, security answers, basic details, financial profile, watchlist.
+- `src/App.tsx` – `ViewerApp` loads the copy, fills the app's own stores (`src/viewer/hydrate.ts`) and
+  mounts the real `AppShell` under the router basename `/share/<token>`. No sign-in, no sync hooks.
+- `src/utils/viewOnlyBoot.ts` – on a share page, browser storage is swapped for an in-memory copy, so
+  opening your own link never reads or changes your saved profile, prices or session (only the
+  light/dark choice is kept).
+- Read-only is enforced three ways: `components/ViewOnlyGuard.tsx` hides/blocks every Add / Edit /
+  Delete / Sell / Buy / Import / Dividend control and per-row action menu; every write helper in
+  `hooks/useFirestoreSync.ts` refuses to run (`isViewOnly()`); Firestore rules only let the owner write.
+- Old links (v1 summary copy) keep working with the simple page until the owner's app is opened once –
+  it then upgrades the link's copy automatically (same link, no need to re-create it).
+
+## After deploying
+Open the app once while signed in (Settings > Shared access must be ON). Within about a minute the app
+refreshes the shared copy to v2, and the same link then shows the full app UI. No Firestore rules change
+is needed.

@@ -1986,6 +1986,32 @@ function rememberMenuEntry(key: string) {
   }
 }
 
+// The address the Settings menu was last showing on (phones). A refresh from the "New version" notice
+// reloads onto the same address but starts a brand-new history entry, so the entry-key memory above is
+// lost and a bare `?tab=` would be mistaken for a deep link, opening Basic details instead of the menu
+// the person was looking at. This remembers "the menu was on screen at this address" across that reload.
+const MENU_URL_KEY = 'aurafin:settingsMenuUrl';
+function currentSettingsUrl(): string {
+  const u = new URL(window.location.href);
+  u.searchParams.delete('_r');
+  return u.pathname + u.search;
+}
+function wasMenuUrl(): boolean {
+  try {
+    return sessionStorage.getItem(MENU_URL_KEY) === currentSettingsUrl();
+  } catch {
+    return false;
+  }
+}
+function setMenuUrl(showingMenu: boolean) {
+  try {
+    if (showingMenu) sessionStorage.setItem(MENU_URL_KEY, currentSettingsUrl());
+    else sessionStorage.removeItem(MENU_URL_KEY);
+  } catch {
+    /* storage unavailable: only the reload case loses the menu */
+  }
+}
+
 export default function Settings() {
   const location = useLocation();
   const initialTab = (location.state as { tab?: Tab } | null)?.tab;
@@ -2042,7 +2068,7 @@ export default function Settings() {
   // something a deep link: coming Back to the menu (e.g. from "New version") would open Basic details.
   // History entries that showed the menu are remembered by their key and are never treated as deep links.
   const [deepLinked, setDeepLinked] = useState(
-    () => !!initialTab || (searchParams.has('tab') && searchParams.get('open') !== '1' && !wasMenuEntry(location.key))
+    () => !!initialTab || (searchParams.has('tab') && searchParams.get('open') !== '1' && !wasMenuEntry(location.key) && !wasMenuUrl())
   );
   useEffect(() => {
     if (!deepLinked) return;
@@ -2053,7 +2079,10 @@ export default function Settings() {
   const mobileOpen = searchParams.get('open') === '1' || deepLinked;
   useEffect(() => {
     if (!mobileOpen) rememberMenuEntry(location.key);
-  }, [location.key, mobileOpen]);
+    setMenuUrl(!mobileOpen);
+  }, [location.key, location.search, mobileOpen]);
+  // Leaving Settings through the app (not a reload) forgets the menu address, so a later link is a real deep link.
+  useEffect(() => () => setMenuUrl(false), []);
   const openedFromMenu = useRef(false);
   const logout = useAuthStore((s) => s.logout);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -2139,12 +2168,12 @@ export default function Settings() {
               </span>
               <ChevronRight size={16} className="press-chevron text-faint shrink-0" />
             </button>
-            {/* Phones: the header menu is a tap away, but a Log out at the bottom of Settings is where people look. */}
+            {/* Log out at the bottom of Settings (phones and laptops): it is where people look for it. */}
             <button
               type="button"
               onClick={() => void doLogout()}
               disabled={loggingOut}
-              className="md:hidden press-row w-full text-left px-5 h-16 border-t border-line text-[15px] font-medium text-negative hover:bg-surface-hover flex items-center gap-3 transition-colors disabled:opacity-60"
+              className="press-row w-full text-left px-5 h-16 border-t border-line text-[15px] font-medium text-negative hover:bg-surface-hover flex items-center gap-3 transition-colors disabled:opacity-60"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-negative-soft text-negative">
                 <LogOut size={18} strokeWidth={1.75} />
