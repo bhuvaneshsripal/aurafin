@@ -562,6 +562,24 @@ export default function Watchlist() {
   // Phones: swipe sideways anywhere on the page to move between the tabs (ALL WATCHLISTS → pinned lists).
   const rootRef = useRef<HTMLDivElement>(null);
   const swipeKeys = useMemo(() => [ALL, ...pinnedLists.map((l) => l.id)], [pinnedLists]);
+  // Which way the content slides when the tab changes: forward tabs enter from the right, earlier ones from the left.
+  // (A list opened from ALL WATCHLISTS that isn't a tab counts as "deeper", so going back slides in from the left.)
+  const slideRef = useRef<{ active: string; idx: number; dir: 'next' | 'prev'; animate: boolean }>({
+    active,
+    idx: swipeKeys.indexOf(active),
+    dir: 'next',
+    animate: false,
+  });
+  if (slideRef.current.active !== active) {
+    const found = swipeKeys.indexOf(active);
+    const idx = found === -1 ? swipeKeys.length : found;
+    slideRef.current = { active, idx, dir: idx >= slideRef.current.idx ? 'next' : 'prev', animate: true };
+  }
+  const slideCls = slideRef.current.animate
+    ? slideRef.current.dir === 'next'
+      ? 'animate-tab-slide-next'
+      : 'animate-tab-slide-prev'
+    : '';
   const swipeState = useRef({ keys: swipeKeys, active, blocked: false });
   swipeState.current = {
     keys: swipeKeys,
@@ -629,6 +647,7 @@ export default function Watchlist() {
         />
         </div>
       )}
+      <div key={active} className={`space-y-4 ${slideCls}`}>
       {activeList || active === ALLSTOCKS ? null : (
         lists.length > 0 && (
           <div>
@@ -1071,6 +1090,7 @@ export default function Watchlist() {
             </Card>
           )}
       </>)}
+      </div>
 
       <Modal
         open={listModal !== null}

@@ -4,20 +4,25 @@ import { useUiStore } from '../store/uiStore';
 import { useAppLockStore } from '../store/appLockStore';
 import { useBottomSlot } from '../store/bottomSlotStore';
 
-// sessionStorage is wiped when the app/tab is really closed, so the nudge
-// shows once per fresh open — not on every refresh or page change.
-const SHOWN_KEY = 'aurafin-eye-prompt-shown';
+// Shown at most once per calendar day (localStorage survives the app being closed and reopened,
+// unlike sessionStorage, which made the nudge come back on every fresh open).
+const SHOWN_KEY = 'aurafin-eye-prompt-shown-on';
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
 
 function wasShown(): boolean {
   try {
-    return sessionStorage.getItem(SHOWN_KEY) === '1';
+    return localStorage.getItem(SHOWN_KEY) === today();
   } catch {
     return false;
   }
 }
 function markShown() {
   try {
-    sessionStorage.setItem(SHOWN_KEY, '1');
+    localStorage.setItem(SHOWN_KEY, today());
   } catch {
     // ignore
   }

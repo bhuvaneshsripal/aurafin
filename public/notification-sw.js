@@ -66,11 +66,16 @@ self.addEventListener('push', (event) => {
       const title = data.title || 'Aurafin';
       const options = {
         body: data.body || '',
-        tag: data.tag || undefined,
         icon: '/logo-icon.png',
         badge: '/notification-badge.png',
         vibrate: [120, 60, 120],
         data: { url: data.url || '/' },
+        // Pop up (heads-up banner + sound + vibration) EVERY time. Without renotify, a push whose tag is
+        // already in the notification shade is swapped in quietly and Android shows no popup at all.
+        // (renotify is only allowed together with a tag, so untagged pushes get a unique one.)
+        tag: data.tag || 'aurafin-' + Date.now(),
+        renotify: true,
+        timestamp: Date.now(),
       };
 
       let wins = [];
@@ -86,8 +91,10 @@ self.addEventListener('push', (event) => {
       }
 
       if (duplicate) {
-        // Re-showing the same tag replaces it in place without a new sound; the browser still sees a notification.
-        await self.registration.showNotification(title, { ...options, silent: true });
+        // Same tag already showing: replace it AND alert again (renotify) so the new one still pops up.
+        await self.registration.showNotification(title, options);
+        if (data.tag !== 'aurafin-test') await withTimeout(saveToInbox({ title, body: data.body || '', tag: data.tag || '', url: data.url || '', at: Date.now() }), 2000);
+        wins.forEach((c) => c.postMessage({ type: 'aurafin-push-stored' }));
         return;
       }
       if (visible) {

@@ -82,10 +82,14 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   const { loading, netWorth, dayChange, trend, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
 
   const [active, setActive] = useState(0);
-  // The card that is currently sinking to the back, so it can be animated on its own.
-  const [leaving, setLeaving] = useState<number | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // The cards that are currently sinking to the back, each animated on its own. It is a list (not a single
+  // card) so you can swipe again straight away, without waiting for the previous card to land.
+  const [leaving, setLeaving] = useState<number[]>([]);
+  const timers = useRef<Map<number, number>>(new Map());
+  useEffect(() => {
+    const t = timers.current;
+    return () => t.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const groupRef = useRef<HTMLDivElement>(null);
   const cardEl = (i: number) => groupRef.current?.querySelector<HTMLElement>(`[data-wc="${i}"]`) ?? null;
@@ -106,10 +110,24 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
         set('--fr', `${v?.fr ?? 0}deg`);
         el.style.transition = '';
       }
-      setLeaving(active);
+      // The card that comes to the front stops being "leaving" (if it still was); the old front card starts.
+      const stop = (n: number) => {
+        const id = timers.current.get(n);
+        if (id !== undefined) window.clearTimeout(id);
+        timers.current.delete(n);
+      };
+      stop(next);
+      stop(active);
+      const gone = active;
+      setLeaving((prev) => [...prev.filter((n) => n !== next && n !== gone), gone]);
       setActive(next);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setLeaving(null), LEAVE_MS);
+      timers.current.set(
+        gone,
+        window.setTimeout(() => {
+          timers.current.delete(gone);
+          setLeaving((prev) => prev.filter((n) => n !== gone));
+        }, LEAVE_MS)
+      );
     },
     [active]
   );
@@ -131,7 +149,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   };
   const onPointerMove = (e: ReactPointerEvent) => {
     const d = drag.current;
-    if (!d || d.ignore || leaving !== null) return;
+    if (!d || d.ignore) return;
     d.dx = e.clientX - d.x;
     d.dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(d.dx, d.dy) > 8) {
@@ -149,7 +167,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   const onPointerUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d || d.ignore || leaving !== null) return;
+    if (!d || d.ignore) return;
     const dist = Math.hypot(d.dx, d.dy);
     if (!d.moved) return advance(active + 1); // plain tap
     if (dist >= THRESHOLD) {
@@ -177,7 +195,6 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     }
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (leaving !== null) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); flyDir(1, 0); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); flyDir(-1, 0); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); flyDir(0, -1); }
@@ -188,13 +205,13 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   const path = useMemo(() => trendPath(trend ?? []), [trend]);
   const hasTrend = !!path;
 
-  const pnlTone = pnlNeutral ? 'text-[#073B4C]' : pnlPositive ? 'text-[#0b4a2a]' : 'text-[#7f1d1d]';
+  const pnlTone = pnlNeutral ? 'text-white' : pnlPositive ? 'text-[#86efac]' : 'text-[#fca5a5]';
 
   const cardStyle = (i: number): CSSProperties => {
     const p = (i - active + CARD_COUNT) % CARD_COUNT;
     const pose = POSE[p];
-    const isLeaving = leaving === i;
-    const isEntering = leaving !== null && p === 0;
+    const isLeaving = leaving.includes(i);
+    const isEntering = leaving.length > 0 && p === 0;
     return {
       transform: `translateY(${pose.y}px) scale(${pose.s})`,
       zIndex: isEntering ? 25 : pose.z,
@@ -203,14 +220,16 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     };
   };
   const cardClass = (i: number) =>
-    `wallet-card absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden ${leaving === i ? 'wallet-leave' : ''}`;
+    `wallet-card absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden ${leaving.includes(i) ? 'wallet-leave' : ''}`;
 
   const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-100');
 
-  // isolate + z-0: the cards' own z-indexes stay inside this box, so the sticky top bar (z-30)
-  // and index ticker (z-20) always scroll over the wallet.
+  // isolate + z-10: the cards' own z-indexes stay inside this box, so the sticky top bar (z-30)
+  // and index ticker (z-20) always scroll over the wallet. z-10 (not z-0) also keeps a card that is being
+  // dragged or flying out above the positioned content below it (progress rings, dots, sparklines),
+  // which would otherwise paint on top of the card.
   return (
-    <div className="relative isolate z-0" style={{ height: 206 + 38 }}>
+    <div className="relative isolate z-10" style={{ height: 206 + 38 }}>
       <div
         role="group"
         aria-roledescription="carousel"
@@ -225,51 +244,51 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
         className="absolute inset-0 cursor-grab active:cursor-grabbing select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-[24px]"
       >
         {/* ───────── 3 · Profit / loss (back) ───────── */}
-        <div data-wc="2" className={cardClass(2)} style={{ ...cardStyle(2), background: 'linear-gradient(135deg,#CDEFF2 0%,#9FDDE6 100%)', boxShadow: '0 10px 24px rgb(70 160 180 / 0.28)' }} aria-hidden={active !== 2}>
-          <div className="relative h-full p-5 text-[#073B4C] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#073B4C]/70">
+        <div data-wc="2" className={cardClass(2)} style={{ ...cardStyle(2), background: 'linear-gradient(135deg,#0B0F0E 0%,#1C2523 55%,#34403C 100%)', boxShadow: '0 10px 24px rgb(20 30 26 / 0.38)' }} aria-hidden={active !== 2}>
+          <div className="relative h-full p-5 text-[#FFFFFF] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#FFFFFF]/70">
               <span>Profit / loss{includeSold ? ' · Realized' : ''}</span>
-              <Dots active={2} dark />
+              <Dots active={2} color="#FFFFFF" />
             </div>
             <div className={`mt-3 font-numeric text-[34px] leading-[44px] font-semibold tracking-[-0.02em] ${pnlTone}`}>
               {loading ? <LoadingDots /> : pnl}
             </div>
             {!loading && pnlPercent && (
-              <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-white/50 px-2.5 py-1 text-[13px] font-medium font-numeric">
+              <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[13px] font-medium font-numeric">
                 <TrendArrow up={pnlPositive} />
                 {pnlPercent}
               </div>
             )}
-            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#073B4C]/80 pb-1">
-              <span>Invested <b className="font-semibold text-[#073B4C]">{investedCompact}</b></span>
-              <span>XIRR <b className="font-semibold text-[#073B4C]">{xirr}</b></span>
+            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#FFFFFF]/80 pb-1">
+              <span>Invested <b className="font-semibold text-[#FFFFFF]">{investedCompact}</b></span>
+              <span>XIRR <b className="font-semibold text-[#FFFFFF]">{xirr}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#073B4C]/75 transition-opacity duration-300 ${caption(2)}`}>Profit / loss</span>
+            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#FFFFFF]/75 transition-opacity duration-300 ${caption(2)}`}>Profit / loss</span>
           </div>
         </div>
 
         {/* ───────── 2 · Total invested (middle) ───────── */}
-        <div data-wc="1" className={cardClass(1)} style={{ ...cardStyle(1), background: 'linear-gradient(135deg,#F3E3C3 0%,#E6C98F 100%)', boxShadow: '0 10px 24px rgb(190 150 70 / 0.28)' }} aria-hidden={active !== 1}>
-          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#4a3508]/70">
+        <div data-wc="1" className={cardClass(1)} style={{ ...cardStyle(1), background: 'linear-gradient(135deg,#CDEFF2 0%,#9FDDE6 100%)', boxShadow: '0 10px 24px rgb(70 160 180 / 0.28)' }} aria-hidden={active !== 1}>
+          <div className="relative h-full p-5 text-[#073B4C] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#073B4C]/70">
               <span>Total invested{includeSold ? ' · incl. sold' : ''}</span>
-              <Dots active={1} dark />
+              <Dots active={1} color="#073B4C" />
             </div>
             <div className="mt-3 font-numeric text-[34px] leading-[44px] font-semibold tracking-[-0.02em]">
               {loading ? <LoadingDots /> : invested}
             </div>
-            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#4a3508]/80 pb-1">
-              <span>Net worth <b className="font-semibold text-[#4a3508]">{netWorth}</b></span>
-              <span>P&amp;L <b className="font-semibold text-[#4a3508]">{pnlCompact}</b></span>
+            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#073B4C]/80 pb-1">
+              <span>Net worth <b className="font-semibold text-[#073B4C]">{netWorth}</b></span>
+              <span>P&amp;L <b className="font-semibold text-[#073B4C]">{pnlCompact}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#4a3508]/75 transition-opacity duration-300 ${caption(1)}`}>Total invested</span>
+            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#073B4C]/75 transition-opacity duration-300 ${caption(1)}`}>Total invested</span>
           </div>
         </div>
 
         {/* ───────── 1 · Net worth (front) ───────── */}
-        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#073B4C 0%,#0B6384 55%,#118AB2 100%)', boxShadow: '0 14px 30px rgb(17 138 178 / 0.30)' }} aria-hidden={active !== 0}>
-          <div className="relative h-full p-5 text-white flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-white/85">
+        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#F3E3C3 0%,#E6C98F 100%)', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
+          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#4a3508]/80">
               <span className="inline-flex items-center gap-0.5">
                 Net worth{includeSold ? ' · incl. sold' : ''}
                 {onToggleSold && (
@@ -278,14 +297,14 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                     onClick={onToggleSold}
                     aria-pressed={!!includeSold}
                     aria-label={includeSold ? 'Show current values' : 'Include sold investments'}
-                    className="-my-1 ml-0.5 rounded-md p-1 text-white/80 hover:bg-white/15"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#4a3508]/80 hover:bg-black/5"
                   >
                     <ChevronDown size={15} className={`transition-transform ${includeSold ? 'rotate-180' : ''}`} />
                   </button>
                 )}
               </span>
               <span className="flex items-center gap-2">
-                <Dots active={0} />
+                <Dots active={0} color="#4a3508" />
                 <span className="text-[13px]">Assets · Liabilities</span>
               </span>
             </div>
@@ -295,7 +314,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
             </div>
 
             {!loading && dayChange && (
-              <div className="mt-0.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[13px] font-medium font-numeric">
+              <div className="mt-0.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#4a3508]/10 px-3 py-1 text-[13px] font-medium font-numeric">
                 <TrendArrow up={dayChange.positive} />
                 {dayChange.amount} ({dayChange.percent}) today
               </div>
@@ -309,7 +328,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                     d={path!}
                     pathLength={1}
                     fill="none"
-                    stroke="#fff"
+                    stroke="#4a3508"
                     strokeWidth={2}
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
@@ -319,10 +338,10 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               )}
             </div>
 
-            <div className="flex items-center justify-between text-[13px] text-white/90">
-              <span>Invested <b className="font-semibold text-white">{investedCompact}</b></span>
-              <span>P&amp;L <b className="font-semibold text-white">{pnlCompact}</b></span>
-              <span>XIRR <b className="font-semibold text-white">{xirr}</b></span>
+            <div className="flex items-center justify-between text-[13px] text-[#4a3508]/85">
+              <span>Invested <b className="font-semibold text-[#4a3508]">{investedCompact}</b></span>
+              <span>P&amp;L <b className="font-semibold text-[#4a3508]">{pnlCompact}</b></span>
+              <span>XIRR <b className="font-semibold text-[#4a3508]">{xirr}</b></span>
             </div>
           </div>
         </div>
@@ -339,15 +358,14 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
 }
 
 /** ● ○ ○ pager — the filled dot is the card in front. */
-function Dots({ active, dark }: { active: number; dark?: boolean }) {
+function Dots({ active, color = '#FFFFFF' }: { active: number; color?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5" aria-hidden>
       {Array.from({ length: CARD_COUNT }, (_, i) => (
         <span
           key={i}
-          className={`h-2.5 w-2.5 rounded-full border-[1.5px] transition-colors ${
-            dark ? 'border-[#073B4C]/70' : 'border-white/90'
-          } ${i === active ? (dark ? 'bg-[#073B4C]/80' : 'bg-white') : 'bg-transparent'}`}
+          className="h-2.5 w-2.5 rounded-full border-[1.5px] transition-colors"
+          style={{ borderColor: color, backgroundColor: i === active ? color : 'transparent' }}
         />
       ))}
     </span>
