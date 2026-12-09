@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, Suspense, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeft, ChevronRight, Database, FileText, KeyRound, LockKeyhole, RefreshCw, Share2, SlidersHorizontal, Sparkles, UserRound, Lock, Smartphone, Users, Check, ShieldCheck, Trash2, AlertTriangle, Plus, Eye, EyeOff, Minus, Type, Maximize, Pencil, Download, Upload, Mail, Bell, Keyboard } from 'lucide-react';
+import { LogOut, ArrowLeft, ChevronRight, Database, FileText, KeyRound, LockKeyhole, RefreshCw, Share2, SlidersHorizontal, Sparkles, UserRound, Lock, Smartphone, Users, Check, ShieldCheck, Trash2, AlertTriangle, Plus, Eye, EyeOff, Minus, Type, Maximize, Pencil, Download, Upload, Mail, Bell, Keyboard } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useShareStore } from '../store/shareStore';
-import { useToastStore } from '../store/toastStore';
+import { useToastStore, toast } from '../store/toastStore';
 import { createShareLink, revokeShareLink, shareUrl } from '../utils/shareLink';
 import { SHORTCUT_GROUPS } from '../config/shortcuts';
 import { useAvatarStore } from '../store/avatarStore';
@@ -2055,6 +2055,18 @@ export default function Settings() {
     if (!mobileOpen) rememberMenuEntry(location.key);
   }, [location.key, mobileOpen]);
   const openedFromMenu = useRef(false);
+  const logout = useAuthStore((s) => s.logout);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const doLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+    } catch {
+      setLoggingOut(false);
+      toast.error('Could not log out. Please check your connection and try again.');
+    }
+  };
 
   const openItem = (key: Tab) => {
     openedFromMenu.current = true;
@@ -2108,11 +2120,6 @@ export default function Settings() {
                       <Icon size={18} strokeWidth={1.75} />
                     </span>
                     {t.label}
-                    {t.key === 'shared' && (
-                      <span className="text-xs font-medium text-brand-600 bg-brand-50 dark:bg-brand-500/10 dark:text-brand-400 px-2 py-0.5 rounded-full shrink-0">
-                        Coming Soon
-                      </span>
-                    )}
                   </span>
                   <ChevronRight size={16} className="press-chevron text-faint shrink-0" />
                 </button>
@@ -2131,6 +2138,18 @@ export default function Settings() {
                 New version
               </span>
               <ChevronRight size={16} className="press-chevron text-faint shrink-0" />
+            </button>
+            {/* Phones: the header menu is a tap away, but a Log out at the bottom of Settings is where people look. */}
+            <button
+              type="button"
+              onClick={() => void doLogout()}
+              disabled={loggingOut}
+              className="md:hidden press-row w-full text-left px-5 h-16 border-t border-line text-[15px] font-medium text-negative hover:bg-surface-hover flex items-center gap-3 transition-colors disabled:opacity-60"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-negative-soft text-negative">
+                <LogOut size={18} strokeWidth={1.75} />
+              </span>
+              {loggingOut ? 'Logging out…' : 'Log out'}
             </button>
           </nav>
         </div>

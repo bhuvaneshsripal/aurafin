@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Plus, Trash2, Pencil, Check, Target, ChevronRight, ChevronDown, Shield, PiggyBank, Landmark, Pill, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Trash2, Pencil, Check, Target, CalendarClock, PartyPopper, ChevronRight, ChevronDown, Shield, PiggyBank, Landmark, Pill, Sparkles } from 'lucide-react';
 import { useGoalsStore } from '../store/goalsStore';
 import { useAssetsStore } from '../store/assetsStore';
 import { useLiabilitiesStore } from '../store/liabilitiesStore';
@@ -10,6 +10,8 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { upsertDoc, removeDoc } from '../hooks/useFirestoreSync';
 import { resolveAssetValues } from '../utils/assetValues';
+import { isFullySold } from '../utils/investmentPnl';
+import DateInput from '../components/ui/DateInput';
 import {
   computeLiquidAssets,
   emergencyFundStatus,
@@ -67,7 +69,9 @@ export default function Essentials() {
 function HealthCheck() {
   const user = useAuthStore((s) => s.user);
   const profile = useFinancialProfileStore((s) => s.profile);
-  const assets = useAssetsStore((s) => s.assets);
+  const allAssetsHC = useAssetsStore((s) => s.assets);
+  // Current holdings only: fully sold assets are history, not part of today's net worth.
+  const assets = useMemo(() => allAssetsHC.filter((a) => !isFullySold(a)), [allAssetsHC]);
   const liabilities = useLiabilitiesStore((s) => s.liabilities);
   const livePrices = useLivePricesStore((s) => s.prices);
   const sipValues = useLivePricesStore((s) => s.sipValues);
@@ -554,11 +558,21 @@ function GoalsTab() {
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const profile = useFinancialProfileStore((s) => s.profile);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
 
+  // Monthly surplus (income - expenses) from the Financial health snapshot, if filled in.
+  const surplus =
+    profile?.monthlyIncome && profile?.monthlyExpense !== undefined
+      ? Math.max(0, profile.monthlyIncome - (profile.monthlyExpense ?? 0))
+      : null;
+
   const goals = activeProfileId ? allGoals.filter((g) => g.profileId === activeProfileId) : allGoals;
-  const assets = activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets;
+  // Current holdings only (fully sold assets are excluded), exactly like the Dashboard's Net Worth.
+  const assets = (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets).filter(
+    (a) => !isFullySold(a)
+  );
   const liabilities = activeProfileId
     ? allLiabilities.filter((l) => l.profileId === activeProfileId)
     : allLiabilities;
@@ -613,7 +627,22 @@ function GoalsTab() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {goals.map((g) => {
           const current = Math.max(0, netWorth);
-          const pct = g.targetAmount > 0 ? Math.min(100, Math.round((current / g.targetAmount) * 100)) : 0;
+          const rawPct = g.targetAmount > 0 ? (current / g.targetAmount) * 100 : 0;
+          const pct = Math.min(100, Math.round(rawPct));
+          const remaining = Math.max(0, g.targetAmount - current);
+          const achieved = g.targetAmount > 0 && current >= g.targetAmount;
+          const plan = goalPlan(g.targetDate, remaining);
+          const status = achieved
+            ? { label: 'Goal achieved', tone: 'text-positive bg-positive-soft' }
+            : plan === null
+              ? null
+              : plan.overdue
+                ? { label: 'Past target date', tone: 'text-negative bg-negative-soft' }
+                : surplus === null
+                  ? null
+                  : surplus >= plan.perMonth
+                    ? { label: 'On track', tone: 'text-positive bg-positive-soft' }
+                    : { label: 'Needs a push', tone: 'text-warning bg-warning-soft' };
           return (
             <Card key={g.id} padding="lg">
               <div className="flex items-center gap-4">
@@ -629,7 +658,7 @@ function GoalsTab() {
                       {formatCurrency(current, g.currency)} of {formatCurrency(g.targetAmount, g.currency)}
                     </p>
                   )}
-                  <p className="text-xs text-faint mt-0.5">from Net Worth</p>
+                  <p className="text-xs text-faint mt-0.5">from current Net Worth</p>
                 </div>
                 <div className="flex flex-col items-center gap-2 self-start">
                   <button
@@ -651,6 +680,48 @@ function GoalsTab() {
                   </button>
                 </div>
               </div>
+
+              {wealthDataKnown && (
+                <div className="mt-4 space-y-2 border-t border-line-soft pt-3 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted">{achieved ? 'Surplus over target' : 'Still to go'}</span>
+                    <span className="font-numeric font-medium text-ink">
+                      {formatCurrency(achieved ? current - g.targetAmount : remaining, g.currency)}
+                    </span>
+                  </div>
+                  {plan && !achieved && (
+                    <>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex items-center gap-1.5 text-muted">
+                          <CalendarClock size={14} /> {plan.overdue ? 'Target was' : 'Target'} {plan.dateLabel}
+                        </span>
+                        <span className="font-numeric text-ink">{plan.overdue ? 'passed' : plan.leftLabel + ' left'}</span>
+                      </div>
+                      {!plan.overdue && (
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-muted">Save about</span>
+                          <span className="font-numeric font-medium text-ink">{formatCurrency(plan.perMonth, g.currency)} / month</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {!plan && !achieved && (
+                    <p className="text-xs text-faint">Add a target date (Edit) to see how much to save each month.</p>
+                  )}
+                  {status && (
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}>
+                      {achieved && <PartyPopper size={13} />}
+                      {status.label}
+                    </span>
+                  )}
+                  {!achieved && plan && !plan.overdue && surplus !== null && (
+                    <p className="text-xs text-faint">
+                      Your monthly surplus is {formatCurrency(surplus, g.currency)}
+                      {surplus >= plan.perMonth ? ', enough to reach this goal in time (before investment growth).' : ', so this goal needs more per month or a later date.'}
+                    </p>
+                  )}
+                </div>
+              )}
             </Card>
           );
         })}
@@ -684,6 +755,25 @@ function GoalsTab() {
   );
 }
 
+/** Time left and the monthly amount needed to cover `remaining` by `targetDate` (no investment growth assumed). */
+function goalPlan(targetDate: string | undefined, remaining: number) {
+  if (!targetDate) return null;
+  const t = new Date(`${targetDate}T00:00:00`);
+  if (Number.isNaN(t.getTime())) return null;
+  const now = new Date();
+  const dateLabel = t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  let months = (t.getFullYear() - now.getFullYear()) * 12 + (t.getMonth() - now.getMonth());
+  if (t.getDate() < now.getDate()) months -= 1;
+  if (t.getTime() <= now.getTime() || months < 1) {
+    const overdue = t.getTime() <= now.getTime();
+    return { overdue, dateLabel, leftLabel: overdue ? '' : 'under a month', perMonth: remaining };
+  }
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const leftLabel = [y ? `${y}y` : '', m ? `${m}m` : ''].filter(Boolean).join(' ');
+  return { overdue: false, dateLabel, leftLabel, perMonth: Math.ceil(remaining / months) };
+}
+
 const GOAL_NAME_SUGGESTIONS = [
   'Retirement Corpus',
   'Emergency Fund',
@@ -703,6 +793,7 @@ function GoalForm({ initial, onSave }: { initial: Goal | null; onSave: (g: Goal)
   const [name, setName] = useState(initial?.name ?? '');
   const [targetAmount, setTargetAmount] = useState(initial?.targetAmount?.toString() ?? '');
   const [currency, setCurrency] = useState(initial?.currency ?? 'INR');
+  const [targetDate, setTargetDate] = useState(initial?.targetDate ?? '');
 
   const submit = () => {
     if (!name || !targetAmount) return;
@@ -712,6 +803,8 @@ function GoalForm({ initial, onSave }: { initial: Goal | null; onSave: (g: Goal)
       targetAmount: Number(targetAmount),
       currentAmount: initial?.currentAmount ?? 0,
       currency,
+      ...(initial?.profileId ? { profileId: initial.profileId } : {}),
+      targetDate: targetDate || undefined,
     });
   };
 
@@ -740,6 +833,9 @@ function GoalForm({ initial, onSave }: { initial: Goal | null; onSave: (g: Goal)
           <CurrencySelect value={currency} onChange={setCurrency} className={inputClass} />
         </Field>
       </div>
+      <Field label="Target date (optional)">
+        <DateInput value={targetDate} onChange={setTargetDate} min={new Date().toISOString().slice(0, 10)} className={inputClass} />
+      </Field>
       <p className="text-xs text-muted -mt-1">
         Progress is calculated automatically from your current Net Worth — no need to update it manually.
       </p>

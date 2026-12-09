@@ -237,7 +237,7 @@ export default function TopHeader() {
         </div>
 
         {/* Mobile toolbar, right column */}
-        <div className="flex md:hidden items-center gap-0.5 shrink-0 justify-self-end">
+        <div className="flex md:hidden items-center gap-1 min-[380px]:gap-2.5 shrink-0 justify-self-end">
           <GlobalSearch />
 
           <NotificationBell />

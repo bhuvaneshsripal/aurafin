@@ -140,6 +140,9 @@ export default function Watchlist() {
     writeActiveList(active);
   }, [active]);
   const [query, setQuery] = useState('');
+  // Tap the green "up" / red "down" chip to show only those stocks; tap it again (or the "stocks" chip) for the full list.
+  const [moveFilter, setMoveFilter] = useState<'up' | 'down' | null>(null);
+  useEffect(() => setMoveFilter(null), [active]);
   const [pickKey, setPickKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'manual', dir: 'asc' });
@@ -289,7 +292,7 @@ export default function Watchlist() {
     return Math.max(0, Math.min(1, (q.price - sh.low) / (sh.high - sh.low)));
   };
 
-  const visible = useMemo(() => {
+  const listRows = useMemo(() => {
     let rows = activeList
       ? activeList.keys.map((k) => items.find((s) => skey(s) === k)).filter((s): s is SavedStock => !!s)
       : [...items];
@@ -317,15 +320,28 @@ export default function Watchlist() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, activeList, query, sort, quotes, shapes]);
 
+  // The up / down chip filter (counts below always describe the whole list, so you can switch between chips).
+  const visible = useMemo(
+    () =>
+      moveFilter
+        ? listRows.filter((s) => {
+            const p = pctOf(s);
+            return p !== null && (moveFilter === 'up' ? p > 0 : p < 0);
+          })
+        : listRows,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listRows, moveFilter, quotes]
+  );
+
   const summary = useMemo(() => {
-    const pcts = visible.map(pctOf).filter((p): p is number => p !== null);
+    const pcts = listRows.map(pctOf).filter((p): p is number => p !== null);
     return {
       up: pcts.filter((p) => p > 0).length,
       down: pcts.filter((p) => p < 0).length,
       avg: pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, quotes]);
+  }, [listRows, quotes]);
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : { key: 'manual', dir: 'asc' }) : { key, dir: key === 'name' ? 'asc' : 'desc' }));
@@ -750,17 +766,35 @@ export default function Watchlist() {
       )}
       {showStocks && items.length > 0 && (
         <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap overflow-hidden pt-1">
-              <span className="inline-flex items-center shrink-0 rounded-md bg-surface-muted px-1.5 sm:px-2 py-0.5 text-xs font-medium text-ink-2 font-numeric">
-                {visible.length} {visible.length === 1 ? 'stock' : 'stocks'}
-              </span>
-              <span className="inline-flex items-center gap-1 shrink-0 rounded-md bg-positive-soft px-1.5 sm:px-2 py-0.5 text-xs font-medium text-positive font-numeric">
+              <button
+                type="button"
+                onClick={() => setMoveFilter(null)}
+                aria-pressed={moveFilter === null}
+                aria-label="Show all stocks"
+                className={`tap-scale inline-flex items-center shrink-0 rounded-md bg-surface-muted px-1.5 sm:px-2 py-0.5 text-xs font-medium text-ink-2 font-numeric ${moveFilter === null ? 'ring-1 ring-ink-2/40' : ''}`}
+              >
+                {listRows.length} {listRows.length === 1 ? 'stock' : 'stocks'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMoveFilter((f) => (f === 'up' ? null : 'up'))}
+                aria-pressed={moveFilter === 'up'}
+                aria-label={moveFilter === 'up' ? 'Showing only stocks that are up. Tap to show all' : 'Show only stocks that are up'}
+                className={`tap-scale inline-flex items-center gap-1 shrink-0 rounded-md bg-positive-soft px-1.5 sm:px-2 py-0.5 text-xs font-medium text-positive font-numeric ${moveFilter === 'up' ? 'ring-2 ring-positive' : ''}`}
+              >
                 <span aria-hidden className="text-[0.7em] leading-none">▲</span>
                 {summary.up} up
-              </span>
-              <span className="inline-flex items-center gap-1 shrink-0 rounded-md bg-negative-soft px-1.5 sm:px-2 py-0.5 text-xs font-medium text-negative font-numeric">
+              </button>
+              <button
+                type="button"
+                onClick={() => setMoveFilter((f) => (f === 'down' ? null : 'down'))}
+                aria-pressed={moveFilter === 'down'}
+                aria-label={moveFilter === 'down' ? 'Showing only stocks that are down. Tap to show all' : 'Show only stocks that are down'}
+                className={`tap-scale inline-flex items-center gap-1 shrink-0 rounded-md bg-negative-soft px-1.5 sm:px-2 py-0.5 text-xs font-medium text-negative font-numeric ${moveFilter === 'down' ? 'ring-2 ring-negative' : ''}`}
+              >
                 <span aria-hidden className="text-[0.7em] leading-none">▼</span>
                 {summary.down} down
-              </span>
+              </button>
               {summary.avg !== null && (
                 <span className="inline-flex items-center gap-1.5 shrink-0 rounded-md border border-line px-1.5 sm:px-2 py-0.5 text-xs font-medium text-muted font-numeric">
                   Avg
@@ -973,7 +1007,7 @@ export default function Watchlist() {
               />
             </Card>
           ) : visible.length === 0 ? (
-            <EmptyState compact title="No stocks match your search" />
+            <EmptyState compact title={moveFilter ? `No stocks are ${moveFilter} right now` : 'No stocks match your search'} />
           ) : (
             <Card padding="none" className="-mx-4 rounded-none sm:mx-0 sm:rounded-[20px]">
               <Table className="table-fixed">

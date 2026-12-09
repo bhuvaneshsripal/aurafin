@@ -1,4 +1,5 @@
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -329,6 +330,23 @@ export default function Wealth() {
   const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics'], 'assets');
   const [startCategoryKey, setStartCategoryKey] = useState<string | undefined>();
 
+  // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
+  // page slides in from the side it lives on (same feel as the Watchlist tabs).
+  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics'];
+  const swipeRootRef = useRef<HTMLDivElement>(null);
+  const tabSlide = useRef<{ tab: Tab; idx: number; dir: 'next' | 'prev'; animate: boolean }>({
+    tab,
+    idx: WEALTH_TAB_ORDER.indexOf(tab),
+    dir: 'next',
+    animate: false,
+  });
+  if (tabSlide.current.tab !== tab) {
+    const idx = WEALTH_TAB_ORDER.indexOf(tab);
+    tabSlide.current = { tab, idx, dir: idx >= tabSlide.current.idx ? 'next' : 'prev', animate: true };
+  }
+  const tabSlideCls = tabSlide.current.animate ? (tabSlide.current.dir === 'next' ? 'animate-tab-slide-next' : 'animate-tab-slide-prev') : '';
+  const swipeLive = useRef({ tab, blocked: false });
+
   const addFlow: EntryType | null =
     searchParams.get('add') === '1'
       ? searchParams.get('entry') === 'liability'
@@ -384,18 +402,31 @@ export default function Wealth() {
     openAdd('asset');
   };
 
+  swipeLive.current = { tab, blocked: addFlow !== null };
+  useHorizontalSwipe(swipeRootRef, {
+    enabled: () => !swipeLive.current.blocked,
+    onSwipe: (dir) => {
+      const i = WEALTH_TAB_ORDER.indexOf(swipeLive.current.tab);
+      const next = WEALTH_TAB_ORDER[i + (dir === 'next' ? 1 : -1)];
+      if (next) setTab(next);
+    },
+  });
+
   if (addFlow) {
     return (
+      <div ref={swipeRootRef}>
       <AddWealthPage
         initialEntryType={addFlow}
         initialCategoryKey={startCategoryKey}
         onClose={closeAdd}
       />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div ref={swipeRootRef} className="min-h-[60vh]">
+    <div key={tab} className={`space-y-4 ${tabSlideCls}`}>
       {tab === 'assets' && (
         <AssetsTab tab={tab} setTab={setTab} onAdd={handleAddAsset} />
       )}
@@ -411,6 +442,7 @@ export default function Wealth() {
       {tab === 'networth' && <NetWorthTab tab={tab} setTab={setTab} />}
       {tab === 'allocation' && <AllocationTab tab={tab} setTab={setTab} />}
       {tab === 'analytics' && <AnalyticsTab tab={tab} setTab={setTab} />}
+    </div>
     </div>
   );
 }

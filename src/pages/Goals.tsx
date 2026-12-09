@@ -13,6 +13,7 @@ import type { Goal } from '../types';
 import { formatCurrency } from '../utils/currency';
 import CurrencySelect from '../components/CurrencySelect';
 import { resolveAssetValues } from '../utils/assetValues';
+import { isFullySold } from '../utils/investmentPnl';
 import { inputClasses, RequiredMark } from '../components/ui';
 
 export default function Goals() {
@@ -31,7 +32,7 @@ export default function Goals() {
   // Same calc Dashboard uses for the headline Net Worth figure — kept in
   // sync here so a goal linked to Net Worth always shows the live number,
   // not whatever was typed in when the goal was created.
-  const totalAssets = assets.reduce(
+  const totalAssets = assets.filter((a) => !isFullySold(a)).reduce(
     (s, a) => s + resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).value,
     0
   );

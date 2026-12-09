@@ -48,6 +48,9 @@ export default function PortfolioScoreRow({ expanded, onToggle }: { expanded: bo
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const taps = useRef({ n: 0, last: 0 });
+  // Only a real press that STARTED on this row may toggle XIRR. A stray / synthesized click (a ghost tap left over
+  // from another gesture, e.g. swiping the wallet) has no matching press here, so it is ignored.
+  const pressedAt = useRef(0);
 
   const handleTap = () => {
     const now = Date.now();
@@ -105,7 +108,17 @@ export default function PortfolioScoreRow({ expanded, onToggle }: { expanded: bo
   return (
     <button
       type="button"
-      onClick={handleTap}
+      onPointerDown={() => { pressedAt.current = Date.now(); }}
+      onPointerCancel={() => { pressedAt.current = 0; }}
+      onClick={(e) => {
+        // detail === 0 is keyboard activation (Enter / Space): always allowed.
+        if (e.detail !== 0) {
+          const fresh = Date.now() - pressedAt.current < 1500;
+          pressedAt.current = 0;
+          if (!fresh) return;
+        }
+        handleTap();
+      }}
       aria-expanded={expanded}
       aria-label={expanded ? 'Hide XIRR' : 'Show XIRR'}
       className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-3.5 text-left cursor-pointer select-none shadow-sm"

@@ -287,6 +287,12 @@ export default function Dashboard() {
   // themselves change (a buy, a sale, an edit, switching profile), or on that manual refresh.
   const [xirrTick, setXirrTick] = useState(0);
   const [showXirrMobile, setShowXirrMobile] = useState(false);
+  // XIRR on phones is only shown while you keep it open: leaving the app (or the tab) closes it again.
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden') setShowXirrMobile(false); };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
   const xirr = useMemo(
     () => computePortfolioXirr(portfolioPnl, livePrices, sipValues, liveGoldPricePerGram),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -542,10 +548,9 @@ export default function Dashboard() {
               onToggleSold={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
             />
           </div>
-          {/* Desktop: unchanged Net worth tile in the four-column strip. */}
+          {/* Desktop: Net worth tile in the four-column strip, same plain look as Total invested / P&L / XIRR. */}
           <div className="hidden lg:block h-full">
             <StatCard
-              className="nw-hero"
               dense
               hero
               compact
