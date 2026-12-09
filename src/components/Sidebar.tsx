@@ -31,6 +31,7 @@ import UpdateDot from './UpdateDot';
 
 import { handleActiveTabTap } from '../utils/tabTap';
 import { isViewOnly } from '../utils/viewOnly';
+import { notifyViewOnly } from '../utils/viewOnlyNotice';
 
 type NavLinkDef = { to: string; label: string; icon: typeof LayoutDashboard; end?: boolean };
 
@@ -68,14 +69,8 @@ const accountLinks: NavLinkDef[] = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
-// A share link opens only the portfolio screens (Overview, Wealth, Performance, Money): no tools, settings or feedback.
 const VIEW_ONLY = isViewOnly();
-const navGroups = VIEW_ONLY
-  ? [
-      groups[0],
-      { label: 'Money & planning', links: groups[1].links.filter((l) => l.to === '/transactions') },
-    ]
-  : groups;
+const navGroups = groups;
 
 function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
   const location = useLocation();
@@ -117,7 +112,8 @@ function AccountChip() {
     <button
       type="button"
       onClick={() => {
-        if (!VIEW_ONLY) navigate('/settings');
+        if (VIEW_ONLY) return notifyViewOnly('Settings');
+        navigate('/settings');
       }}
       title={name}
       className="sb-chip w-full h-10 flex items-center gap-2.5 px-2.5 rounded-lg border border-line bg-surface text-sm font-medium text-ink hover:bg-surface-hover transition-colors"
@@ -178,18 +174,18 @@ export default function Sidebar() {
       {/* Account */}
       <div className="pt-3 mt-3 border-t border-line-soft">
         <nav aria-label="Account" className="flex flex-col gap-0.5">
-          {!VIEW_ONLY && accountLinks.map((link) => (
+          {accountLinks.map((link) => (
             <NavItem key={link.to} {...link} />
           ))}
-          {!VIEW_ONLY && <button
+          <button
             type="button"
-            onClick={() => setFeedbackOpen(true)}
+            onClick={() => (VIEW_ONLY ? notifyViewOnly('Feedback') : setFeedbackOpen(true))}
             title="Feedback"
             className="sb-item flex w-full items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium text-slate-600 hover:bg-surface-hover hover:text-ink transition-colors"
           >
             <MessageSquare size={18} strokeWidth={1.75} className="shrink-0" />
             <span className="sb-label truncate">Feedback</span>
-          </button>}
+          </button>
         </nav>
 
         <button
@@ -203,7 +199,7 @@ export default function Sidebar() {
           <span className="sb-label">Collapse</span>
         </button>
 
-        {!VIEW_ONLY && <p className="sb-label px-2.5 pt-3 text-xs text-faint leading-relaxed">
+        <p className="sb-label px-2.5 pt-3 text-xs text-faint leading-relaxed">
           Developed by Bhuvanesh S ·{' '}
           <button
             type="button"
@@ -220,7 +216,7 @@ export default function Sidebar() {
           >
             Support
           </button>
-        </p>}
+        </p>
       </div>
       {!VIEW_ONLY && <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </aside>

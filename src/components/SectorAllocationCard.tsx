@@ -13,6 +13,7 @@ import { checkTargets, type TargetCheck } from '../utils/sectorTargets';
 import { ALL_SECTORS } from '../utils/sectors';
 import { splitAdd, splitTrim, type JointPlan } from '../utils/rebalanceMath';
 import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
+import { confirmAction } from '../store/confirmStore';
 
 const PILL: Record<'low' | 'high' | 'ok', string> = {
   low: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
@@ -324,7 +325,7 @@ function TargetsEditor() {
                   onBlur={(e) => commit(key, 'min', e.target.value)} className={inputCls} aria-label={`${labelOf(key)} minimum percent`} />
                 <input type="number" inputMode="decimal" min={0} max={100} step={1} defaultValue={t.max}
                   onBlur={(e) => commit(key, 'max', e.target.value)} className={inputCls} aria-label={`${labelOf(key)} maximum percent`} />
-                <button type="button" onClick={() => removeTarget(key)} aria-label={`Remove ${labelOf(key)}`} title="Remove"
+                <button type="button" onClick={async () => { if (await confirmAction({ title: `Remove ${labelOf(key)} target?`, confirmLabel: 'Remove' })) removeTarget(key); }} aria-label={`Remove ${labelOf(key)}`} title="Remove"
                   className="tap-scale inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-red-600 hover:bg-surface-hover">
                   <Trash2 size={15} />
                 </button>

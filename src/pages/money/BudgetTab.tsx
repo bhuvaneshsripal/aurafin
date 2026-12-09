@@ -25,6 +25,7 @@ import { formatCurrency, hideNumber } from '../../utils/privateFormat';
 import { formatLocaleDate, toIsoMonth } from '../../utils/date';
 import { cn } from '../../components/ui/cn';
 import type { BudgetItem } from '../../types';
+import { confirmAction } from '../../store/confirmStore';
 
 // ---------------------------------------------------------------- helpers --
 
@@ -631,7 +632,7 @@ export default function BudgetTab() {
                 </button>
               ))}
             </div>
-            <button onClick={clearAll} className="flex items-center gap-1 hover:text-negative">
+            <button onClick={async () => { if (draft.length && (await confirmAction({ title: 'Clear all categories?', description: 'Every budget category will be removed.', confirmLabel: 'Clear all' }))) clearAll(); }} className="flex items-center gap-1 hover:text-negative">
               <Trash2 size={13} /> Clear all
             </button>
           </div>
@@ -674,7 +675,7 @@ export default function BudgetTab() {
                       />
                     </div>
                     <button
-                      onClick={() => removeCategory(item.id)}
+                      onClick={async () => { if (await confirmAction({ title: `Remove ${item.category}?`, confirmLabel: 'Remove' })) removeCategory(item.id); }}
                       aria-label={`Remove ${item.category}`}
                       className="tap-scale text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 shrink-0"
                     >

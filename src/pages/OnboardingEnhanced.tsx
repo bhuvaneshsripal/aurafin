@@ -30,6 +30,7 @@ import {
   removeAssetFromCache,
 } from '../utils/onboardingCache';
 import type { Asset, AssetClass } from '../types';
+import { confirmAction } from '../store/confirmStore';
 
 const STEPS = ['welcome', 'profile', 'assets', 'secure'] as const;
 type StepKey = (typeof STEPS)[number];
@@ -526,7 +527,7 @@ const AssetsStepEnhanced = memo((props: AssetsStepEnhancedProps) => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm('Remove this asset?')) props.onRemoveAsset(asset.id);
+                      void confirmAction({ title: 'Remove this asset?', confirmLabel: 'Remove' }).then((ok) => { if (ok) props.onRemoveAsset(asset.id); });
                     }}
                     className="text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
                   >

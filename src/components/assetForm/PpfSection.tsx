@@ -22,6 +22,7 @@ import {
   yearAdvice,
 } from '../../utils/ppf';
 import type { PpfDetails, PpfDeposit } from '../../types';
+import { confirmAction } from '../../store/confirmStore';
 
 function Field({ label, hint, required, children }: { label: ReactNode; hint?: ReactNode; required?: boolean; children: ReactNode }) {
   return (
@@ -316,7 +317,7 @@ export default function PpfSection({
                     </span>
                     <span className="flex items-center gap-2">
                       <span className="font-numeric text-ink-2">{money(d.amount)}</span>
-                      <button type="button" onClick={() => removeDeposit(d.id)} aria-label="Remove deposit" className="text-slate-400 hover:text-red-500">
+                      <button type="button" onClick={async () => { if (await confirmAction({ title: 'Remove this deposit?', confirmLabel: 'Remove' })) removeDeposit(d.id); }} aria-label="Remove deposit" className="text-slate-400 hover:text-red-500">
                         <Trash2 size={14} />
                       </button>
                     </span>

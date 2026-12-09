@@ -1,4 +1,5 @@
 import { isViewOnly } from '../utils/viewOnly';
+import { notifyViewOnly } from '../utils/viewOnlyNotice';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import ValuationIcon from './icons/ValuationIcon';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -51,16 +52,8 @@ const tints: Record<string, React.ReactNode> = {
   '/settings': <circle cx="12" cy="12" r="3" />,
 };
 
-// A share link opens only the portfolio screens, so its bar swaps Valuation / Settings for Performance / Money.
 const VIEW_ONLY = isViewOnly();
-const primaryLinks = VIEW_ONLY
-  ? [
-      { to: '/', label: 'Overview', icon: LayoutDashboard },
-      { to: '/wealth', label: 'Wealth', icon: Gem },
-      { to: '/wealth/performance', label: 'Performance', icon: LineChart },
-      { to: '/transactions', label: 'Money', icon: Wallet },
-    ]
-  : [
+const primaryLinks = [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/wealth', label: 'Wealth', icon: Gem },
       { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
@@ -585,7 +578,7 @@ export default function BottomNav() {
         </nav>
       )}
 
-      {moreMounted && !VIEW_ONLY && (
+      {moreMounted && (
         <div
           className={`${moreClosing ? 'animate-backdrop-out' : 'animate-backdrop-in'} md:hidden fixed inset-0 z-50 bg-slate-900/30 flex items-end`}
           onClick={() => setMoreOpen(false)}
@@ -630,7 +623,7 @@ export default function BottomNav() {
               ))}
               <button
                 type="button"
-                onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }}
+                onClick={() => { setMoreOpen(false); if (VIEW_ONLY) { notifyViewOnly('Feedback'); return; } setFeedbackOpen(true); }}
                 className="tap-scale flex flex-col items-center justify-center gap-2 rounded-xl border px-2 py-4 text-xs font-medium text-center transition-colors bg-surface border-line text-slate-600 hover:bg-surface-hover"
               >
                 <MessageSquare size={20} strokeWidth={1.75} />

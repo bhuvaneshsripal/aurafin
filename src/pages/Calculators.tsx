@@ -27,6 +27,7 @@ import { xirr as solveXirr } from '../utils/xirr';
 import CustomSelect from '../components/CustomSelect';
 import { DateInput, inputClasses, inputClassesFit, RequiredMark } from '../components/ui';
 import { PageHeader } from '../components/ui';
+import { confirmAction } from '../store/confirmStore';
 
 type CalcKey = 'xirr' | 'sip' | 'lumpsum' | 'phased' | 'cagr' | 'emi' | 'swp' | 'retirement' | 'fd';
 
@@ -496,7 +497,7 @@ function PhasedCalculator() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm('Remove this phase?')) removePhase(p.id);
+                    void confirmAction({ title: 'Remove this phase?', confirmLabel: 'Remove' }).then((ok) => { if (ok) removePhase(p.id); });
                   }}
                   disabled={phases.length <= 1}
                   className="mb-0.5 h-[42px] w-10 shrink-0 rounded-lg border border-line flex items-center justify-center text-red-500 hover:text-red-600 hover:border-red-300 dark:hover:border-red-700 disabled:opacity-30 disabled:pointer-events-none"
@@ -805,7 +806,7 @@ function XirrCalculator() {
               placeholder="Amount"
             />
             <button
-              onClick={() => removeFlow(f.id)}
+              onClick={async () => { if (await confirmAction({ title: 'Remove this item?', confirmLabel: 'Remove' })) removeFlow(f.id); }}
               disabled={flows.length === 1}
               className="text-muted hover:text-red-500 dark:hover:text-red-400 disabled:opacity-30 shrink-0 text-sm px-2"
             >

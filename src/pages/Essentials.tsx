@@ -35,6 +35,7 @@ import { useUrlTab } from '../hooks/useUrlTab';
 import { inputClasses, RequiredMark } from '../components/ui';
 import { PageHeader, Tabs, ProgressRing, EmptyState, Button, Card } from '../components/ui';
 import { toast } from '../store/toastStore';
+import { confirmAction } from '../store/confirmStore';
 
 type Tab = 'health' | 'goals';
 
@@ -672,7 +673,7 @@ function GoalsTab() {
                     <Pencil size={16} />
                   </button>
                   <button
-                    onClick={() => void deleteWithUndo(g)}
+                    onClick={async () => { if (await confirmAction({ title: `Delete ${g.name}?`, confirmLabel: 'Delete' })) void deleteWithUndo(g); }}
                     aria-label={`Delete ${g.name}`}
                     className="text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
                   >

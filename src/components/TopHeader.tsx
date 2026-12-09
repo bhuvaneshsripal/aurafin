@@ -20,8 +20,10 @@ import { IconButton } from './ui';
 import UpdateDot from './UpdateDot';
 import { inToast } from '../utils/toastGuard';
 import { isViewOnly } from '../utils/viewOnly';
+import { notifyViewOnly } from '../utils/viewOnlyNotice';
+import { AddStub, BellStub, SearchStub } from './ViewOnlyStubs';
 
-// A share link has no account, search, alerts or quick-add: just the read-only portfolio.
+// A share link looks identical to the real app; the controls that need an account only show a notice.
 const VIEW_ONLY = isViewOnly();
 
 const menuPanel =
@@ -52,6 +54,12 @@ export default function TopHeader() {
   // first, then flips the real auth state — so leaving the app reads as a
   // smooth log out instead of an abrupt cut to the Login screen.
   const handleLogout = () => {
+    if (VIEW_ONLY) {
+      setProfileOpen(false);
+      setMobileMenuOpen(false);
+      notifyViewOnly('Log out');
+      return;
+    }
     if (signingOut) return;
     setProfileOpen(false);
     setMobileMenuOpen(false);
@@ -159,26 +167,22 @@ export default function TopHeader() {
         {/* Market indices, then the globe button (opens the All Indices page). */}
         <div className="hidden md:flex flex-1 items-center gap-3 min-w-0">
           <MarketTicker />
-          {!VIEW_ONLY && (
           <IconButton
             label="All indices"
-            onClick={() => navigate('/indices')}
+            onClick={() => (VIEW_ONLY ? notifyViewOnly('All indices') : navigate('/indices'))}
             className={`shrink-0 border border-line ${location.pathname === '/indices' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'bg-surface-muted'}`}
           >
             <Globe size={18} />
           </IconButton>
-          )}
         </div>
 
         <div className="hidden md:flex items-center gap-1.5 shrink-0">
           {/* Search icon sits just before the green Add button; clicking opens the search box. */}
-          {!VIEW_ONLY && <GlobalSearch />}
+          {VIEW_ONLY ? <SearchStub /> : <GlobalSearch />}
 
-          {!VIEW_ONLY && (
-            <div className="shrink-0 mr-1">
-              <QuickAddMenu />
-            </div>
-          )}
+          <div className="shrink-0 mr-1">
+            {VIEW_ONLY ? <AddStub /> : <QuickAddMenu />}
+          </div>
 
           <IconButton
             label={`${privacyMode ? 'Show amounts' : 'Hide amounts'} (${SHORTCUT_HINT.privacy})`}
@@ -188,7 +192,7 @@ export default function TopHeader() {
             {privacyMode ? <EyeOff size={18} /> : <Eye size={18} />}
           </IconButton>
 
-          {!VIEW_ONLY && <NotificationBell />}
+          {VIEW_ONLY ? <BellStub /> : <NotificationBell />}
 
           <div className="w-px h-6 bg-line mx-1.5 shrink-0" />
 
@@ -211,10 +215,10 @@ export default function TopHeader() {
                 <div className="px-4 py-3 border-b border-line-soft">
                   <p className="text-sm font-semibold text-ink truncate">{displayName || 'Your account'}</p>
                 </div>
-                {!VIEW_ONLY && (
                 <button
                   onClick={() => {
                     setProfileOpen(false);
+                    if (VIEW_ONLY) return notifyViewOnly('Tutorial');
                     navigate('/tutorial');
                   }}
                   className={menuItem}
@@ -222,7 +226,6 @@ export default function TopHeader() {
                   <BookOpen size={16} className="text-muted" />
                   Tutorial
                 </button>
-                )}
                 <button
                   onClick={() => {
                     toggleTheme();
@@ -233,9 +236,7 @@ export default function TopHeader() {
                   {theme === 'dark' ? <Sun size={16} className="text-muted" /> : <Moon size={16} className="text-muted" />}
                   {theme === 'dark' ? 'Light mode' : 'Dark mode'}
                 </button>
-                {!VIEW_ONLY && (
-                  <>
-                <div className="border-t border-line-soft" />
+                                <div className="border-t border-line-soft" />
                 <button
                   onClick={handleLogout}
                   className={`${menuItem} text-red-600 dark:text-red-400`}
@@ -243,8 +244,6 @@ export default function TopHeader() {
                   <LogOut size={16} />
                   Log out
                 </button>
-                  </>
-                )}
               </div>
             )}
           </div>
@@ -252,12 +251,12 @@ export default function TopHeader() {
 
         {/* Mobile toolbar, right column */}
         <div className="flex md:hidden items-center gap-1 min-[380px]:gap-2.5 shrink-0 justify-self-end">
-          {!VIEW_ONLY && <GlobalSearch />}
+          {VIEW_ONLY ? <SearchStub /> : <GlobalSearch />}
 
-          {!VIEW_ONLY && <NotificationBell />}
+          {VIEW_ONLY ? <BellStub /> : <NotificationBell />}
 
           {/* Add (asset, expense, income...). The show/hide eye moved to the middle of the bottom bar. */}
-          {!VIEW_ONLY && <QuickAddMenu variant="header" />}
+          {VIEW_ONLY ? <AddStub variant="header" /> : <QuickAddMenu variant="header" />}
 
           <div className="relative" ref={mobileMenuRef}>
             <IconButton label="Menu" onClick={() => setMobileMenuOpen((o) => !o)}>
@@ -276,10 +275,10 @@ export default function TopHeader() {
                   </div>
                 </div>
 
-                {!VIEW_ONLY && (
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
+                    if (VIEW_ONLY) return notifyViewOnly('Tutorial');
                     navigate('/tutorial');
                   }}
                   className={menuItem}
@@ -287,7 +286,6 @@ export default function TopHeader() {
                   <BookOpen size={17} className="text-muted" />
                   Tutorial
                 </button>
-                )}
 
                 <button
                   onClick={() => {
@@ -300,9 +298,7 @@ export default function TopHeader() {
                   {theme === 'dark' ? 'Light mode' : 'Dark mode'}
                 </button>
 
-                {!VIEW_ONLY && (
-                  <>
-                <div className="border-t border-line-soft" />
+                                <div className="border-t border-line-soft" />
 
                 <button
                   onClick={handleLogout}
@@ -311,8 +307,6 @@ export default function TopHeader() {
                   <LogOut size={17} />
                   Log out
                 </button>
-                  </>
-                )}
               </div>
             )}
           </div>

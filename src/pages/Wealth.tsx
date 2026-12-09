@@ -195,6 +195,7 @@ import PropertySection from '../components/assetForm/PropertySection';
 import { propertyCost, rateBasedValue, summarizeProperty } from '../utils/property';
 import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, yearAdvice } from '../utils/ppf';
 import { inToast } from '../utils/toastGuard';
+import { confirmAction } from '../store/confirmStore';
 
 type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics';
 const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'alloc', 'dayChange'] as const;
@@ -3541,8 +3542,9 @@ function AssetsTab({
             </button>
             <button
               onClick={() => {
+                const target = menuAsset;
                 closeMenu();
-                void deleteWithUndo(menuAsset);
+                void confirmAction({ title: 'Delete this holding?', confirmLabel: 'Delete' }).then((ok) => { if (ok) void deleteWithUndo(target); });
               }}
               className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
             >
@@ -7888,7 +7890,7 @@ function AssetDetailsForm({
                     <button
                       type="button"
                       onClick={() => {
-                        if (window.confirm('Remove this purchase entry?')) removePurchaseLot(lot.id);
+                        void confirmAction({ title: 'Remove this purchase entry?', confirmLabel: 'Remove' }).then((ok) => { if (ok) removePurchaseLot(lot.id); });
                       }}
                       disabled={purchaseLots.length === 1}
                       className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-red-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
@@ -8113,7 +8115,7 @@ function AssetDetailsForm({
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm('Remove this purchase entry?')) removeShareLot(lot.id);
+                          void confirmAction({ title: 'Remove this purchase entry?', confirmLabel: 'Remove' }).then((ok) => { if (ok) removeShareLot(lot.id); });
                         }}
                         disabled={shareLots.length === 1}
                         className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-red-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"

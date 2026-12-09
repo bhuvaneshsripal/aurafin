@@ -5,6 +5,7 @@ import { VIEW_ONLY_BASE, VIEW_ONLY_TOKEN } from './utils/viewOnly';
 import { hydrateViewerStores, parseSharePayload, revealAmountsForViewer } from './viewer/hydrate';
 import ViewOnlyGuard from './components/ViewOnlyGuard';
 import ViewOnlyBanner from './components/ViewOnlyBanner';
+import { notifyViewOnly } from './utils/viewOnlyNotice';
 import type { ShareDoc } from './utils/shareLink';
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -60,6 +61,7 @@ import PrivacyFab from './components/PrivacyFab';
 import RevealEyePrompt from './components/RevealEyePrompt';
 import SuccessOverlay from './components/SuccessOverlay';
 import Toaster from './components/Toaster';
+import ConfirmHost from './components/ConfirmHost';
 import NetworkBanner from './components/NetworkBanner';
 import UpdateBanner from './components/UpdateBanner';
 import LockScreen from './components/LockScreen';
@@ -121,6 +123,18 @@ const Onboarding = lazyWithRetry(() => import('./pages/Onboarding'));
 // (title, stat cards, list rows) instead of an empty screen. Pages that load
 // quickly never show it for more than a blink; slow ones look "loading", not broken.
 const RouteFallback = PageSkeleton;
+
+/** A screen a share link cannot open (e.g. typed in the address bar or reached by a button): say so, then go back. */
+function ViewOnlyBlockedRoute() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    notifyViewOnly();
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/', { replace: true });
+  }, [navigate]);
+  return null;
+}
 
 function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number } }) {
   const location = useLocation();
@@ -196,7 +210,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number 
                     <Route path="/wealth" element={<Wealth />} />
                     <Route path="/wealth/performance" element={<InvestmentPnL />} />
                     <Route path="/transactions" element={<Transactions />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
+                    <Route path="*" element={<ViewOnlyBlockedRoute />} />
                   </Routes>
                 ) : (
                   <Routes>
@@ -231,6 +245,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number 
       </div>
       <BottomNav />
       <Toaster />
+      <ConfirmHost />
       {!viewOnly && <NetworkBanner />}
       <PrivacyFab />
       {!viewOnly && <RevealEyePrompt />}

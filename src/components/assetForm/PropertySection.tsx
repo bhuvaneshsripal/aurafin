@@ -20,6 +20,7 @@ import {
   rentalAnalysis,
 } from '../../utils/property';
 import type { Liability, PropertyDetails, PropertyImprovement } from '../../types';
+import { confirmAction } from '../../store/confirmStore';
 
 function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -324,7 +325,7 @@ export default function PropertySection({
                   </span>
                   <span className="flex items-center gap-2 shrink-0">
                     <span className="font-numeric text-ink-2">{money(i.amount)}</span>
-                    <button type="button" onClick={() => removeImprovement(i.id)} aria-label="Remove improvement" className="text-slate-400 hover:text-red-500">
+                    <button type="button" onClick={async () => { if (await confirmAction({ title: 'Remove this improvement?', confirmLabel: 'Remove' })) removeImprovement(i.id); }} aria-label="Remove improvement" className="text-slate-400 hover:text-red-500">
                       <Trash2 size={14} />
                     </button>
                   </span>

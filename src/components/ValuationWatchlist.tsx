@@ -1,3 +1,4 @@
+import { confirmAction } from '../store/confirmStore';
 import { useMemo, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { Badge, Card, cn } from './ui';
@@ -192,7 +193,9 @@ export default function ValuationWatchlist({
                 <button
                   type="button"
                   aria-label={`Remove ${w.symbol} from watchlist`}
-                  onClick={() => onRemove(w)}
+                  onClick={async () => {
+                    if (await confirmAction({ title: `Remove ${w.symbol}?`, description: 'This removes it from your valuation watchlist.', confirmLabel: 'Remove' })) onRemove(w);
+                  }}
                   className="absolute right-1.5 top-1.5 flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-ink"
                 >
                   <X size={14} />

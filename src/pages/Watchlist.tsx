@@ -35,6 +35,7 @@ import {
 } from '../utils/watchlistLists';
 import { inToast } from '../utils/toastGuard';
 import { visibleInterval } from '../utils/visibleInterval';
+import { confirmAction } from '../store/confirmStore';
 
 
 /** Small pill switch (role="switch") used for the per-list alert toggle. */
@@ -549,11 +550,12 @@ export default function Watchlist() {
             {activeList && (
               <button
                 className={menuItem}
-                onClick={() => {
+                onClick={async () => {
                   const listId = activeList.id;
+                  setMenuKey(null);
+                  if (!(await confirmAction({ title: `Remove ${s.name}?`, description: `It will be removed from ${activeList.name}.`, confirmLabel: 'Remove' }))) return;
                   removeFromList(listId, k);
                   setLists(readLists());
-                  setMenuKey(null);
                   toast.undo(`${s.name} removed from ${activeList.name}`, () => {
                     toggleInList(listId, k);
                     refreshLocal();
@@ -563,7 +565,10 @@ export default function Watchlist() {
                 <X size={14} /> Remove from this list
               </button>
             )}
-            <button className={`${menuItem} text-negative`} onClick={() => removeEverywhere(s)}>
+            <button className={`${menuItem} text-negative`} onClick={async () => {
+              setMenuKey(null);
+              if (await confirmAction({ title: `Remove ${s.name}?`, description: 'It will be removed from your watchlist and every list.', confirmLabel: 'Remove' })) removeEverywhere(s);
+            }}>
               <Trash2 size={14} /> Remove from watchlist
             </button>
           </div>
@@ -612,7 +617,13 @@ export default function Watchlist() {
     // No page change while a row is being dragged, a menu/modal/edit mode is open.
     blocked: pinMode || dragKey !== null || menuKey !== null || listMenu || listModal !== null || noteKey !== null || confirmDelete,
   };
-  useHorizontalSwipe(rootRef, {
+  // Listen on <main> (it stretches to the bottom of the screen) rather than only on this page's root,
+  // so a sideways swipe in the empty space below the last stock row also changes the tab.
+  const swipeAreaRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    swipeAreaRef.current = document.getElementById('main-content') ?? rootRef.current;
+  }, []);
+  useHorizontalSwipe(swipeAreaRef, {
     enabled: () => !swipeState.current.blocked && lists.length > 0,
     onSwipe: (dir) => {
       const { keys, active: cur } = swipeState.current;
@@ -978,7 +989,8 @@ export default function Watchlist() {
                           type="button"
                           // keep the keyboard open: don't let the button take focus from the search box
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
+                          onClick={async () => {
+                            if (added && !(await confirmAction({ title: `Remove ${h.name}?`, confirmLabel: 'Remove' }))) return;
                             toggleHit(h);
                             searchRef.current?.focus({ preventScroll: true });
                           }}

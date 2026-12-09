@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isViewOnly } from '../utils/viewOnly';
+import { notifyViewOnly } from '../utils/viewOnlyNotice';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Settings as SettingsIcon } from 'lucide-react';
 import TransactionsTab from './money/TransactionsTab';
@@ -60,11 +61,12 @@ export default function Money() {
                 Add account
               </Button>
             )}
-            {!isViewOnly() && (
-              <IconButton label="Money settings" onClick={() => navigate('/settings')}>
-                <SettingsIcon size={18} />
-              </IconButton>
-            )}
+            <IconButton
+              label="Money settings"
+              onClick={() => (isViewOnly() ? notifyViewOnly('Settings') : navigate('/settings'))}
+            >
+              <SettingsIcon size={18} />
+            </IconButton>
           </>
         }
       />

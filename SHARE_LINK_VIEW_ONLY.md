@@ -14,8 +14,14 @@ added, edited, deleted or saved.
 - `src/utils/viewOnlyBoot.ts` – on a share page, browser storage is swapped for an in-memory copy, so
   opening your own link never reads or changes your saved profile, prices or session (only the
   light/dark choice is kept).
-- Read-only is enforced three ways: `components/ViewOnlyGuard.tsx` hides/blocks every Add / Edit /
-  Delete / Sell / Buy / Import / Dividend control and per-row action menu; every write helper in
+- The page looks **identical** to the owner's app: Add, Search, Notifications, Settings, Feedback, Tutorial,
+  Log out, Valuation, Import, edit/delete buttons and so on are all visible. Tapping one that a share
+  link cannot use shows a toast: "<name> is not available in view mode" (`utils/viewOnlyNotice.ts`).
+  Top-bar Search / Add / Bell are look-alikes (`components/ViewOnlyStubs.tsx`); links to screens outside
+  Overview / Wealth / Performance / Money are caught by the guard (or by `ViewOnlyBlockedRoute` in App.tsx
+  if reached by a button or the address bar).
+- Read-only is enforced three ways: `components/ViewOnlyGuard.tsx` stops every Add / Edit /
+  Delete / Sell / Buy / Import / Dividend control and per-row action menu and answers with the notice; every write helper in
   `hooks/useFirestoreSync.ts` refuses to run (`isViewOnly()`); Firestore rules only let the owner write.
 - Old links (v1 summary copy) keep working with the simple page until the owner's app is opened once –
   it then upgrades the link's copy automatically (same link, no need to re-create it).

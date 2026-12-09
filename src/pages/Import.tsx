@@ -21,6 +21,7 @@ import type { AssetClass } from '../types';
 import BrokerLogo from '../components/BrokerLogo';
 import CustomSelect from '../components/CustomSelect';
 import { PageHeader, SegmentedControl } from '../components/ui';
+import { confirmAction } from '../store/confirmStore';
 
 // Flattened once for the row-level Asset Class picker below — each option
 // carries its category name as `group` so CustomSelect renders the same
@@ -647,7 +648,7 @@ export default function Import() {
                       )}
                       <button
                         onClick={() => {
-                          if (window.confirm('Remove this row from the import?')) removeRow(i);
+                          void confirmAction({ title: 'Remove this row?', description: 'It will not be imported.', confirmLabel: 'Remove' }).then((ok) => { if (ok) removeRow(i); });
                         }}
                         className="text-xs text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 ml-3"
                       >

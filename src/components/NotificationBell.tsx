@@ -1,3 +1,4 @@
+import { confirmAction } from '../store/confirmStore';
 import { SHORTCUT_HINT } from '../config/shortcuts';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -130,6 +131,17 @@ function SwipeRow({ onDelete, children }: { onDelete: () => void; children: Reac
       move(0);
       return;
     }
+    // Ask first; the row stays where the finger left it, and springs back if not confirmed.
+    setPhase('idle');
+    void confirmAction({ title: 'Delete this notification?', confirmLabel: 'Delete' }).then((ok) => {
+      if (!ok) {
+        move(0);
+        return;
+      }
+      flyAway(d, el, width);
+    });
+  };
+  const flyAway = (d: number, el: HTMLDivElement | null, width: number) => {
     // Keep sliding the way it was going, fading out as it goes.
     setHeight(el?.offsetHeight ?? null);
     setPhase('fly');
@@ -267,6 +279,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       if (inToast(e.target)) return;
+      if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return; // the confirm dialog
       const t = e.target as Node | null;
       if (!t) return;
       if (panelRef.current?.contains(t) || ref.current?.contains(t)) return;
@@ -339,6 +352,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
     if (!menuOpen) return;
     const onDown = (e: PointerEvent) => {
       if (inToast(e.target)) return;
+      if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return; // the confirm dialog
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
     document.addEventListener('pointerdown', onDown, true);
@@ -447,7 +461,10 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                     )}
                     <button
                       type="button"
-                      onClick={clearAll}
+                      onClick={async () => {
+                        setMenuOpen(false);
+                        if (await confirmAction({ title: 'Clear all notifications?', description: 'Every notification will be removed. You can undo right after.', confirmLabel: 'Clear all' })) clearAll();
+                      }}
                       className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-red-500 hover:bg-surface-hover"
                     >
                       <Trash2 size={15} /> Clear all
@@ -534,9 +551,9 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                               </div>
                               <button
                                 type="button"
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  remove(i.id);
+                                  if (await confirmAction({ title: 'Delete this notification?', confirmLabel: 'Delete' })) remove(i.id);
                                 }}
                                 aria-label="Delete notification"
                                 className="hidden md:flex absolute right-3 bottom-2.5 h-7 w-7 items-center justify-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover hover:text-red-500 transition-opacity"
