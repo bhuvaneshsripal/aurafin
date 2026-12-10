@@ -3,6 +3,7 @@ import { usePinnedTooltip, isTouchDevice } from '../hooks/usePinnedTooltip';
 import PinnedChartTooltip from '../components/PinnedChartTooltip';
 import { isFullySold, computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioXirr, MIN_XIRR_DAYS } from '../utils/portfolioXirr';
+import { PERIOD_KEYS, computePeriodPnl, loadStartPrices, type PeriodKey } from '../utils/periodPnl';
 import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
 import { Link } from 'react-router-dom';
@@ -278,42 +279,37 @@ export default function Dashboard() {
     return [...byDate.values()].slice(-30);
   }, [snapshotsForTrend, activeProfileId, netWorthReady, householdNetWorth]);
 
-  // Net worth card period switcher (1W / 1M / 1Y): change vs the last saved snapshot on or before that
-  // many days ago, plus the line for that span. Needs saved history, so a period with none stays off.
+  // Net worth card period switcher (1W / 1M / 1Y): profit or loss over that span, worked out from each
+  // holding's real historical price and your buy / sell dates (see utils/periodPnl). It does not need
+  // saved snapshots, so it works from day one and for any profile.
+  const [startPricesTick, setStartPricesTick] = useState(0);
+  const periodHoldingsKey = useMemo(
+    () => portfolioPnl.holdings.filter((h) => h.kind === 'lot' && h.asset.symbol).map((h) => `${h.asset.id}:${h.remainingQty}:${h.sales.length}`).join('|'),
+    [portfolioPnl.holdings]
+  );
+  useEffect(() => {
+    if (!netWorthReady) return;
+    let alive = true;
+    void loadStartPrices(portfolioPnl.holdings).then(() => { if (alive) setStartPricesTick((n) => n + 1); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [netWorthReady, periodHoldingsKey]);
   const walletPeriods = useMemo(() => {
-    if (activeProfileId || !netWorthReady || privacyMode) return [];
-    const pts = new Map<string, number>();
-    for (const sn of [...snapshotsForTrend].sort((x, y) => x.date.localeCompare(y.date))) pts.set(sn.date, sn.netWorth);
-    const today = toIsoDate();
-    pts.set(today, householdNetWorth);
-    const series = [...pts.entries()];
-    const minus = (days: number) => {
-      const d = new Date(`${today}T12:00:00`);
-      d.setDate(d.getDate() - days);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    };
-    const out: { key: '1W' | '1M' | '1Y'; amount: string; percent: string; positive: boolean; trend: number[]; label?: string }[] = [];
-    for (const [key, days] of [['1W', 7], ['1M', 30], ['1Y', 365]] as const) {
-      const target = minus(days);
-      // Not enough saved history yet for the full span? Use the oldest saved day instead and say "since <date>".
-      const exact = [...series].reverse().find(([d]) => d <= target);
-      const base = exact ?? (series.length > 1 ? series[0] : undefined);
-      if (!base) continue;
-      const label = exact
-        ? undefined
-        : `since ${new Date(`${base[0]}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
-      const change = Math.round(householdNetWorth - base[1]);
+    if (!netWorthReady || privacyMode) return [];
+    const out: { key: PeriodKey; amount: string; percent: string; positive: boolean }[] = [];
+    for (const key of PERIOD_KEYS) {
+      const res = computePeriodPnl(portfolioPnl.holdings, key, (h) => resolveAssetValues(h.asset, livePrices, sipValues, liveGoldPricePerGram).currentPrice);
+      if (!res) continue;
       out.push({
         key,
-        amount: formatPreciseCurrency(Math.abs(change)).replace(/\.00$/, ''),
-        percent: formatPercentMagnitude(base[1] > 0 ? Math.abs(change / base[1]) * 100 : 0),
-        positive: change >= 0,
-        trend: series.filter(([d]) => d >= target).map(([, v]) => v),
-        label,
+        amount: formatPreciseCurrency(Math.abs(res.pnl)).replace(/\.00$/, ''),
+        percent: formatPercentMagnitude(Math.abs(res.percent)),
+        positive: res.pnl >= 0,
       });
     }
     return out;
-  }, [snapshotsForTrend, activeProfileId, netWorthReady, privacyMode, householdNetWorth]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portfolioPnl, netWorthReady, privacyMode, livePrices, sipValues, liveGoldPricePerGram, startPricesTick]);
 
   // XIRR: the annualised return on every dated buy, sale and installment, with today's value of
   // what is still held as the last flow. Built from the same P&L engine output as the cards above

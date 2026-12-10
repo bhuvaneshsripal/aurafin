@@ -14,8 +14,9 @@
     min-width: 0;
   }
 }
-/* Inter (the app's only typeface) is loaded by a <link> in index.html — a CSS
-   @import can't work here because Tailwind's layers precede it. */
+/* Google Sans Flex (the app's main typeface) is self-hosted and imported in
+   src/main.tsx. Inter is still loaded by a <link> in index.html and is the
+   fallback — a CSS @import can't work here because Tailwind's layers precede it. */
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -174,13 +175,13 @@
   /* ---- Typography --------------------------------------------------------
      One family. Numerics are Inter too, with tabular figures switched on by
      the .font-numeric utility below (not by a different typeface). */
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Google Sans Flex Variable", "Google Sans Flex", "Google Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-sans);
   --font-numeric: var(--font-sans);
   --font-hero-numeric: var(--font-sans);
   --font-luxury: var(--font-sans);
-  /* Net-worth wallet card only (Dashboard hero). Change this one line to swap its font. */
-  --font-wallet: "Google Sans Flex Variable", "Google Sans Flex", "Google Sans", "Product Sans", var(--font-sans);
+  /* Net-worth wallet card. Same family as the rest of the app now (see --font-sans). */
+  --font-wallet: var(--font-sans);
 
   /* Weight ladder: 400 body · 500 nav/labels/table · 600 headings/values ·
      700 major headings only. Anything that used `font-bold` now renders at
@@ -504,7 +505,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     font-family: var(--font-display);
   }
 
-  /* Wallet card only: Google Sans Flex, proportional figures (so "1" stays
+  /* Wallet card: Google Sans Flex, proportional figures (so "1" stays
      narrow like the reference) and no inherited tabular-nums. */
   .font-wallet {
     font-family: var(--font-wallet);

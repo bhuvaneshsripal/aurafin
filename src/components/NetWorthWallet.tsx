@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-// Self-hosted (vendored in src/assets/fonts) Google Sans Flex: imported here only, so it is used (and loaded) by the wallet alone.
-import '../assets/fonts/google-sans-flex/wght.css';
+// Google Sans Flex is now app-wide: self-hosted in src/assets/fonts and imported in src/main.tsx.
 import LoadingDots from './LoadingDots';
 import { TrendArrow } from './ui/DeltaChip';
 
@@ -394,10 +393,39 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               </div>
             </div>
 
-            {/* Gold card chip + wordmark */}
-            <div aria-hidden className="pointer-events-none absolute right-5 bottom-[54px] h-[30px] w-10 rounded-[6px]" style={{ background: 'linear-gradient(135deg,#E8D089,#B9993C)', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.2)' }}>
-              <span className="absolute inset-y-[5px] inset-x-[9px] rounded-[3px] border border-black/25" />
-            </div>
+            {/* Gold EMV / SIM-style chip: metallic gold plate with the etched contact pads and a soft shine. */}
+            <svg aria-hidden viewBox="0 0 46 36" className="pointer-events-none absolute right-5 bottom-[52px] h-[36px] w-[46px] drop-shadow-[0_1.5px_2px_rgba(80,55,10,0.35)]">
+              <defs>
+                <linearGradient id="chipGold" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#F6E6A6" />
+                  <stop offset="0.35" stopColor="#DDB95E" />
+                  <stop offset="0.65" stopColor="#B8902F" />
+                  <stop offset="1" stopColor="#E9CF86" />
+                </linearGradient>
+                <linearGradient id="chipPad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#F9EDB9" />
+                  <stop offset="0.5" stopColor="#E2C26B" />
+                  <stop offset="1" stopColor="#C49B3A" />
+                </linearGradient>
+                <linearGradient id="chipShine" x1="0" y1="0" x2="1" y2="0.4">
+                  <stop offset="0.3" stopColor="#fff" stopOpacity="0" />
+                  <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
+                  <stop offset="0.7" stopColor="#fff" stopOpacity="0" />
+                </linearGradient>
+                <clipPath id="chipClip"><rect x="0.5" y="0.5" width="45" height="35" rx="6.5" /></clipPath>
+              </defs>
+              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="url(#chipGold)" />
+              <g clipPath="url(#chipClip)" fill="none" stroke="#7A5A14" strokeOpacity="0.6" strokeWidth="0.9" strokeLinecap="round">
+                {/* contact segments */}
+                <path d="M0 12H16M0 18H16M0 24H16M30 12H46M30 18H46M30 24H46" />
+                <path d="M23 0V10M23 26V36" />
+                <path d="M16 12V5.5Q16 3.5 14 3.5H10M30 12V5.5Q30 3.5 32 3.5H36M16 24V30.5Q16 32.5 14 32.5H10M30 24V30.5Q30 32.5 32 32.5H36" strokeOpacity="0.35" />
+                <rect x="16" y="10" width="14" height="16" rx="3.2" fill="url(#chipPad)" />
+              </g>
+              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="url(#chipShine)" />
+              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="none" stroke="#7A5A14" strokeOpacity="0.55" />
+              <rect x="1.5" y="1.5" width="43" height="33" rx="5.6" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="0.7" />
+            </svg>
             <span aria-hidden className="pointer-events-none absolute right-5 bottom-[18px] text-[11px] font-semibold tracking-[0.3em] text-[#3f3006]/55">AURAFIN</span>
 
             {!loading && shownChange && (
