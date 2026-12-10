@@ -376,7 +376,7 @@ export default defineConfig({
         // Pre-cache the built app shell so opening the installed app is instant,
         // even offline. Firebase/auth calls always go to the network.
         importScripts: ['/notification-sw.js'],
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // xlsx is loaded on demand; /logo.png is a 1.5 MB master image that
         // nothing in the app references, so don't make every first-time
         // visitor download it in the background (it is still served normally).

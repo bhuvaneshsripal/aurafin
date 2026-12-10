@@ -9062,7 +9062,7 @@ function LiabilitiesTab({
 
       <TabNav tab={tab} setTab={setTab} />
 
-      <WorkingNotice>Liabilities is still being built, so some things may change or not work yet.</WorkingNotice>
+      <WorkingNotice id="liabilities">Liabilities is still being built, so some things may change or not work yet.</WorkingNotice>
 
       <Card padding="none" className="overflow-hidden">
         {liabilities.length === 0 ? (
@@ -10299,7 +10299,7 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   return (
     <PullToRefresh className="space-y-4">
       <PageHeader
-        title="Performs"
+        title="Performance"
         actions={<UpdatedStamp />}
         actionsInline
       />
@@ -10363,8 +10363,8 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
             </Card>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} emptyText="No holdings are up today." />
-              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} emptyText="No holdings are down today." />
+              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} emptyText="Nothing is up today." />
+              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} emptyText="Nothing is down today." />
             </div>
           )}
         </>

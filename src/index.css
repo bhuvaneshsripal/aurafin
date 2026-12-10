@@ -180,7 +180,7 @@
   --font-hero-numeric: var(--font-sans);
   --font-luxury: var(--font-sans);
   /* Net-worth wallet card only (Dashboard hero). Change this one line to swap its font. */
-  --font-wallet: "Google Sans Flex", "Google Sans", "Product Sans", var(--font-sans);
+  --font-wallet: "Google Sans Flex Variable", "Google Sans Flex", "Google Sans", "Product Sans", var(--font-sans);
 
   /* Weight ladder: 400 body · 500 nav/labels/table · 600 headings/values ·
      700 major headings only. Anything that used `font-bold` now renders at

@@ -1,16 +1,61 @@
-import { Construction } from 'lucide-react';
+import { useState } from 'react';
+import { Construction, X } from 'lucide-react';
 import { cn } from './cn';
 
-/** Soft amber note for pages that are still being built: "This page is in working process". */
+const KEY_PREFIX = 'aurafin.workingNotice.dismissedAt.';
+
+/**
+ * Start (local midnight) of the first Saturday strictly after `ts`.
+ * A notice dismissed on a Saturday therefore stays hidden until the next one.
+ */
+export function nextSaturdayStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  const daysAhead = (6 - d.getDay() + 7) % 7 || 7;
+  d.setDate(d.getDate() + daysAhead);
+  return d.getTime();
+}
+
+function isDismissed(id: string): boolean {
+  try {
+    const raw = localStorage.getItem(KEY_PREFIX + id);
+    if (!raw) return false;
+    const at = Number(raw);
+    if (!Number.isFinite(at)) return false;
+    return Date.now() < nextSaturdayStart(at);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Soft amber note for pages that are still being built: "This page is in working process".
+ * Can be closed with the X; it comes back every Saturday and can be closed again.
+ * Pass a unique `id` per page so each notice is dismissed on its own.
+ */
 export default function WorkingNotice({
+  id = 'default',
   title = 'This page is in working process',
   children = 'Some things here may change or not work yet.',
   className,
 }: {
+  id?: string;
   title?: string;
   children?: string;
   className?: string;
 }) {
+  const [hidden, setHidden] = useState(() => isDismissed(id));
+  if (hidden) return null;
+
+  const dismiss = () => {
+    try {
+      localStorage.setItem(KEY_PREFIX + id, String(Date.now()));
+    } catch {
+      /* storage blocked: still hide for this session */
+    }
+    setHidden(true);
+  };
+
   return (
     <div
       role="status"
@@ -20,10 +65,19 @@ export default function WorkingNotice({
       )}
     >
       <Construction size={20} className="mt-0.5 shrink-0" aria-hidden />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{title}</p>
         <p className="text-[13px] opacity-90">{children}</p>
       </div>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss notice"
+        title="Dismiss (shows again every Saturday)"
+        className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 opacity-70 transition hover:bg-amber-100 hover:opacity-100 dark:hover:bg-amber-500/20"
+      >
+        <X size={16} aria-hidden />
+      </button>
     </div>
   );
 }

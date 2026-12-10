@@ -71,12 +71,12 @@ export default function MiniPriceChart({
     };
   }, [load, range]);
 
-  // If loading fails and there is nothing to draw, keep the loading animation and quietly try again.
+  // If loading fails, never show an error: keep the loading animation (or the line already drawn) and quietly try again.
   useEffect(() => {
-    if (state !== 'failed' || history) return;
+    if (state !== 'failed') return;
     const id = window.setTimeout(() => void load(false), 5000);
     return () => window.clearTimeout(id);
-  }, [state, history, load]);
+  }, [state, load]);
 
   // A different stock starts from the 1D view.
   useEffect(() => {

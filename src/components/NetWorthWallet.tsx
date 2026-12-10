@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+// Self-hosted Google Sans Flex: imported here only, so it is used (and loaded) by the wallet alone.
+import '@fontsource-variable/google-sans-flex/wght.css';
 import LoadingDots from './LoadingDots';
 import { TrendArrow } from './ui/DeltaChip';
 
@@ -222,7 +224,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Profit / loss{includeSold ? ' · Realized' : ''}</span>
               <Dots active={2} color="#FFFFFF" />
             </div>
-            <div className="flex flex-1 flex-col items-center justify-center text-center">
+            <div className="flex flex-1 flex-col items-start justify-center text-left">
               <div className={`text-[34px] leading-[44px] font-medium tracking-[-0.02em] ${pnlTone}`}>
                 {loading ? <LoadingDots /> : pnl}
               </div>
@@ -248,7 +250,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Total invested{includeSold ? ' · incl. sold' : ''}</span>
               <Dots active={1} color="#073B4C" />
             </div>
-            <div className="flex flex-1 items-center justify-center text-center text-[34px] leading-[44px] font-medium tracking-[-0.02em]">
+            <div className="flex flex-1 items-center justify-start text-left text-[34px] leading-[44px] font-medium tracking-[-0.02em]">
               {loading ? <LoadingDots /> : invested}
             </div>
             <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#073B4C]/80 pb-1">
@@ -280,18 +282,18 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <Dots active={0} color="#4a3508" />
             </div>
 
-            <div className="flex flex-1 flex-col items-center justify-center text-center">
+            <div className="flex flex-1 flex-col items-start justify-center text-left">
               <div className="text-[40px] leading-[48px] font-medium tracking-[-0.02em] animate-value-in">
                 {loading ? <LoadingDots /> : emptyHint ?? netWorth}
               </div>
-              <div className="mt-0.5 min-h-[20px] text-[13px] text-[#4a3508]/75">
-                {!loading && dayChange && (
+              {!loading && dayChange && (
+                <div className="mt-0.5 min-h-[20px] text-[13px] text-[#4a3508]/75">
                   <span className="inline-flex items-center gap-1.5">
                     <TrendArrow up={dayChange.positive} />
                     {dayChange.amount} today
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
