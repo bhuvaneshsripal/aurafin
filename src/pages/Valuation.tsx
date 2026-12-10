@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Loader2, ChevronDown, X, Star } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, Loader2, ChevronDown, X, Star, ArrowUpRight } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Button, Input, CardSkeleton, Badge, RequiredMark, cn } from '../components/ui';
 import ValuationBar from '../components/ValuationBar';
 import ValuationWatchlist, { readWatchlist, writeWatchlist, cleanWatchlist, type WatchItem } from '../components/ValuationWatchlist';
@@ -60,6 +61,7 @@ const monthYear = (iso: string) => {
 const LEVEL_COLOR = { X: '#2b5fd9', 'X/2': '#0b8a6a', 'X/3': '#a8571c' } as const;
 
 export default function Valuation() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [exchange, setExchange] = useState<Exchange>('NSE');
   const isUS = exchange === 'US';
@@ -214,10 +216,14 @@ export default function Valuation() {
     setListOpen(false);
     setLoading(true);
     setError(null);
+    // Opening a stock (from the watchlist, a recent chip or search) happens on this same page, so the app would keep the
+    // old scroll depth and land in the middle. Always start the new valuation at the top.
+    window.scrollTo({ top: 0, behavior: 'instant' });
     try {
       const d = await fetchFundamentals(symbol, ex);
       if (id !== reqId.current) return;
       setData(d);
+      requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       setHistory((prev) => {
         const next = [{ symbol: d.symbol, name: d.name ?? d.symbol, exchange: ex }, ...prev.filter((h) => !(h.symbol === d.symbol && h.exchange === ex))].slice(0, HISTORY_MAX);
         persistHistory(next);
@@ -521,6 +527,24 @@ export default function Valuation() {
           <div className="flex gap-2 shrink-0">
             <Button onClick={() => query.trim() && load(query.trim())} loading={loading} className="flex-1 sm:flex-none">Get valuation</Button>
             {started && <Button variant="secondary" onClick={reset} className="flex-1 sm:flex-none">Reset</Button>}
+            {data && (
+              <button
+                type="button"
+                aria-label={`Open ${data.name ?? data.symbol} stock page`}
+                title="Open stock page"
+                onClick={() => {
+                  const us = exchange === 'US';
+                  const base = data.symbol.replace(/\.(NS|BO)$/i, '');
+                  const sym = us ? base : `${base}${exchange === 'BSE' ? '.BO' : '.NS'}`;
+                  navigate(
+                    `/stock?symbol=${encodeURIComponent(sym)}&market=${us ? 'US' : 'IN'}&name=${encodeURIComponent(data.name ?? base)}&ex=${encodeURIComponent(us ? 'US market' : exchange)}`
+                  );
+                }}
+                className="tap-scale group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-brand-700 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white dark:text-brand-300"
+              >
+                <ArrowUpRight size={20} strokeWidth={2.25} className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </button>
+            )}
           </div>
         </div>
         {/* Recent stocks: tap one to reload it, no list to open. */}

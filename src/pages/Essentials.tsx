@@ -32,6 +32,7 @@ import type { Goal } from '../types';
 import { formatCurrency, hideNumber } from '../utils/privateFormat';
 import CurrencySelect from '../components/CurrencySelect';
 import { useUrlTab } from '../hooks/useUrlTab';
+import { useSwipeTabs } from '../hooks/useSwipeTabs';
 import { inputClasses, RequiredMark } from '../components/ui';
 import { PageHeader, Tabs, ProgressRing, EmptyState, Button, Card } from '../components/ui';
 import { toast } from '../store/toastStore';
@@ -48,6 +49,7 @@ function scoreTone(score: number) {
 
 export default function Essentials() {
   const [tab, setTab] = useUrlTab<Tab>(['health', 'goals'], 'health');
+  const { slideCls } = useSwipeTabs<Tab>(['health', 'goals'], tab, setTab);
 
   return (
     <div className="space-y-5">
@@ -62,7 +64,9 @@ export default function Essentials() {
         ]}
       />
 
-      {tab === 'health' ? <HealthCheck /> : <GoalsTab />}
+      <div key={tab} className={slideCls}>
+        {tab === 'health' ? <HealthCheck /> : <GoalsTab />}
+      </div>
     </div>
   );
 }
@@ -705,9 +709,6 @@ function GoalsTab() {
                         </div>
                       )}
                     </>
-                  )}
-                  {!plan && !achieved && (
-                    <p className="text-xs text-faint">Add a target date (Edit) to see how much to save each month.</p>
                   )}
                   {status && (
                     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}>

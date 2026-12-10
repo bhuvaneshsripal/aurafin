@@ -897,15 +897,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 /* Watchlist tabs: switching tab (swipe, tap or arrow) slides the content in from the side it lives on. */
 @keyframes tab-slide-next {
-  from { opacity: 0; transform: translate3d(36px, 0, 0); }
+  from { opacity: 0; transform: translate3d(48px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes tab-slide-prev {
-  from { opacity: 0; transform: translate3d(-36px, 0, 0); }
+  from { opacity: 0; transform: translate3d(-48px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.animate-tab-slide-next { animation: tab-slide-next 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.animate-tab-slide-prev { animation: tab-slide-prev 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-tab-slide-next { animation: tab-slide-next 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-tab-slide-prev { animation: tab-slide-prev 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
 /* Exit counterparts for dialogs, panels and sheets: clicking an item plays
    the "-in" animation, closing it plays the matching "-out" before unmount

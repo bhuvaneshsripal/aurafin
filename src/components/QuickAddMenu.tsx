@@ -67,14 +67,15 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
   const navigate = useNavigate();
 
   useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: Event) => {
       if (inToast(e.target)) return;
       const t = e.target as Node;
       if (ref.current?.contains(t) || fanRef.current?.contains(t)) return;
       setMenuOpen(false);
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    const evs = ['pointerdown', 'touchstart', 'mousedown'] as const;
+    evs.forEach((ev) => document.addEventListener(ev, onClickOutside as EventListener, true));
+    return () => evs.forEach((ev) => document.removeEventListener(ev, onClickOutside as EventListener, true));
   }, []);
 
   // Header fan: Escape or a resize/rotation closes it (the arc is laid out

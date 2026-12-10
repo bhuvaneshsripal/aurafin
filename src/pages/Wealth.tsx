@@ -1,3 +1,4 @@
+import WorkingNotice from '../components/ui/WorkingNotice';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { createPortal } from 'react-dom';
@@ -9060,6 +9061,8 @@ function LiabilitiesTab({
       />
 
       <TabNav tab={tab} setTab={setTab} />
+
+      <WorkingNotice>Liabilities is still being built, so some things may change or not work yet.</WorkingNotice>
 
       <Card padding="none" className="overflow-hidden">
         {liabilities.length === 0 ? (

@@ -28,12 +28,13 @@ export default function ProfileSwitcher({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: Event) => {
       if (inToast(e.target)) return;
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    const evs = ['pointerdown', 'touchstart', 'mousedown'] as const;
+    evs.forEach((ev) => document.addEventListener(ev, onClickOutside as EventListener, true));
+    return () => evs.forEach((ev) => document.removeEventListener(ev, onClickOutside as EventListener, true));
   }, []);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? null;

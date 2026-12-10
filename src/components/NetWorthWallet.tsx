@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import LoadingDots from './LoadingDots';
 import { TrendArrow } from './ui/DeltaChip';
@@ -52,34 +52,8 @@ const POSE = [
   { y: 34, s: 0.88, z: 10 },
 ] as const;
 
-/** Smooth line through the points (Catmull-Rom → cubic Bézier), drawn in a 300×40 box. */
-function trendPath(values: number[], w = 300, h = 40, pad = 4): string | null {
-  const v = values.filter((n) => Number.isFinite(n));
-  if (v.length < 2) return null;
-  const min = Math.min(...v);
-  const max = Math.max(...v);
-  const span = max - min || 1;
-  const pts = v.map((n, i) => [
-    (i / (v.length - 1)) * w,
-    pad + (1 - (n - min) / span) * (h - pad * 2),
-  ]);
-  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] ?? p2;
-    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
-    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
-    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
-    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
-  }
-  return d;
-}
-
 export default function NetWorthWallet(props: NetWorthWalletProps) {
-  const { loading, netWorth, dayChange, trend, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
+  const { loading, netWorth, dayChange, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
 
   const [active, setActive] = useState(0);
   // The cards that are currently sinking to the back, each animated on its own. It is a list (not a single
@@ -202,9 +176,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(active + 1); }
   };
 
-  const path = useMemo(() => trendPath(trend ?? []), [trend]);
-  const hasTrend = !!path;
-
+  
   const pnlTone = pnlNeutral ? 'text-white' : pnlPositive ? 'text-[#86efac]' : 'text-[#fca5a5]';
 
   const cardStyle = (i: number): CSSProperties => {
@@ -286,7 +258,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
         </div>
 
         {/* ───────── 1 · Net worth (front) ───────── */}
-        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#F3E3C3 0%,#E6C98F 100%)', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
+        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: '#EBD3A0', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
           <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
             <div className="flex items-center justify-between text-[13px] font-medium text-[#4a3508]/80">
               <span className="inline-flex items-center gap-0.5">
@@ -303,45 +275,20 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                   </button>
                 )}
               </span>
-              <span className="flex items-center gap-2">
-                <Dots active={0} color="#4a3508" />
-                <span className="text-[13px]">Assets · Liabilities</span>
-              </span>
+              <Dots active={0} color="#4a3508" />
             </div>
 
-            <div className="mt-2 font-numeric text-[38px] leading-[48px] font-semibold tracking-[-0.02em] animate-value-in">
+            <div className="mt-auto font-numeric text-[40px] leading-[48px] font-semibold tracking-[-0.02em] animate-value-in">
               {loading ? <LoadingDots /> : emptyHint ?? netWorth}
             </div>
 
-            {!loading && dayChange && (
-              <div className="mt-0.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#4a3508]/10 px-3 py-1 text-[13px] font-medium font-numeric">
-                <TrendArrow up={dayChange.positive} />
-                {dayChange.amount} ({dayChange.percent}) today
-              </div>
-            )}
-
-            <div className="relative mt-1 mb-3 flex-1 min-h-0 pl-[58px] pr-1">
-              {hasTrend && !loading && (
-                <svg viewBox="0 0 300 40" preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden>
-                  <path
-                    key={path}
-                    d={path!}
-                    pathLength={1}
-                    fill="none"
-                    stroke="#4a3508"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    vectorEffect="non-scaling-stroke"
-                    className="wallet-line"
-                  />
-                </svg>
+            <div className="mt-0.5 mb-1 min-h-[20px] text-[13px] font-numeric text-[#4a3508]/75">
+              {!loading && dayChange && (
+                <span className="inline-flex items-center gap-1.5">
+                  <TrendArrow up={dayChange.positive} />
+                  {dayChange.amount} today
+                </span>
               )}
-            </div>
-
-            <div className="flex items-center justify-between text-[13px] text-[#4a3508]/85">
-              <span>Invested <b className="font-semibold text-[#4a3508]">{investedCompact}</b></span>
-              <span>P&amp;L <b className="font-semibold text-[#4a3508]">{pnlCompact}</b></span>
-              <span>XIRR <b className="font-semibold text-[#4a3508]">{xirr}</b></span>
             </div>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import WorkingNotice from '../../components/ui/WorkingNotice';
 import { useMemo, useState } from 'react';
 import { hideNumber } from '../../utils/privateFormat';
 import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown, AlertTriangle, Sparkles, X } from 'lucide-react';
@@ -219,6 +220,7 @@ export default function InsightsTab() {
 
   return (
     <div className="space-y-4">
+      <WorkingNotice>Insights is still being built, so some numbers and charts may change or not work yet.</WorkingNotice>
       {/* Month stepper */}
       <div className="flex items-center justify-center gap-4">
         <button

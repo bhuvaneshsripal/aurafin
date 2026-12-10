@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Check,
 } from 'lucide-react';
+import WorkingNotice from '../../components/ui/WorkingNotice';
 import { useBudgetStore } from '../../store/budgetStore';
 import { useTransactionsStore } from '../../store/transactionsStore';
 import { useAuthStore } from '../../store/authStore';
@@ -410,6 +411,7 @@ export default function BudgetTab() {
 
   return (
     <div className="space-y-4">
+      <WorkingNotice>Budget is still being built, so some things may change or not work yet.</WorkingNotice>
       <div className="flex items-center justify-center gap-4">
         <button
           onClick={() => setMonth((m) => shiftMonth(m, -1))}

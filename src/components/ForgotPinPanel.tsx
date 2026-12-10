@@ -11,10 +11,16 @@ export default function ForgotPinPanel({ onBack }: { onBack: () => void }) {
   const [cooldown, setCooldown] = useState(0);
   const startedRef = useRef(false);
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const runRef = useRef(0);
+
   const send = useCallback(async () => {
+    const run = ++runRef.current;
     setError('');
     setState('sending');
     const res = await sendPinResetLink();
+    if (run !== runRef.current) return; // a newer attempt has taken over
     if (res.ok) {
       setMaskedEmail(res.email ?? 'your email');
       setCooldown(res.cooldown ?? 60);
@@ -29,6 +35,20 @@ export default function ForgotPinPanel({ onBack }: { onBack: () => void }) {
     if (startedRef.current) return;
     startedRef.current = true;
     void send();
+  }, [send]);
+
+  // Coming back to the app (e.g. after opening the Mail app) while it still says "Sending email…":
+  // ask again. The server never sends a second email inside the cooldown, it just confirms the first one.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && stateRef.current === 'sending' && startedRef.current) void send();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [send]);
 
   useEffect(() => {

@@ -43,6 +43,8 @@ interface ModalProps {
   /** Centered dialog only: set false so clicking the dimmed area outside does NOT close it
    *  (forms where a stray click would lose what was typed). X, Escape and Back still close. */
   closeOnBackdrop?: boolean;
+  /** Centered dialog only: always draw the box in the dark theme, whatever the app theme is. */
+  dark?: boolean;
 }
 
 /** True on phone-width screens; follows rotation/resize. */
@@ -293,6 +295,7 @@ export default function Modal({
   fullScreenOnMobile = false,
   flush = false,
   closeOnBackdrop = true,
+  dark = false,
 }: ModalProps) {
   const isMobile = useIsMobile();
   const barsBottom = useBarsBottom(open && fullScreenOnMobile && isMobile);
@@ -384,7 +387,7 @@ export default function Modal({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`${closing ? 'animate-menu-out' : 'animate-dialog-in'} bg-surface border border-line shadow-xl w-full ${widthClassName} max-h-[88dvh] max-h-[88vh] flex flex-col`}
+        className={`${closing ? 'animate-menu-out' : 'animate-dialog-in'} ${dark ? 'dark ' : ''}bg-surface border border-line shadow-xl w-full ${widthClassName} max-h-[88dvh] max-h-[88vh] flex flex-col`}
         style={{
           borderRadius: 'var(--radius-modal)',
           transformOrigin: 'center',

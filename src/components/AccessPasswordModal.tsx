@@ -43,7 +43,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Enter password">
+    <Modal open={open} onClose={onClose} title="Enter password" dark>
       <div className="login-modal-body">
         <p className="text-ink-2 text-[0.875em] mb-[1em]">{contactOnly ? 'Sign-up needs an access password. Enter it below, or tap Contact us to get access.' : 'Enter the access password to continue.'}</p>
         <form
@@ -61,7 +61,6 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              autoFocus
               placeholder=" "
               value={value}
               onChange={(e) => {

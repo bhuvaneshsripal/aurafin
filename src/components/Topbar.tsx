@@ -42,14 +42,15 @@ export default function Topbar() {
   const mobileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: Event) => {
       if (inToast(e.target)) return;
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
       if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) setMobileMenuOpen(false);
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    const evs = ['pointerdown', 'touchstart', 'mousedown'] as const;
+    evs.forEach((ev) => document.addEventListener(ev, onClickOutside as EventListener, true));
+    return () => evs.forEach((ev) => document.removeEventListener(ev, onClickOutside as EventListener, true));
   }, []);
 
   const initial = (user?.displayName ?? user?.email ?? 'A').charAt(0).toUpperCase();

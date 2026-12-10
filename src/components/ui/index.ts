@@ -18,6 +18,7 @@ export { default as Sparkline } from './Sparkline';
 export { default as ProgressRing } from './ProgressRing';
 export { default as ConcentricRings } from './ConcentricRings';
 export type { RingItem } from './ConcentricRings';
+export { default as WorkingNotice } from './WorkingNotice';
 export { default as StaleBanner, timeAgo } from './StaleBanner';
 export { default as LastUpdated } from './LastUpdated';
 export { Table, TableContainer, THead, TBody, Th, Tr, Td } from './Table';

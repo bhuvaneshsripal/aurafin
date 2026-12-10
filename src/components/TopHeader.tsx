@@ -105,14 +105,35 @@ export default function TopHeader() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePrivacy]);
 
+  // Tap / click anywhere outside an open menu closes it straight away. Listens in the capture phase to
+  // pointer, touch, mouse and click events (so a page element that stops propagation, or a phone that
+  // skips the mouse events, can't leave the pop-up stuck open). Esc, window blur and rotating also close it.
   useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
-      if (inToast(e.target)) return;
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
-      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) setMobileMenuOpen(false);
+    const closeAll = () => {
+      setProfileOpen(false);
+      setMobileMenuOpen(false);
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    const onOutside = (e: Event) => {
+      if (inToast(e.target)) return;
+      const t = e.target as Node | null;
+      if (profileRef.current && !profileRef.current.contains(t)) setProfileOpen(false);
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(t)) setMobileMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    const opts = { capture: true } as const;
+    const events = ['pointerdown', 'touchstart', 'mousedown', 'click'] as const;
+    events.forEach((ev) => document.addEventListener(ev, onOutside, opts));
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('blur', closeAll);
+    window.addEventListener('resize', closeAll);
+    return () => {
+      events.forEach((ev) => document.removeEventListener(ev, onOutside, opts));
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', closeAll);
+      window.removeEventListener('resize', closeAll);
+    };
   }, []);
 
   // Close whichever dropdown is open as soon as the page is scrolled. Scroll
