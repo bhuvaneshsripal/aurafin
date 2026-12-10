@@ -60,21 +60,23 @@ export default function WorkingNotice({
     <div
       role="status"
       className={cn(
-        'flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200',
+        'flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200',
         className
       )}
     >
-      <Construction size={20} className="mt-0.5 shrink-0" aria-hidden />
+      <Construction size={20} className="shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="text-[13px] opacity-90">{children}</p>
+        <p className="text-[13px]">
+          <span className="text-sm font-semibold">{title}</span>
+          <span className="opacity-90"> — {children}</span>
+        </p>
       </div>
       <button
         type="button"
         onClick={dismiss}
         aria-label="Dismiss notice"
         title="Dismiss (shows again every Saturday)"
-        className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 opacity-70 transition hover:bg-amber-100 hover:opacity-100 dark:hover:bg-amber-500/20"
+        className="-mr-1 shrink-0 rounded-lg p-1.5 opacity-70 transition hover:bg-amber-100 hover:opacity-100 dark:hover:bg-amber-500/20"
       >
         <X size={16} aria-hidden />
       </button>

@@ -27,7 +27,7 @@
          @import): Tailwind emits its layers first, which pushes an @import
          out of legal position, so the browser silently drops it. Weights
          400–700 only; the optical-size axis gives small UI text its own cut. -->
-    <!-- Google Sans Flex (wallet only) is self-hosted via @fontsource-variable, imported in NetWorthWallet.tsx. -->
+    <!-- Google Sans Flex (wallet only) is self-hosted via @fontsource-variable, vendored in src/assets/fonts and imported in NetWorthWallet.tsx. -->
     <!-- Playfair Display: premium serif reserved for the "Aurafin" wordmark
          (via the .font-luxury utility / --font-luxury token), so the brand
          name reads as upscale next to the plain Inter UI around it. -->

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-// Self-hosted Google Sans Flex: imported here only, so it is used (and loaded) by the wallet alone.
-import '@fontsource-variable/google-sans-flex/wght.css';
+// Self-hosted (vendored in src/assets/fonts) Google Sans Flex: imported here only, so it is used (and loaded) by the wallet alone.
+import '../assets/fonts/google-sans-flex/wght.css';
 import LoadingDots from './LoadingDots';
 import { TrendArrow } from './ui/DeltaChip';
 
@@ -20,6 +20,15 @@ export interface WalletDayChange {
   positive: boolean;
 }
 
+/** Change over a longer span (from saved snapshots), for the 1W / 1M / 1Y switcher. */
+export interface WalletPeriod extends WalletDayChange {
+  key: '1W' | '1M' | '1Y';
+  /** Caption instead of "this week / month / year", e.g. "since 8 Dec" when history is shorter than the span. */
+  label?: string;
+  /** Net worth values (oldest first) over that span, for the line. */
+  trend?: number[];
+}
+
 export interface NetWorthWalletProps {
   loading?: boolean;
   netWorth: string;
@@ -27,6 +36,8 @@ export interface NetWorthWalletProps {
   dayChange?: WalletDayChange | null;
   /** Recent net worth values (oldest first) for the line under the number. */
   trend?: number[];
+  /** 1W / 1M / 1Y changes. A period that is missing here is shown dimmed and can't be picked. */
+  periods?: WalletPeriod[];
   invested: string;
   investedCompact: string;
   pnl: string;
@@ -47,6 +58,17 @@ export interface NetWorthWalletProps {
 const CARD_COUNT = 3;
 const LEAVE_MS = 760;
 
+/** Little stars that rise through the middle of the front card (x = position across, s = size px, d = start delay s). */
+const WALLET_STARS = [
+  { x: '42%', s: 10, d: 0.0 },
+  { x: '50%', s: 15, d: 0.12 },
+  { x: '58%', s: 9, d: 0.25 },
+  { x: '46%', s: 7, d: 0.38 },
+  { x: '54%', s: 12, d: 0.5 },
+  { x: '38%', s: 8, d: 0.18 },
+  { x: '62%', s: 8, d: 0.32 },
+] as const;
+
 /** Resting pose of a card by how far back it is in the stack (0 = front). */
 const POSE = [
   { y: 0, s: 1, z: 30 },
@@ -55,9 +77,18 @@ const POSE = [
 ] as const;
 
 export default function NetWorthWallet(props: NetWorthWalletProps) {
-  const { loading, netWorth, dayChange, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
+  const { loading, netWorth, dayChange, periods, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
 
   const [active, setActive] = useState(0);
+  // Which span the front card shows: 1D (today) or one of the saved-history periods.
+  const [period, setPeriod] = useState<'1D' | '1W' | '1M' | '1Y'>('1D');
+  const periodData = period === '1D' ? null : periods?.find((x) => x.key === period) ?? null;
+  const shownChange: WalletDayChange | null | undefined = periodData ?? (period === '1D' ? dayChange : null);
+  const shownLabel = periodData ? periodData.label ?? ({ '1W': 'this week', '1M': 'this month', '1Y': 'this year' } as const)[periodData.key] : 'today';
+  // A span can be picked only when it has data (1D needs today's move; the rest need saved history).
+  const hasPeriod = (k: '1D' | '1W' | '1M' | '1Y') => (k === '1D' ? !!dayChange : !!periods?.find((x) => x.key === k));
+  // Card mood: a faint green when the span is up, a faint rose when it is down, plain gold otherwise.
+  const mood: 'up' | 'down' | 'flat' = loading || !shownChange ? 'flat' : shownChange.positive ? 'up' : 'down';
   // The cards that are currently sinking to the back, each animated on its own. It is a list (not a single
   // card) so you can swipe again straight away, without waiting for the previous card to land.
   const [leaving, setLeaving] = useState<number[]>([]);
@@ -201,15 +232,15 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // "Include sold" is on: the stack is replaced by ONE card that shows only the realized profit / loss.
   // The same arrow (now pointing up) brings the normal three-card wallet back.
   if (includeSold) {
-    const tone = loading || pnlNeutral ? 'text-[#4a3508]' : pnlPositive ? 'text-[#15803d]' : 'text-[#b42318]';
+    const tone = loading || pnlNeutral ? 'text-white' : pnlPositive ? 'text-[#86efac]' : 'text-[#fca5a5]';
     return (
       <div className="font-wallet relative isolate z-10" style={{ height: 212 }}>
         <div
           className="absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden"
-          style={{ background: '#EBD3A0', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }}
+          style={{ background: 'linear-gradient(135deg,#0B0F0E 0%,#1C2523 55%,#34403C 100%)', boxShadow: '0 10px 24px rgb(20 30 26 / 0.38)' }}
         >
-          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
-            <div className="flex items-center text-[13px] font-medium text-[#4a3508]/80">
+          <div className="relative h-full p-5 text-[#FFFFFF] flex flex-col">
+            <div className="flex items-center text-[13px] font-medium text-[#FFFFFF]/70">
               <span className="inline-flex items-center gap-0.5">
                 Realized profit / loss
                 {onToggleSold && (
@@ -218,7 +249,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                     onClick={onToggleSold}
                     aria-pressed
                     aria-label="Show current values"
-                    className="-my-1 ml-0.5 rounded-md p-1 text-[#4a3508]/80 hover:bg-black/5"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#FFFFFF]/70 hover:bg-white/10"
                   >
                     <ChevronDown size={15} className="rotate-180 transition-transform" />
                   </button>
@@ -230,8 +261,8 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                 {loading ? <LoadingDots /> : pnl}
               </div>
             </div>
-            <div className="mt-auto flex items-center text-[12.5px] text-[#4a3508]/80 pb-1">
-              <span>Net worth incl. sold <b className="font-semibold text-[#4a3508]">{netWorth}</b></span>
+            <div className="mt-auto flex items-center text-[12.5px] text-[#FFFFFF]/80 pb-1">
+              <span>Net worth incl. sold <b className="font-semibold text-[#FFFFFF]">{netWorth}</b></span>
             </div>
           </div>
         </div>
@@ -303,9 +334,23 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
         </div>
 
         {/* ───────── 1 · Net worth (front) ───────── */}
-        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: '#EBD3A0', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
-          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#4a3508]/80">
+        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#E9CF9F 0%,#CFDCA6 100%)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.5), 0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
+          {/* Mood tint: fades in over the gold, so the card never jumps between colours. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 transition-opacity duration-500" style={{ opacity: mood === 'down' ? 1 : 0, background: 'linear-gradient(135deg,#EBD3A0 0%,#E9C4B0 100%)' }} />
+          {/* Diagonal card shine */}
+          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.35) 48%, transparent 56%)' }} />
+          {/* Glow: a soft light + little stars rise from the bottom to the top through the middle, every 5 seconds.
+              Only mounted once the value is on screen (not loading) and while this card is in front, so the loop restarts fresh each time it comes back. */}
+          {active === 0 && !loading && !emptyHint && (
+            <div aria-hidden className="wallet-glow absolute inset-0 overflow-hidden">
+              <span className="wallet-glow-beam" />
+              {WALLET_STARS.map((st, i) => (
+                <span key={i} className="wallet-glow-star" style={{ '--x': st.x, '--s': `${st.s}px`, '--d': `${st.d}s` } as CSSProperties} />
+              ))}
+            </div>
+          )}
+          <div className="relative h-full p-5 text-[#3f3006] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#3f3006]/85">
               <span className="inline-flex items-center gap-0.5">
                 Net worth{includeSold ? ' · incl. sold' : ''}
                 {onToggleSold && (
@@ -314,26 +359,59 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                     onClick={onToggleSold}
                     aria-pressed={!!includeSold}
                     aria-label={includeSold ? 'Show current values' : 'Include sold investments'}
-                    className="-my-1 ml-0.5 rounded-md p-1 text-[#4a3508]/80 hover:bg-black/5"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#3f3006]/85 hover:bg-black/5"
                   >
                     <ChevronDown size={15} className={`transition-transform ${includeSold ? 'rotate-180' : ''}`} />
                   </button>
                 )}
               </span>
-              <Dots active={0} color="#4a3508" />
+              {/* Period switcher: 1D / 1W / 1M / 1Y, compact, where the pager dots used to be. */}
+              <div role="group" aria-label="Change period" className="inline-flex w-fit items-center gap-0.5 rounded-full bg-white/35 p-0.5">
+                {(['1D', '1W', '1M', '1Y'] as const).map((k) => {
+                  const enabled = hasPeriod(k);
+                  const selected = period === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      disabled={!enabled}
+                      aria-pressed={selected}
+                      onClick={() => setPeriod(k)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none transition-colors ${
+                        selected ? 'bg-white text-[#3f3006] shadow-sm' : 'text-[#3f3006]/70 hover:bg-white/30'
+                      } ${enabled ? '' : 'cursor-not-allowed opacity-40 hover:bg-transparent'}`}
+                    >
+                      {k}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex flex-1 flex-col items-start justify-center text-left">
-              <div className="text-[40px] leading-[48px] font-medium tracking-[-0.02em] animate-value-in">
-                {loading ? <LoadingDots /> : emptyHint ?? netWorth}
+              <div className="text-[46px] leading-[52px] font-light tracking-[-0.03em] animate-value-in">
+                {loading ? <LoadingDots /> : emptyHint ?? <BigAmount value={netWorth} />}
               </div>
             </div>
-            {!loading && dayChange && (
-              <div className="mt-auto flex items-center text-[12.5px] text-[#4a3508]/80 pb-1">
-                <span className="inline-flex items-center gap-1.5">
-                  <TrendArrow up={dayChange.positive} />
-                  {dayChange.amount} today
+
+            {/* Gold card chip + wordmark */}
+            <div aria-hidden className="pointer-events-none absolute right-5 bottom-[54px] h-[30px] w-10 rounded-[6px]" style={{ background: 'linear-gradient(135deg,#E8D089,#B9993C)', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.2)' }}>
+              <span className="absolute inset-y-[5px] inset-x-[9px] rounded-[3px] border border-black/25" />
+            </div>
+            <span aria-hidden className="pointer-events-none absolute right-5 bottom-[18px] text-[11px] font-semibold tracking-[0.3em] text-[#3f3006]/55">AURAFIN</span>
+
+            {!loading && shownChange && (
+              <div className="mt-auto flex items-center gap-2.5 text-[13px] text-[#6b5d3a] pb-1">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap bg-white/45 ${
+                    shownChange.positive ? 'text-[#1b7a34]' : 'text-[#b42318]'
+                  }`}
+                >
+                  <TrendArrow up={shownChange.positive} />
+                  {shownChange.amount}
+                  <span className="hidden min-[370px]:inline"> · {shownChange.percent}</span>
                 </span>
+                <span className="whitespace-nowrap py-1">{shownLabel}</span>
               </div>
             )}
           </div>
@@ -350,17 +428,28 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   );
 }
 
-/** ● ○ ○ pager — the filled dot is the card in front. */
-function Dots({ active, color = '#FFFFFF' }: { active: number; color?: string }) {
+/** ● ○ ○ pager — the filled dot is the card in front (`pill` stretches it into a capsule). */
+function Dots({ active, color = '#FFFFFF', pill = false }: { active: number; color?: string; pill?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5" aria-hidden>
       {Array.from({ length: CARD_COUNT }, (_, i) => (
         <span
           key={i}
-          className="h-2.5 w-2.5 rounded-full border-[1.5px] transition-colors"
+          className={`h-2.5 rounded-full border-[1.5px] transition-all ${pill && i === active ? 'w-5' : 'w-2.5'}`}
           style={{ borderColor: color, backgroundColor: i === active ? color : 'transparent' }}
         />
       ))}
     </span>
+  );
+}
+
+/** "₹1,08,938" with a smaller, raised, softer ₹. Anything else (e.g. privacy dots) is shown as is. */
+function BigAmount({ value }: { value: string }) {
+  if (!value.startsWith('₹')) return <>{value}</>;
+  return (
+    <>
+      <span className="mr-0.5 align-[0.42em] text-[0.58em] opacity-70">₹</span>
+      {value.slice(1)}
+    </>
   );
 }

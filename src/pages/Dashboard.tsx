@@ -278,6 +278,43 @@ export default function Dashboard() {
     return [...byDate.values()].slice(-30);
   }, [snapshotsForTrend, activeProfileId, netWorthReady, householdNetWorth]);
 
+  // Net worth card period switcher (1W / 1M / 1Y): change vs the last saved snapshot on or before that
+  // many days ago, plus the line for that span. Needs saved history, so a period with none stays off.
+  const walletPeriods = useMemo(() => {
+    if (activeProfileId || !netWorthReady || privacyMode) return [];
+    const pts = new Map<string, number>();
+    for (const sn of [...snapshotsForTrend].sort((x, y) => x.date.localeCompare(y.date))) pts.set(sn.date, sn.netWorth);
+    const today = toIsoDate();
+    pts.set(today, householdNetWorth);
+    const series = [...pts.entries()];
+    const minus = (days: number) => {
+      const d = new Date(`${today}T12:00:00`);
+      d.setDate(d.getDate() - days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const out: { key: '1W' | '1M' | '1Y'; amount: string; percent: string; positive: boolean; trend: number[]; label?: string }[] = [];
+    for (const [key, days] of [['1W', 7], ['1M', 30], ['1Y', 365]] as const) {
+      const target = minus(days);
+      // Not enough saved history yet for the full span? Use the oldest saved day instead and say "since <date>".
+      const exact = [...series].reverse().find(([d]) => d <= target);
+      const base = exact ?? (series.length > 1 ? series[0] : undefined);
+      if (!base) continue;
+      const label = exact
+        ? undefined
+        : `since ${new Date(`${base[0]}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+      const change = Math.round(householdNetWorth - base[1]);
+      out.push({
+        key,
+        amount: formatPreciseCurrency(Math.abs(change)).replace(/\.00$/, ''),
+        percent: formatPercentMagnitude(base[1] > 0 ? Math.abs(change / base[1]) * 100 : 0),
+        positive: change >= 0,
+        trend: series.filter(([d]) => d >= target).map(([, v]) => v),
+        label,
+      });
+    }
+    return out;
+  }, [snapshotsForTrend, activeProfileId, netWorthReady, privacyMode, householdNetWorth]);
+
   // XIRR: the annualised return on every dated buy, sale and installment, with today's value of
   // what is still held as the last flow. Built from the same P&L engine output as the cards above
   // (sold holdings included, so it is the lifetime return, not only the return on what is left).
@@ -532,6 +569,7 @@ export default function Dashboard() {
                   : null
               }
               trend={hasWealth && !privacyMode ? netWorthTrend : []}
+              periods={hasWealth ? walletPeriods : []}
               invested={money(hasWealth ? investedShown : 0)}
               investedCompact={privacyMode ? '••••' : formatAxisAmount(hasWealth ? investedShown : 0)}
               pnl={hasWealth ? signedMoney(netWorthPnl) : money(0)}

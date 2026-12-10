@@ -1991,6 +1991,61 @@ select:-webkit-autofill {
   100% { transform: translate(0px, var(--end-y)) rotate(0deg) scale(var(--end-s)); z-index: 5; }
 }
 
+/* Net worth card glow: every 5s a soft light sweeps from the bottom to the top through the
+   middle, with little stars twinkling up with it. Runs ~1.8s, rests ~3.2s (one 5s loop).
+   Only the visible front card mounts it; transform + opacity only, so it stays cheap. */
+.wallet-glow {
+  --glow-cycle: 5s;
+  pointer-events: none;
+}
+.wallet-glow-beam {
+  position: absolute;
+  left: 50%;
+  bottom: -110px;
+  width: 78%;
+  height: 110px;
+  margin-left: -39%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 248, 214, 0.85) 0%, rgba(255, 233, 160, 0.45) 45%, rgba(255, 233, 160, 0) 75%);
+  filter: blur(6px);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: wallet-glow-beam var(--glow-cycle) ease-in-out infinite;
+}
+@keyframes wallet-glow-beam {
+  0%   { transform: translateY(0); opacity: 0; }
+  6%   { opacity: 1; }
+  30%  { opacity: 1; }
+  36%  { transform: translateY(-330px); opacity: 0; }
+  100% { transform: translateY(-330px); opacity: 0; }
+}
+.wallet-glow-star {
+  position: absolute;
+  bottom: -14px;
+  left: var(--x, 50%);
+  width: var(--s, 12px);
+  height: var(--s, 12px);
+  margin-left: calc(var(--s, 12px) / -2);
+  /* four-pointed star */
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  background: radial-gradient(circle, #ffffff 0%, #fff3bf 55%, #ffe083 100%);
+  filter: drop-shadow(0 0 4px rgba(255, 240, 180, 0.95));
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: wallet-glow-star var(--glow-cycle) ease-out var(--d, 0s) infinite;
+}
+@keyframes wallet-glow-star {
+  0%   { transform: translateY(0) scale(0.3) rotate(0deg); opacity: 0; }
+  5%   { opacity: 1; }
+  14%  { transform: translateY(-70px) scale(1) rotate(40deg); opacity: 1; }
+  22%  { transform: translateY(-130px) scale(0.6) rotate(80deg); opacity: 0.9; }
+  30%  { transform: translateY(-190px) scale(1) rotate(120deg); opacity: 1; }
+  38%  { transform: translateY(-250px) scale(0.2) rotate(160deg); opacity: 0; }
+  100% { transform: translateY(-250px) scale(0.2) rotate(160deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wallet-glow { display: none; }
+}
+
 .wallet-line {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;

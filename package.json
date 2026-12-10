@@ -11,7 +11,6 @@
     "logos": "node scripts/fetch-broker-logos.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/google-sans-flex": "^5.3.5",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
