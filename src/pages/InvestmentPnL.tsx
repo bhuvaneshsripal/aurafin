@@ -566,12 +566,13 @@ function SoldRow({
 // Best / Worst performers
 // ---------------------------------------------------------------------------
 
-function PerformersCard({ title, icon, items, currency, privacy }: {
+function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'Not enough data yet.' }: {
   title: string;
   icon: React.ReactNode;
   items: HoldingPnl[];
   currency: string;
   privacy: boolean;
+  emptyText?: string;
 }) {
   // Always starts collapsed (plain state — not persisted), so a refresh
   // brings it back closed.
@@ -592,7 +593,7 @@ function PerformersCard({ title, icon, items, currency, privacy }: {
       </button>
       {open &&
         (items.length === 0 ? (
-          <p className="text-[12.5px] text-slate-400 py-3 mt-2">Not enough data yet.</p>
+          <p className="text-[12.5px] text-slate-400 py-3 mt-2">{emptyText}</p>
         ) : (
           <div className="space-y-1 mt-3">
             {items.map((h, i) => {
@@ -1219,7 +1220,8 @@ export default function InvestmentPnL() {
   const bestPerformers = useMemo(
     () =>
       [...portfolio.holdings]
-        .filter((h) => h.lifetimeReturnPercent !== undefined)
+        // Only holdings in profit can be "best"; a holding in loss never appears here.
+        .filter((h) => h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent > 0)
         .sort((a, b) => (b.lifetimeReturnPercent ?? 0) - (a.lifetimeReturnPercent ?? 0))
         .slice(0, 5),
     [portfolio.holdings]
@@ -1227,7 +1229,8 @@ export default function InvestmentPnL() {
   const worstPerformers = useMemo(
     () =>
       [...portfolio.holdings]
-        .filter((h) => h.lifetimeReturnPercent !== undefined)
+        // Only holdings in loss can be "worst"; a holding in profit never appears here.
+        .filter((h) => h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent < 0)
         .sort((a, b) => (a.lifetimeReturnPercent ?? 0) - (b.lifetimeReturnPercent ?? 0))
         .slice(0, 5),
     [portfolio.holdings]
@@ -1445,8 +1448,8 @@ export default function InvestmentPnL() {
 
             {/* Best / Worst performers */}
             <div className="grid md:grid-cols-2 gap-4 items-start">
-              <PerformersCard title="Best Performers" icon={<Trophy size={16} className="text-brand-600" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} />
-              <PerformersCard title="Worst Performers" icon={<ThumbsDown size={16} className="text-red-500" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} />
+              <PerformersCard title="Best Performers" icon={<Trophy size={16} className="text-brand-600" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." />
+              <PerformersCard title="Worst Performers" icon={<ThumbsDown size={16} className="text-red-500" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in loss. 🎉" />
             </div>
 
             {/* Investment Activity */}

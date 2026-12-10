@@ -71,6 +71,13 @@ export default function MiniPriceChart({
     };
   }, [load, range]);
 
+  // If loading fails and there is nothing to draw, keep the loading animation and quietly try again.
+  useEffect(() => {
+    if (state !== 'failed' || history) return;
+    const id = window.setTimeout(() => void load(false), 5000);
+    return () => window.clearTimeout(id);
+  }, [state, history, load]);
+
   // A different stock starts from the 1D view.
   useEffect(() => {
     setRange('1D');
@@ -97,14 +104,7 @@ export default function MiniPriceChart({
   return (
     <div className={cn('rounded-2xl border border-line bg-surface p-4', className)}>
       <div className="relative" style={{ height: H }}>
-        {state === 'failed' && !chart ? (
-          <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-muted">
-            <span>Couldn’t load the chart.</span>
-            <button type="button" onClick={() => void load(false)} className="font-medium text-ink underline underline-offset-2">
-              Try again
-            </button>
-          </div>
-        ) : chart ? (
+        {chart ? (
           <svg
             key={`${symbol}-${range}`}
             viewBox={`0 0 ${W} ${H}`}

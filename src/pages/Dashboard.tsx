@@ -70,6 +70,7 @@ import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import type { Goal, Snapshot, Transaction } from '../types';
 import ProfileSwitcher from '../components/ProfileSwitcher';
+import WeeklyNote from '../components/WeeklyNote';
 
 const INVESTMENT_CLASSES = new Set([
   'stock',
@@ -510,6 +511,11 @@ export default function Dashboard() {
         }
       />
       </div>
+
+      {/* Weekly note: cancel it with the X, it returns every Saturday. Edit the text below. */}
+      <WeeklyNote className="-order-3 lg:order-none">
+        Saturday check-in: update your holdings and review your portfolio for the week.
+      </WeeklyNote>
 
       {/* KPI strip */}
       <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr] gap-3 sm:gap-4">

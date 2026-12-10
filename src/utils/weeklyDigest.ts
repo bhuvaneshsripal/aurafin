@@ -86,8 +86,10 @@ export function buildWeeklyDigestPayload(
   const ranked = resolved
     .filter(({ r }) => r.pnlPercent !== undefined && Number.isFinite(r.pnlPercent))
     .sort((a, b) => b.r.pnlPercent! - a.r.pnlPercent!);
-  const best = ranked[0];
-  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
+  // Best only if it is in profit, worst only if it is in loss (never a gainer as "worst").
+  const best = ranked[0] && ranked[0].r.pnlPercent! > 0 ? ranked[0] : undefined;
+  const lastRanked = ranked[ranked.length - 1];
+  const worst = lastRanked && lastRanked.r.pnlPercent! < 0 ? lastRanked : undefined;
 
   const stocksUp = resolved.filter(({ r }) => r.pnl !== undefined && r.pnl > 0).length;
   const stocksDown = resolved.filter(({ r }) => r.pnl !== undefined && r.pnl < 0).length;

@@ -30,3 +30,10 @@ added, edited, deleted or saved.
 Open the app once while signed in (Settings > Shared access must be ON). Within about a minute the app
 refreshes the shared copy to v2, and the same link then shows the full app UI. No Firestore rules change
 is needed.
+
+## Indices, refresh and notices on share links
+- The index strip and the **All Indices** page (`/indices`) are open on share links. They fetch public market
+  data only, and refresh every second while the page is visible (market open or not).
+- The "View only" bar has a **Refresh** button: it reloads the shared copy from the server and fetches the
+  index levels right away.
+- "Not available in view mode" notices appear at the **bottom** of the screen (above the nav bar).

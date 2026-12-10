@@ -1,5 +1,5 @@
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, getDocFromServer, type DocumentSnapshot } from 'firebase/firestore';
 import { db } from './firebase/config';
 import { VIEW_ONLY_BASE, VIEW_ONLY_TOKEN } from './utils/viewOnly';
 import { hydrateViewerStores, parseSharePayload, revealAmountsForViewer } from './viewer/hydrate';
@@ -7,7 +7,9 @@ import ViewOnlyGuard from './components/ViewOnlyGuard';
 import ViewOnlyBanner from './components/ViewOnlyBanner';
 import { notifyViewOnly } from './utils/viewOnlyNotice';
 import type { ShareDoc } from './utils/shareLink';
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import { REFRESH_PRICES_EVENT } from './utils/refreshPrices';
+import { refreshIndexQuotes } from './utils/indexQuotes';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { useAssetsStore } from './store/assetsStore';
@@ -136,7 +138,7 @@ function ViewOnlyBlockedRoute() {
   return null;
 }
 
-function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number } }) {
+function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number; onRefresh?: () => Promise<void> } }) {
   const location = useLocation();
   const viewOnly = !!viewer;
   const needsOnboarding = useAuthStore((s) => s.needsOnboarding);
@@ -199,7 +201,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number 
       <div className="flex-1 flex flex-col min-w-0 app-scale">
         {!viewOnly && <UpdateBanner />}
         <TopHeader />
-        {viewer && <ViewOnlyBanner ownerName={viewer.ownerName} updatedAt={viewer.updatedAt} />}
+        {viewer && <ViewOnlyBanner ownerName={viewer.ownerName} updatedAt={viewer.updatedAt} onRefresh={viewer.onRefresh} />}
         <main id="main-content" tabIndex={-1} className="focus:outline-none flex-1 w-full max-w-[1240px] mx-auto px-4 pt-5 pb-36 sm:px-6 sm:pt-6 sm:pb-36 md:px-8 md:pt-7 md:pb-10">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<RouteFallback />}>
@@ -210,6 +212,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number 
                     <Route path="/wealth" element={<Wealth />} />
                     <Route path="/wealth/performance" element={<InvestmentPnL />} />
                     <Route path="/transactions" element={<Transactions />} />
+                    <Route path="/indices" element={<Indices />} />
                     <Route path="*" element={<ViewOnlyBlockedRoute />} />
                   </Routes>
                 ) : (
@@ -493,35 +496,47 @@ function ViewerApp({ token }: { token: string }) {
     };
   }, [initTheme, initSidebar, initDisplaySettings]);
 
+  // Shows whatever the owner's shared copy holds right now (used by the live listener and the Refresh button).
+  const applySnapshot = useCallback((snap: DocumentSnapshot) => {
+    if (!snap.exists()) {
+      setStatus('missing');
+      return;
+    }
+    const d = snap.data() as ShareDoc;
+    const p = typeof d.payload === 'string' ? parseSharePayload(d.payload) : null;
+    if (!p) {
+      // A link made by an older version holds a short summary only: show that simple page until
+      // the owner's app refreshes the link (it does so by itself the next time it is open).
+      setStatus(typeof d.payload === 'string' && d.payload.includes('"v":1') ? 'legacy' : 'error');
+      return;
+    }
+    hydrateViewerStores(p, d.ownerName || '');
+    setMeta((m) => ({ ...m, ownerName: d.ownerName || '', updatedAt: d.updatedAt || d.createdAt || Date.now() }));
+    setStatus('ready');
+  }, []);
+
   useEffect(() => {
     return onSnapshot(
       doc(db, 'shares', token),
-      (snap) => {
-        if (!snap.exists()) {
-          setStatus('missing');
-          return;
-        }
-        const d = snap.data() as ShareDoc;
-        const p = typeof d.payload === 'string' ? parseSharePayload(d.payload) : null;
-        if (!p) {
-          // A link made by an older version holds a short summary only: show that simple page until
-          // the owner's app refreshes the link (it does so by itself the next time it is open).
-          setStatus(typeof d.payload === 'string' && d.payload.includes('"v":1') ? 'legacy' : 'error');
-          return;
-        }
-        hydrateViewerStores(p, d.ownerName || '');
-        setMeta({ ownerName: d.ownerName || '', updatedAt: d.updatedAt || d.createdAt || Date.now() });
-        setStatus('ready');
-      },
+      applySnapshot,
       (err) => setStatus(err?.code === 'permission-denied' || err?.code === 'not-found' ? 'missing' : 'error')
     );
-  }, [token]);
+  }, [token, applySnapshot]);
+
+  /** Refresh button: reload the shared copy from the server, plus the live prices and index levels. */
+  const refreshAll = useCallback(async () => {
+    window.dispatchEvent(new Event(REFRESH_PRICES_EVENT));
+    await Promise.allSettled([
+      getDocFromServer(doc(db, 'shares', token)).then(applySnapshot),
+      refreshIndexQuotes(),
+    ]);
+  }, [token, applySnapshot]);
 
   if (status === 'legacy') return <Suspense fallback={null}><SharedView token={token} /></Suspense>;
   if (status === 'ready') {
     return (
       <BrowserRouter basename={VIEW_ONLY_BASE}>
-        <AppShell viewer={meta} />
+        <AppShell viewer={{ ...meta, onRefresh: refreshAll }} />
       </BrowserRouter>
     );
   }

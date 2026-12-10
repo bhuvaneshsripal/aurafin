@@ -291,6 +291,13 @@ export default function StockQuote() {
     />
   );
 
+  // A failed chart load keeps showing the skeleton and quietly retries.
+  useEffect(() => {
+    if (historyState !== 'failed' || history) return;
+    const id = window.setTimeout(() => void loadHistory(false), 5000);
+    return () => window.clearTimeout(id);
+  }, [historyState, history, loadHistory]);
+
   const noPriceAtAll = quoteFailed && !quote && historyState === 'failed';
 
   return (
@@ -443,12 +450,7 @@ export default function StockQuote() {
                   <Maximize2 size={18} />
                 </button>
               )}
-              {historyState === 'failed' && !history ? (
-                <div className="flex flex-col items-center justify-center gap-3 text-sm text-muted" style={{ height: chartHeight }}>
-                  <span>Couldn’t load the chart right now.</span>
-                  <Button variant="secondary" size="sm" onClick={() => void loadHistory(false)}>Try again</Button>
-                </div>
-              ) : points.length > 1 ? (
+              {points.length > 1 ? (
                 <StockChart points={points} baseline={baseline} range={range} market={market} timezone={timezone} mode={mode} height={chartHeight} />
               ) : (
                 <Skeleton className="w-full rounded-xl" style={{ height: chartHeight }} />

@@ -96,8 +96,10 @@ export async function computeDigest(input, nowMs = Date.now()) {
     .filter((h) => typeof h.invested === 'number' && h.invested > 0 && Number.isFinite(h.value))
     .map((h) => ({ name: h.name, pct: ((h.value - h.invested) / h.invested) * 100, pnl: h.value - h.invested }))
     .sort((a, b) => b.pct - a.pct);
-  const best = withReturn[0] ?? null;
-  const worst = withReturn.length > 1 ? withReturn[withReturn.length - 1] : null;
+  // Best only if it is in profit, worst only if it is in loss (never a gainer as "worst").
+  const best = withReturn[0] && withReturn[0].pct > 0 ? withReturn[0] : null;
+  const lastRet = withReturn[withReturn.length - 1];
+  const worst = lastRet && lastRet.pct < 0 ? lastRet : null;
   const inProfit = withReturn.filter((h) => h.pnl > 0.005).length;
   const inLoss = withReturn.filter((h) => h.pnl < -0.005).length;
   // Holdings the person added or edited during the week (the app saves each holding's updatedAt).

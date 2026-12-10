@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isViewOnly } from './viewOnly';
 import { getIstTimeOfDay, isIndexPollingWindow, isIndexResetWindow } from './marketHours';
 
 /**
@@ -143,7 +144,8 @@ function startPolling(): () => void {
     }
     // Count the interval from when the request started (not finished), so
     // a 400ms response still gives a true one-second cadence.
-    const interval = isIndexPollingWindow() ? LIVE_MS : IDLE_MS;
+    // A share link always ticks every second while the page is open (market open or not).
+    const interval = isIndexPollingWindow() || isViewOnly() ? LIVE_MS : IDLE_MS;
     if (!cancelled && myGeneration === generation) {
       timer = window.setTimeout(tick, Math.max(0, interval - (Date.now() - startedAt)));
     }
@@ -163,6 +165,18 @@ function startPolling(): () => void {
     window.clearTimeout(timer);
     document.removeEventListener('visibilitychange', onVisibility);
   };
+}
+
+/** Fetches the index levels right now (manual refresh) and shows them; resolves when done. */
+export async function refreshIndexQuotes(): Promise<void> {
+  const fresh = await fetchIndexQuotes();
+  if (!fresh) return;
+  const q = withLastKnown(fresh, [...(lastGood ?? []), ...(Array.isArray(snapshot) ? snapshot : [])]);
+  lastGood = q;
+  lastGoodAt = Date.now();
+  lastFetchAt = Date.now();
+  persist(q, true);
+  publish(q);
 }
 
 function subscribe(listener: () => void): () => void {

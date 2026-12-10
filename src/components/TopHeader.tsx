@@ -190,7 +190,7 @@ export default function TopHeader() {
           <MarketTicker />
           <IconButton
             label="All indices"
-            onClick={() => (VIEW_ONLY ? notifyViewOnly('All indices') : navigate('/indices'))}
+            onClick={() => navigate('/indices')}
             className={`shrink-0 border border-line ${location.pathname === '/indices' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'bg-surface-muted'}`}
           >
             <Globe size={18} />

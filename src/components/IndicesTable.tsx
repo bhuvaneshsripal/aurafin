@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import CountryFlag from './CountryFlag';
 import IndexIcon from './IndexIcon';
 import { cn } from './ui/cn';
+import { isViewOnly } from '../utils/viewOnly';
 import { isMarketOpen, getLastSessionLabel, useIsMarketOpen } from '../utils/marketHours';
 
 export type IndicesVariant = 'indian' | 'global';
@@ -125,7 +126,7 @@ export default function IndicesTable({ variant }: { variant: IndicesVariant }) {
         // If the component unmounted (or variant changed) while the request
         // was in flight, don't start a new timer chain that nothing can stop.
         if (!stopped) schedule();
-      }, variant === 'indian' && isMarketOpen() ? LIVE_POLL_MS : POLL_MS);
+      }, variant === 'indian' && (isMarketOpen() || isViewOnly()) ? LIVE_POLL_MS : POLL_MS);
     };
     schedule();
     return () => {

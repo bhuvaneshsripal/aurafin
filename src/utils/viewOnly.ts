@@ -25,4 +25,4 @@ export function isViewOnly(): boolean {
 }
 
 /** Screens a share link can open (everything else bounces back to the Overview). */
-export const VIEW_ONLY_PATHS = ['/', '/wealth', '/wealth/performance', '/transactions'] as const;
+export const VIEW_ONLY_PATHS = ['/', '/wealth', '/wealth/performance', '/transactions', '/indices'] as const;

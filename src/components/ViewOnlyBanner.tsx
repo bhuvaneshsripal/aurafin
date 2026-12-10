@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Eye } from 'lucide-react';
+import { Eye, RefreshCw } from 'lucide-react';
 
 function timeAgo(ms: number): string {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -10,8 +10,29 @@ function timeAgo(ms: number): string {
 }
 
 /** Thin strip under the top bar on a share link: says the page is read-only and how fresh it is. */
-export default function ViewOnlyBanner({ ownerName, updatedAt }: { ownerName: string; updatedAt: number }) {
+export default function ViewOnlyBanner({
+  ownerName,
+  updatedAt,
+  onRefresh,
+}: {
+  ownerName: string;
+  updatedAt: number;
+  /** Manual refresh: reloads the shared copy, prices and index levels. */
+  onRefresh?: () => Promise<void>;
+}) {
   const [, tick] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    if (busy || !onRefresh) return;
+    setBusy(true);
+    const started = Date.now();
+    try {
+      await onRefresh();
+    } finally {
+      // Keep the spinner up long enough to be seen, even when the answer is instant.
+      window.setTimeout(() => setBusy(false), Math.max(0, 600 - (Date.now() - started)));
+    }
+  };
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(t);
@@ -25,6 +46,18 @@ export default function ViewOnlyBanner({ ownerName, updatedAt }: { ownerName: st
       <span className="truncate">
         View only{ownerName ? ` · ${ownerName}'s portfolio` : ''} · Updated {timeAgo(updatedAt)}
       </span>
+      {onRefresh && (
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={busy}
+          aria-label="Refresh"
+          title="Refresh"
+          className="ml-1 -my-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-70"
+        >
+          <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
+        </button>
+      )}
     </div>
   );
 }

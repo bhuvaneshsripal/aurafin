@@ -10113,9 +10113,12 @@ function PerformsList({
   topRows,
   allRows,
   onOpen,
+  emptyText = 'Nothing to show yet.',
 }: {
   title: string;
   tone: 'up' | 'down';
+  /** Shown when the list has no holdings (e.g. nothing is down today). */
+  emptyText?: string;
   /** Tapping a row opens that holding's Holding details page. */
   onOpen: (a: Asset) => void;
   /** The collapsed view: the best / worst few. */
@@ -10153,7 +10156,7 @@ function PerformsList({
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="px-5 py-8 text-sm text-muted text-center">Nothing to show yet.</p>
+        <p className="px-5 py-8 text-sm text-muted text-center">{emptyText}</p>
       ) : (
         <ul className="divide-y divide-line-soft">
           {rows.map((r) => {
@@ -10259,9 +10262,10 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const { best, worst, bestAll, worstAll, count, dayTotal, dayPercent, mixedCurrency } = useMemo(() => {
     const rows = (activeFilter === 'all' ? baseRows : baseRows.filter((r) => performGroup(r.asset) === activeFilter)).slice();
     rows.sort((x, y) => y.percent - x.percent);
-    // Split so the two lists never share a holding when there are few of them.
-    const n = Math.min(PERFORMS_COUNT, Math.ceil(rows.length / 2));
-    const m = Math.min(PERFORMS_COUNT, Math.floor(rows.length / 2));
+    // Best = holdings that are up (or flat) today, Worst = holdings that are down. A gainer never shows under
+    // "Worst" (and a loser never under "Best"), so the two lists can never share a holding either.
+    const gainers = rows.filter((r) => r.percent >= 0);
+    const losers = rows.filter((r) => r.percent < 0).reverse(); // biggest loss first
     // The ₹ strip adds up the per-holding ₹ changes. Holdings priced in another currency (US stocks) can't be
     // added to rupees without a rate, so they stay out of the ₹ total (they are still counted as up / down).
     let total = 0;
@@ -10277,11 +10281,11 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       prev += r.prevValue;
     }
     return {
-      best: rows.slice(0, n),
-      worst: rows.slice(rows.length - m).reverse(),
-      // Expanded view: every holding that is up today / down today (sorted best→worst).
-      bestAll: rows.filter((r) => r.percent >= 0),
-      worstAll: rows.filter((r) => r.percent < 0).reverse(),
+      best: gainers.slice(0, PERFORMS_COUNT),
+      worst: losers.slice(0, PERFORMS_COUNT),
+      // Expanded view: every holding that is up today / down today (best→worst).
+      bestAll: gainers,
+      worstAll: losers,
       count: rows.length,
       dayTotal: total,
       dayPercent: prev > 0 ? (total / prev) * 100 : 0,
@@ -10359,8 +10363,8 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
             </Card>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} />
-              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} />
+              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} emptyText="No holdings are up today." />
+              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} emptyText="No holdings are down today." />
             </div>
           )}
         </>

@@ -201,7 +201,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // dragged or flying out above the positioned content below it (progress rings, dots, sparklines),
   // which would otherwise paint on top of the card.
   return (
-    <div className="relative isolate z-10" style={{ height: 206 + 38 }}>
+    <div className="font-wallet relative isolate z-10" style={{ height: 206 + 38 }}>
       <div
         role="group"
         aria-roledescription="carousel"
@@ -222,15 +222,17 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Profit / loss{includeSold ? ' · Realized' : ''}</span>
               <Dots active={2} color="#FFFFFF" />
             </div>
-            <div className={`mt-3 font-numeric text-[34px] leading-[44px] font-semibold tracking-[-0.02em] ${pnlTone}`}>
-              {loading ? <LoadingDots /> : pnl}
-            </div>
-            {!loading && pnlPercent && (
-              <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[13px] font-medium font-numeric">
-                <TrendArrow up={pnlPositive} />
-                {pnlPercent}
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
+              <div className={`text-[34px] leading-[44px] font-medium tracking-[-0.02em] ${pnlTone}`}>
+                {loading ? <LoadingDots /> : pnl}
               </div>
-            )}
+              {!loading && pnlPercent && (
+                <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[13px] font-medium">
+                  <TrendArrow up={pnlPositive} />
+                  {pnlPercent}
+                </div>
+              )}
+            </div>
             <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#FFFFFF]/80 pb-1">
               <span>Invested <b className="font-semibold text-[#FFFFFF]">{investedCompact}</b></span>
               <span>XIRR <b className="font-semibold text-[#FFFFFF]">{xirr}</b></span>
@@ -246,7 +248,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Total invested{includeSold ? ' · incl. sold' : ''}</span>
               <Dots active={1} color="#073B4C" />
             </div>
-            <div className="mt-3 font-numeric text-[34px] leading-[44px] font-semibold tracking-[-0.02em]">
+            <div className="flex flex-1 items-center justify-center text-center text-[34px] leading-[44px] font-medium tracking-[-0.02em]">
               {loading ? <LoadingDots /> : invested}
             </div>
             <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#073B4C]/80 pb-1">
@@ -278,17 +280,18 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <Dots active={0} color="#4a3508" />
             </div>
 
-            <div className="mt-auto font-numeric text-[40px] leading-[48px] font-semibold tracking-[-0.02em] animate-value-in">
-              {loading ? <LoadingDots /> : emptyHint ?? netWorth}
-            </div>
-
-            <div className="mt-0.5 mb-1 min-h-[20px] text-[13px] font-numeric text-[#4a3508]/75">
-              {!loading && dayChange && (
-                <span className="inline-flex items-center gap-1.5">
-                  <TrendArrow up={dayChange.positive} />
-                  {dayChange.amount} today
-                </span>
-              )}
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
+              <div className="text-[40px] leading-[48px] font-medium tracking-[-0.02em] animate-value-in">
+                {loading ? <LoadingDots /> : emptyHint ?? netWorth}
+              </div>
+              <div className="mt-0.5 min-h-[20px] text-[13px] text-[#4a3508]/75">
+                {!loading && dayChange && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <TrendArrow up={dayChange.positive} />
+                    {dayChange.amount} today
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
