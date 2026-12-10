@@ -581,7 +581,7 @@ export default function Dashboard() {
         <StatCard
           dense
           medium
-          label="Total invested"
+          label={includeSold ? 'Total invested · incl. sold' : 'Total invested'}
           loading={!ready}
           value={money(hasWealth ? investedShown : 0)}
         />
@@ -590,10 +590,9 @@ export default function Dashboard() {
         <StatCard
           dense
           medium
-          label="Profit / loss"
+          label={includeSold ? 'Realized profit / loss' : 'Profit / loss'}
           loading={!ready}
           deltaInCorner
-          cornerLabel={includeSold ? 'Realized' : undefined}
           tone={!hasWealth || (!includeSold && investedShown <= 0) ? 'default' : netWorthPnl >= 0 ? 'positive' : 'negative'}
           value={hasWealth ? signedMoney(netWorthPnl) : money(0)}
           delta={

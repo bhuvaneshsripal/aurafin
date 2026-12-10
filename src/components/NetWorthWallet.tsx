@@ -198,6 +198,47 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
 
   const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-100');
 
+  // "Include sold" is on: the stack is replaced by ONE card that shows only the realized profit / loss.
+  // The same arrow (now pointing up) brings the normal three-card wallet back.
+  if (includeSold) {
+    const tone = loading || pnlNeutral ? 'text-[#4a3508]' : pnlPositive ? 'text-[#15803d]' : 'text-[#b42318]';
+    return (
+      <div className="font-wallet relative isolate z-10" style={{ height: 212 }}>
+        <div
+          className="absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden"
+          style={{ background: '#EBD3A0', boxShadow: '0 14px 30px rgb(190 150 70 / 0.34)' }}
+        >
+          <div className="relative h-full p-5 text-[#4a3508] flex flex-col">
+            <div className="flex items-center text-[13px] font-medium text-[#4a3508]/80">
+              <span className="inline-flex items-center gap-0.5">
+                Realized profit / loss
+                {onToggleSold && (
+                  <button
+                    type="button"
+                    onClick={onToggleSold}
+                    aria-pressed
+                    aria-label="Show current values"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#4a3508]/80 hover:bg-black/5"
+                  >
+                    <ChevronDown size={15} className="rotate-180 transition-transform" />
+                  </button>
+                )}
+              </span>
+            </div>
+            <div className="flex flex-1 flex-col items-start justify-center text-left">
+              <div className={`text-[40px] leading-[48px] font-medium tracking-[-0.02em] animate-value-in ${tone}`}>
+                {loading ? <LoadingDots /> : pnl}
+              </div>
+            </div>
+            <div className="mt-auto flex items-center text-[12.5px] text-[#4a3508]/80 pb-1">
+              <span>Net worth incl. sold <b className="font-semibold text-[#4a3508]">{netWorth}</b></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // isolate + z-10: the cards' own z-indexes stay inside this box, so the sticky top bar (z-30)
   // and index ticker (z-20) always scroll over the wallet. z-10 (not z-0) also keeps a card that is being
   // dragged or flying out above the positioned content below it (progress rings, dots, sparklines),
@@ -286,15 +327,15 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <div className="text-[40px] leading-[48px] font-medium tracking-[-0.02em] animate-value-in">
                 {loading ? <LoadingDots /> : emptyHint ?? netWorth}
               </div>
-              {!loading && dayChange && (
-                <div className="mt-0.5 min-h-[20px] text-[13px] text-[#4a3508]/75">
-                  <span className="inline-flex items-center gap-1.5">
-                    <TrendArrow up={dayChange.positive} />
-                    {dayChange.amount} today
-                  </span>
-                </div>
-              )}
             </div>
+            {!loading && dayChange && (
+              <div className="mt-auto flex items-center text-[12.5px] text-[#4a3508]/80 pb-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <TrendArrow up={dayChange.positive} />
+                  {dayChange.amount} today
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
