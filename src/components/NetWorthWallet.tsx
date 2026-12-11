@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 // Google Sans Flex is now app-wide: self-hosted in src/assets/fonts and imported in src/main.tsx.
 import LoadingDots from './LoadingDots';
 import { useUiStore } from '../store/uiStore';
+import { useAtmCardStore, formatCardNumber } from '../store/atmCardStore';
 import { useDisplayName } from '../hooks/useDisplayName';
 import { TrendArrow } from './ui/DeltaChip';
 
@@ -81,8 +82,6 @@ const BACK_SHADOW = [
   '0 -3px 8px -4px rgb(0 0 0 / 0.2)',
 ] as const;
 
-/** The number shown on the ATM card face (decorative only). */
-const ATM_CARD_NUMBER = '6752 5668 9452 0786';
 
 const CARD_COUNT = 3;
 const LEAVE_MS = 760;
@@ -108,7 +107,8 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // Eye closed -> the Net worth card turns into a bank / ATM card (flips in); eye open -> flips away.
   const privacyMode = useUiStore((st) => st.privacyMode);
   const holderName = useDisplayName('Aurafin member');
-  const cardNumber = ATM_CARD_NUMBER;
+  // Decorative number, editable in Settings > Preferences (default 1234 5678 9012 3456).
+  const cardNumber = formatCardNumber(useAtmCardStore((st) => st.digits));
   const [atmMounted, setAtmMounted] = useState(privacyMode);
   const [atmLeaving, setAtmLeaving] = useState(false);
   const [atmAnimate, setAtmAnimate] = useState(false);
@@ -125,12 +125,21 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     const t = window.setTimeout(() => setHoldOpen(false), ATM_WIPE_MS);
     return () => window.clearTimeout(t);
   }, [holdOpen]);
+  const firstPrivacyRun = useRef(true);
   useEffect(() => {
+    const first = firstPrivacyRun.current;
+    firstPrivacyRun.current = false;
     if (privacyMode) {
       setAtmLeaving(false);
       setAtmMounted(true);
+      // Opening the page with the eye already closed: show the ATM card straight away, no wipe.
+      if (first) return;
       setAtmAnimate(true);
-      return;
+      // Once the wipe has run, drop the animation (and its mask) so the ATM face can never be left
+      // half-hidden: a paused / skipped animation (app in background, battery saver, reduced motion)
+      // used to leave the mask covering the face and the dotted numbers showing through.
+      const t = window.setTimeout(() => setAtmAnimate(false), ATM_WIPE_MS);
+      return () => window.clearTimeout(t);
     }
     if (!atmMounted) return;
     setAtmLeaving(true);
@@ -401,7 +410,10 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
 
         {/* ───────── 1 · Net worth (front) ───────── */}
         <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: ATM_BG }} aria-hidden={active !== 0}>
-          {atmMounted && <AtmFace name={holderName} number={cardNumber} leaving={atmLeaving} animate={atmAnimate} />}
+          {/* Eye closed = always the ATM card, never the dotted numbers. */}
+          {(privacyMode || atmMounted) && (
+            <AtmFace name={holderName} number={cardNumber} leaving={!privacyMode && atmLeaving} animate={privacyMode && atmAnimate} />
+          )}
           <div className="relative h-full p-5 text-[#f3e6c0] flex flex-col">
             <div className="flex items-center justify-between text-[13px] font-medium text-[#ece0c2]/80">
               <span className="inline-flex items-center gap-0.5">
@@ -551,7 +563,7 @@ function AtmFace({ name, number, leaving, animate }: { name: string; number: str
           </svg>
         </div>
 
-        {/* embossed card number (decorative, see ATM_CARD_NUMBER) */}
+        {/* embossed card number (decorative, editable in Settings > Preferences) */}
         <div
           className="atm-emboss mt-auto whitespace-nowrap leading-none"
           // Typewriter-style font for the card number ONLY; the rest of the card stays on the app font.

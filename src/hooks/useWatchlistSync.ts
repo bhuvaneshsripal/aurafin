@@ -7,7 +7,6 @@ import { WATCHLIST_CHANGED_EVENT } from '../utils/savedStocks';
 import {
   applySnapshot,
   isEmptySnapshot,
-  mergeSnapshots,
   readSnapshot,
   readSyncedAt,
   sanitizeRemote,
@@ -19,8 +18,8 @@ import {
  * Keeps the Watchlist (saved stocks, price alerts, playlists, notes) in step across devices via
  * users/{uid}/meta/watchlist. The device's localStorage stays the instant, offline copy that the
  * rest of the app reads; this hook only moves it to and from the cloud. Newest write wins, and a
- * device that already holds its own data when it first connects merges with the cloud copy rather
- * than overwriting it. Guest accounts stay device-only, like the rest of the app.
+ * device meeting the account for the first time takes the account's copy as-is (device data is
+ * never merged in). Guest accounts stay device-only, like the rest of the app.
  */
 export function useWatchlistSync() {
   const user = useAuthStore((s) => s.user);
@@ -64,13 +63,9 @@ export function useWatchlistSync() {
         const remote = sanitizeRemote(data);
         if (localAt === 0) {
           // First time this device meets the cloud copy.
-          if (isEmptySnapshot(local)) {
-            applySnapshot(remote);
-            writeSyncedAt(uid, remoteAt);
-          } else {
-            applySnapshot(mergeSnapshots(remote, local));
-            schedulePush(0);
-          }
+          // The account's copy is the truth: never mix in whatever this device happened to hold.
+          applySnapshot(remote);
+          writeSyncedAt(uid, remoteAt);
         } else if (remoteAt > localAt) {
           applySnapshot(remote);
           writeSyncedAt(uid, remoteAt);

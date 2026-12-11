@@ -14,6 +14,7 @@ import { useAppLockStore } from '../store/appLockStore';
 import { useDisplaySettingsStore, FONT_MIN_SCALE, FONT_MAX_SCALE, SCREEN_MIN_SCALE, SCREEN_MAX_SCALE } from '../store/displaySettingsStore';
 import { useAlertsStore } from '../store/alertsStore';
 import { useGoldSettingsStore } from '../store/goldSettingsStore';
+import { useAtmCardStore, cleanCardDigits, formatCardNumber, isLikelyRealCard, DEFAULT_ATM_CARD_NUMBER } from '../store/atmCardStore';
 import { CLIENT_PROJECT_ID, enablePushNow, pushBlocker, sendTestPush, type PushTestResult } from '../hooks/usePushSubscription';
 import { useNotificationPreferencesStore, HOLDING_MOVE_OPTIONS, type NotificationChannelKey } from '../store/notificationPreferencesStore';
 import InfoTip from '../components/ui/InfoTip';
@@ -843,6 +844,90 @@ function GoldRateCard() {
   );
 }
 
+/** Settings > Preferences: the decorative number on the Overview ATM card. */
+function AtmCardNumberCard() {
+  const digits = useAtmCardStore((s) => s.digits);
+  const setDigits = useAtmCardStore((s) => s.setDigits);
+  const reset = useAtmCardStore((s) => s.reset);
+  const [draft, setDraft] = useState(formatCardNumber(digits));
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setDraft(formatCardNumber(digits));
+  }, [digits]);
+
+  const commit = () => {
+    const clean = cleanCardDigits(draft);
+    if (clean === digits) {
+      setDraft(formatCardNumber(digits));
+      setError('');
+      return;
+    }
+    if (clean.length !== 16) {
+      setError('Enter 16 digits.');
+      return;
+    }
+    if (isLikelyRealCard(clean)) {
+      setError('This looks like a real card number. Please use a made-up number.');
+      return;
+    }
+    setError('');
+    setDigits(clean);
+    toast.success('Card number updated');
+  };
+
+  return (
+    <Card>
+      <h2 className="text-sm font-semibold text-ink mb-4 flex items-center gap-1.5">
+        ATM Card Number
+        <InfoTip>
+          This number is only for decoration on the Overview card (shown when the eye is closed).
+          Never enter your real debit or credit card number here. Use any made-up 16-digit
+          number. Numbers that look like real cards are not accepted.
+        </InfoTip>
+      </h2>
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={19}
+          value={draft}
+          aria-label="ATM card number"
+          aria-invalid={!!error}
+          onChange={(e) => {
+            setDraft(formatCardNumber(cleanCardDigits(e.target.value)));
+            setError('');
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          }}
+          className="min-w-0 flex-1 border border-line bg-white dark:bg-slate-800 text-ink rounded-lg px-3 py-2 text-sm tracking-widest tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+        {digits !== DEFAULT_ATM_CARD_NUMBER && (
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              setError('');
+            }}
+            className="shrink-0 text-xs font-medium text-brand-600 hover:underline px-2 py-2"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+      {error ? (
+        <p className="mt-2 text-xs text-red-600" role="alert">{error}</p>
+      ) : (
+        <p className="mt-2 text-xs text-muted">Decorative only. Do not use your real card number.</p>
+      )}
+    </Card>
+  );
+}
+
 /** iOS-style pill toggle switch — used by the Notifications card below.
  *  A plain button (not a checkbox) so it's trivially keyboard- and
  *  screen-reader-accessible via role="switch"/aria-checked without extra
@@ -1327,6 +1412,7 @@ function PreferencesTab() {
         <FxVsDollar base={baseCurrency} compare={compareCurrency} />
       </Card>
       <GoldRateCard />
+      <AtmCardNumberCard />
       <DisplaySizeCard />
       {/* Laptop: the eye is pinned bottom-right, so there's nothing to configure. */}
       <div className="md:hidden">

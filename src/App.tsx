@@ -39,6 +39,7 @@ import {
   ALL_USER_COLLECTIONS,
 } from './hooks/useFirestoreSync';
 import { useWatchlistSync } from './hooks/useWatchlistSync';
+import { useAccountStateSync } from './hooks/useAccountStateSync';
 import { useShareSync } from './hooks/useShareSync';
 import { useLivePrices } from './hooks/useLivePrices';
 import { useBackgroundDataCache } from './hooks/useBackgroundDataCache';
@@ -349,6 +350,7 @@ function DataSync() {
   useAppLockSync();
   useWealthFilterSync();
   useWatchlistSync();
+  useAccountStateSync();
   // Keeps the view-only share link (Settings > Shared access) current while it is switched on.
   useShareSync();
   useBasicDetailsSync();

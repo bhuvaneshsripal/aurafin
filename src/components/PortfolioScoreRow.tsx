@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import ProgressRing from './ui/ProgressRing';
 import { useAnalyticsData } from '../pages/analytics/useAnalyticsData';
@@ -45,6 +45,12 @@ export default function PortfolioScoreRow({ expanded, onToggle }: { expanded: bo
 
   // Tap the row 5 times quickly to type your own score (saved on this device).
   const [override, setOverride] = useState<number | null>(readOverride);
+  // The account's saved override can arrive after this mounts (see useAccountStateSync).
+  useEffect(() => {
+    const onAccount = () => setOverride(readOverride());
+    window.addEventListener('aurafin:account-state', onAccount);
+    return () => window.removeEventListener('aurafin:account-state', onAccount);
+  }, []);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const taps = useRef({ n: 0, last: 0 });

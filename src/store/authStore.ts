@@ -14,6 +14,7 @@ import {
 import { auth, googleProvider, appleProvider, microsoftProvider, yahooProvider } from '../firebase/config';
 import { useSyncStatusStore } from './syncStatusStore';
 import { clearDataBackups } from '../utils/dataBackup';
+import { claimDeviceDataFor, markDeviceDataCleared, wipeAccountDataFromDevice } from '../utils/accountStorage';
 
 // Set the moment a brand-new account is created (email/password sign-up, or
 // a Google sign-in Firebase reports as `isNewUser`), and cleared once the
@@ -145,8 +146,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     let resolved = false;
     onAuthStateChanged(
       auth,
-      (user) => {
+      async (user) => {
         resolved = true;
+        // Another account's (or a previous demo's) copy must never be shown to this sign-in:
+        // if one is still on the device, wipe it and start fresh before rendering anything.
+        if (user && (await claimDeviceDataFor(user))) {
+          writeCachedUser(user);
+          window.location.reload();
+          return;
+        }
         writeCachedUser(user);
         set({
           user,
@@ -219,13 +227,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   logout: async () => {
     const currentUser = get().user;
-    // Clear all guest localStorage data when logging out
-    if (currentUser && (currentUser as any).isAnonymous === true) {
-      const guestCollections = ['assets', 'liabilities', 'goals', 'transactions', 'snapshots', 'budgets', 'financialProfile', 'profiles', 'basicDetails'];
-      guestCollections.forEach((collection) => {
-        safeRemove(`aurafin-guest-${currentUser.uid}-${collection}`);
-      });
-    }
     // Stop server alerts for this account on this device (needs the session, so before signOut).
     // Best effort only: the delete can wait forever on a weak/offline connection
     // (Firestore queues writes), which used to leave the blank "logging out"
@@ -245,6 +246,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // loading skeletons and briefly show the previous/wrong totals as if
     // they were confirmed.
     useSyncStatusStore.getState().reset();
+    // Account data lives in the account (cloud), not on the device: remove every device copy
+    // (watchlists, valuation list, search history, notifications, settings, demo data...) and
+    // restart the app so nothing stays in memory for the next person who signs in or tries the demo.
+    await wipeAccountDataFromDevice();
+    markDeviceDataCleared();
+    window.location.replace(import.meta.env.BASE_URL || '/');
   },
   completeOnboarding: () => {
     const uid = get().user?.uid;
