@@ -7,7 +7,7 @@ import { toast } from '../store/toastStore';
 import Modal from '../components/Modal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import type { Liability } from '../types';
-import { formatCurrency } from '../utils/currency';
+import { formatCurrency } from '../utils/privateFormat';
 import CurrencySelect from '../components/CurrencySelect';
 import { inputClasses, RequiredMark } from '../components/ui';
 

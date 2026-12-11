@@ -197,8 +197,7 @@ export default function AllocationTab({ data }: { data: AnalyticsData }) {
                       <Td className="text-right">{r.targetPct.toFixed(1)}%</Td>
                       <Td className="text-right">
                         <Badge variant={r.status === 'on_track' ? 'success' : r.status === 'over' ? 'warning' : 'info'}>
-                          {r.driftPct > 0 ? '+' : ''}
-                          {r.driftPct.toFixed(1)} pts
+                          {hideNumber(`${r.driftPct > 0 ? '+' : ''}${r.driftPct.toFixed(1)} pts`)}
                         </Badge>
                       </Td>
                       <Td className="text-right">

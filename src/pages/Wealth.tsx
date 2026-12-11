@@ -56,8 +56,7 @@ import {
 import { useAssetsStore } from '../store/assetsStore';
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import SplitAmount from '../components/SplitAmount';
-import { useLivePricesStore, resolvePreviousClose, isPriceCacheFresh, isPriceCacheUsable } from '../store/livePricesStore';
-import { useStartupGrace } from '../hooks/useStartupGrace';
+import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
 import { formatDate, formatLocaleDate, toIsoDate } from '../utils/date';
 import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter, niceTimeTicks, paddedDomain, DAY_MS } from '../components/ui/chartKit';
 import { newId } from '../utils/id';
@@ -180,6 +179,7 @@ const AnalyticsContent = lazyWithRetry(() => import('./Analytics'));
 const Trades = lazyWithRetry(() => import('./Trades'));
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useUrlRestore } from '../hooks/useUrlRestore';
+import { useBackState } from '../hooks/useBackState';
 import { toast } from '../store/toastStore';
 import {
   LivePreview,
@@ -1174,6 +1174,9 @@ function SummaryCard({
   );
 }
 
+/** Assets list scroll spot carried across a remount of the tab (see listScrollPosRef in AssetsTab). */
+let handoffListScroll = 0;
+
 function AssetsTab({
   tab,
   setTab,
@@ -1198,45 +1201,19 @@ function AssetsTab({
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const goldPriceError = useLivePricesStore((s) => s.goldPriceError);
   const assetsServerConfirmed = useSyncStatusStore((s) => s.assetsServerConfirmed);
-  // Same reasoning as the Dashboard's Net Worth card: show totals as soon as
-  // either (a) a real price fetch has completed this session, or (b) we
-  // already have a real cached price for every live-priced holding from
-  // last time — no need to make the person wait out a fresh network
-  // round-trip just to render a number that'll very likely be unchanged; it
-  // shows instantly and the background refresh corrects it silently if not.
+  // Same rule as the Dashboard's Net Worth card: totals appear only once THIS session's fresh
+  // prices (equity, SIP NAV, gold rate) have been fetched. Saved prices from an earlier visit are
+  // never shown as current, so there is no wrong number first and a correction a few seconds later.
   const liveEquityAssets = allAssets.filter((a) => a.symbol && a.quantity && a.quantity > 0);
   const hasLivePriced = liveEquityAssets.length > 0;
-  // A cached price only counts if it is recent — otherwise wait for the real fetch
-  // rather than briefly showing numbers from hours or days ago.
-  const pricesUpdatedAt = useLivePricesStore((s) => s.pricesUpdatedAt);
-  const pricesCached =
-    hasLivePriced &&
-    isPriceCacheFresh(pricesUpdatedAt) &&
-    liveEquityAssets.every((a) => livePrices[a.symbol!.toUpperCase()] !== undefined);
-  const sipLinkedAssets = allAssets.filter(
-    (a) => a.assetClass === 'sip' && a.symbol && /^\d+$/.test(a.symbol)
-  );
-  const hasSipLinked = sipLinkedAssets.length > 0;
-  const sipCached = hasSipLinked && sipLinkedAssets.every((a) => sipValues[a.symbol!.trim()] !== undefined);
-  // After a short grace from page load, an older saved price (up to a week) is shown instead of
-  // loading skeletons on a slow connection; the live poll corrects it silently.
-  const startupGraceOver = useStartupGrace();
-  const pricesCachedStale =
-    hasLivePriced &&
-    startupGraceOver &&
-    isPriceCacheUsable(pricesUpdatedAt) &&
-    liveEquityAssets.every((a) => livePrices[a.symbol!.toUpperCase()] !== undefined);
-  const liveGoldAssets = allAssets.filter((a) => a.assetClass === 'gold' && a.quantity && a.quantity > 0);
-  const hasLiveGold = liveGoldAssets.length > 0;
-  // A failed gold-price fetch (goldPriceError) also counts as "attempted" —
-  // otherwise a first-ever visit with no cached rate and a network failure
-  // would leave totalsReady stuck false forever.
-  const goldPriceCached = hasLiveGold && (liveGoldPricePerGram !== null || goldPriceError);
+  const hasSipLinked = allAssets.some((a) => a.assetClass === 'sip' && a.symbol && /^\d+$/.test(a.symbol));
+  const hasLiveGold = allAssets.some((a) => a.assetClass === 'gold' && a.quantity && a.quantity > 0);
+  const goldAttemptedList = useLivePricesStore((s) => s.goldAttempted);
   const totalsReady =
     assetsServerConfirmed &&
-    (!hasLivePriced || pricesAttempted || pricesCached || pricesCachedStale) &&
-    (!hasSipLinked || sipValuesAttempted || sipCached) &&
-    (!hasLiveGold || goldPriceCached);
+    (!hasLivePriced || pricesAttempted) &&
+    (!hasSipLinked || sipValuesAttempted) &&
+    (!hasLiveGold || goldAttemptedList || goldPriceError);
   // Per-row version of the same readiness check — an asset only needs to
   // wait on totalsReady if it's actually live-priced (a market symbol with
   // quantity, a linked SIP, or a Gold holding with grams tracked, which is
@@ -1277,7 +1254,7 @@ function AssetsTab({
   };
   useModalBackClose(modalOpen, closeEdit);
   const [searchParams] = useSearchParams();
-  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [search, setSearch] = useBackState('assets.search', () => searchParams.get('q') ?? '');
   const isSearching = search.trim().length > 0;
   // Ctrl/Cmd + F jumps to the "Search assets" box instead of the browser's find bar.
   // Only while this box is on screen and no dialog is open; otherwise the browser's own find still works.
@@ -1356,19 +1333,19 @@ function AssetsTab({
   }, [sortKey, sortDir]);
   // Tag filter — tags are typed per asset in the edit form ("Show details"), so this just lists
   // whatever tags exist. Kept in this session only (it isn't synced like the other filters).
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useBackState<string[]>('assets.tags', []);
   // Shown only while the "Direct Stock" type is picked: Unknown (bought without analysis) / Known.
-  const [selectedAnalysis, setSelectedAnalysis] = useState<string[]>([]);
+  const [selectedAnalysis, setSelectedAnalysis] = useBackState<string[]>('assets.analysis', []);
   // "Advanced" filters — Demat account / Profit-loss / Today's move / Holding period / Sector.
   // Like Tags, kept in this session only.
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useBackState('assets.advancedOpen', false);
   // Mobile Filter sheet: the Advanced filters stay hidden until its Advanced button is tapped.
   const [mobileAdvancedOpen, setMobileAdvancedOpen] = useState(false);
-  const [selectedAccounts, setSelectedAccounts] = useState<string[]>([]);
-  const [selectedPnl, setSelectedPnl] = useState<string[]>([]);
-  const [selectedMoves, setSelectedMoves] = useState<string[]>([]);
-  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
-  const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
+  const [selectedAccounts, setSelectedAccounts] = useBackState<string[]>('assets.accounts', []);
+  const [selectedPnl, setSelectedPnl] = useBackState<string[]>('assets.pnl', []);
+  const [selectedMoves, setSelectedMoves] = useBackState<string[]>('assets.moves', []);
+  const [selectedPeriods, setSelectedPeriods] = useBackState<string[]>('assets.periods', []);
+  const [selectedSectors, setSelectedSectors] = useBackState<string[]>('assets.sectors', []);
   const analysisOptions = [
     {
       value: 'without',
@@ -1415,7 +1392,26 @@ function AssetsTab({
   // holding, so coming back (via the detail page's Back button or the
   // phone/PWA back gesture) restores that exact spot instead of resetting
   // to the top of a long list.
-  const listScrollPosRef = useRef(0);
+  // Going from Holding details to the stock chart page and Back remounts this whole tab, which would
+  // reset this ref to 0 and drop the person at the top of the list when they close the holding. So the
+  // spot is handed over through a module-level variable, and picked up again only when the page is being
+  // restored onto a holding / edit screen (?holding= / ?edit=). A fresh visit to the list starts clean.
+  const listScrollPosRef = useRef(
+    (() => {
+      try {
+        const q = new URLSearchParams(window.location.search);
+        return q.has('holding') || q.has('edit') ? handoffListScroll : 0;
+      } catch {
+        return 0;
+      }
+    })(),
+  );
+  useEffect(
+    () => () => {
+      handoffListScroll = listScrollPosRef.current;
+    },
+    [],
+  );
   const openHolding = (a: Asset) => {
     listScrollPosRef.current = window.scrollY;
     setListReturning(false);
@@ -6041,7 +6037,6 @@ function AssetDetailPage({
   const livePrices = useLivePricesStore((s) => s.prices);
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const pricesAttempted = useLivePricesStore((s) => s.pricesAttempted);
-  const pricesUpdatedAtDetail = useLivePricesStore((s) => s.pricesUpdatedAt);
   const sipValuesAttempted = useLivePricesStore((s) => s.sipValuesAttempted);
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const goldPriceError = useLivePricesStore((s) => s.goldPriceError);
@@ -6066,12 +6061,8 @@ function AssetDetailPage({
     (asset.assetClass === 'sip' && !!asset.symbol && /^\d+$/.test(asset.symbol)) ||
     isGoldAsset;
   const isSipLinked = asset.assetClass === 'sip' && !!asset.symbol && /^\d+$/.test(asset.symbol);
-  const priceReady = isSipLinked
-    ? sipValuesAttempted || sipValues[asset.symbol!.trim()] !== undefined
-    : isGoldAsset
-      ? liveGoldPricePerGram !== null || goldPriceError
-      : pricesAttempted ||
-        (isPriceCacheFresh(pricesUpdatedAtDetail) && livePrices[(asset.symbol ?? '').toUpperCase()] !== undefined);
+  const goldAttemptedDetail = useLivePricesStore((s) => s.goldAttempted);
+  const priceReady = isSipLinked ? sipValuesAttempted : isGoldAsset ? goldAttemptedDetail || goldPriceError : pricesAttempted;
   const valuePending = isLivePricedAsset && !priceReady;
   const category = ASSET_CLASS_TO_CATEGORY[asset.assetClass];
   const positive = (pnl ?? 0) >= 0;
@@ -9062,7 +9053,7 @@ function LiabilitiesTab({
 
       <TabNav tab={tab} setTab={setTab} />
 
-      <WorkingNotice id="liabilities">Liabilities is still being built, so some things may change or not work yet.</WorkingNotice>
+      <WorkingNotice id="liabilities" />
 
       <Card padding="none" className="overflow-hidden">
         {liabilities.length === 0 ? (
@@ -9858,7 +9849,7 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
             <div className="rounded-lg bg-surface-muted px-3 py-2.5">
               <p className="text-xs text-muted">Debt vs assets</p>
               <p className={`font-numeric text-sm font-semibold mt-0.5 ${debtRatio > 50 ? 'text-negative' : 'text-ink'}`}>
-                {totalAssets > 0 ? `${debtRatio.toFixed(1)}%` : '—'}
+                {totalAssets > 0 ? hideNumber(`${debtRatio.toFixed(1)}%`) : '—'}
               </p>
               <p className="text-[11px] text-muted">{totalLiabilities > 0 ? 'of assets owed' : 'debt free'}</p>
             </div>

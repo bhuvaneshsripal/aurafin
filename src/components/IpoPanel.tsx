@@ -4,7 +4,7 @@ import CustomSelect from './CustomSelect';
 import { inputClasses } from './ui/Input';
 import type { IpoCategory, IpoDetails, IpoStage } from '../types';
 import { computeIpo, IPO_CATEGORIES, IPO_STAGES } from '../utils/ipo';
-import { formatPreciseCurrency, formatSignedCurrency } from '../utils/currency';
+import { formatPreciseCurrency, formatSignedCurrency } from '../utils/privateFormat';
 
 /** Every field is a string while editing; converted by formToIpo on save. */
 export interface IpoForm {

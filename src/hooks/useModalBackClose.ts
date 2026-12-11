@@ -100,7 +100,13 @@ export function useModalBackClose(isOpen: boolean, onClose: () => void) {
       // one)? Adopt it instead of stacking a second guard on top of it, so a single Back press
       // closes the screen and no dead entry is left behind.
       if (!backInFlight && !window.history.state?.__modalGuard) {
-        window.history.pushState({ __modalGuard: true }, '', window.location.href);
+        // The guard gets its own key, so the router (and the scroll memory) treat it as a separate screen
+        // instead of sharing one "default" key between every guard in the app.
+        window.history.pushState(
+          { __modalGuard: true, key: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` },
+          '',
+          window.location.href,
+        );
       }
       entryPushed = true;
       guardReadyAt = performance.now();

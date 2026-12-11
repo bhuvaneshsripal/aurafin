@@ -10,7 +10,7 @@ import { toast } from '../store/toastStore';
 import Modal from '../components/Modal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import type { Goal } from '../types';
-import { formatCurrency } from '../utils/currency';
+import { formatCurrency, hideNumber } from '../utils/privateFormat';
 import CurrencySelect from '../components/CurrencySelect';
 import { resolveAssetValues } from '../utils/assetValues';
 import { isFullySold } from '../utils/investmentPnl';
@@ -121,7 +121,7 @@ export default function Goals() {
                 <span>
                   {formatCurrency(currentAmount, g.currency)} {g.linkedToNetWorth ? '(net worth)' : 'saved'}
                 </span>
-                <span>{pct}% of {formatCurrency(g.targetAmount, g.currency)}</span>
+                <span>{hideNumber(`${pct}%`)} of {formatCurrency(g.targetAmount, g.currency)}</span>
               </div>
             </div>
           );

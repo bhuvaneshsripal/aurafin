@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useBackState } from '../hooks/useBackState';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 // Google Sans Flex is now app-wide: self-hosted in src/assets/fonts and imported in src/main.tsx.
 import LoadingDots from './LoadingDots';
+import { useUiStore } from '../store/uiStore';
+import { useDisplayName } from '../hooks/useDisplayName';
+import { useAuthStore } from '../store/authStore';
 import { TrendArrow } from './ui/DeltaChip';
 
 /**
@@ -54,40 +58,71 @@ export interface NetWorthWalletProps {
   emptyHint?: ReactNode;
 }
 
+/** The Net worth card always wears the ATM card's dark metallic face (same colours with the eye open or closed). */
+const ATM_BG =
+  'radial-gradient(120% 90% at 85% -10%, rgba(255,224,150,0.22) 0%, rgba(255,224,150,0) 55%), repeating-linear-gradient(115deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 5px), linear-gradient(135deg,#20262b 0%,#0d1013 52%,#232a30 100%)';
+
+/** Sandal (warm beige) look for the Profit / loss card, so it stands apart from the black Net worth card. */
+const SANDAL_BG = 'linear-gradient(135deg,#F0E4CB 0%,#E2CFA8 55%,#D3BB8D 100%)';
+const SANDAL_SHADOW = '0 10px 24px rgb(120 90 40 / 0.30)';
+const SANDAL_INK = '#3A2E1C';
+
+/** The name + value shown on the corner of a card that is fanned out behind the front one. */
+const PEEK = 'pointer-events-none absolute right-3.5 top-[5px] whitespace-nowrap text-[10.5px] font-medium tracking-wide transition-opacity duration-300';
+
+/** Eye open / close: the ATM face wipes away / in from the left, along the same diagonal as its light sweep. Keep in step with .atm-wipe-* in index.css. */
+const ATM_WIPE_MS = 720;
+
 const CARD_COUNT = 3;
 const LEAVE_MS = 760;
 
-/** Little stars that rise through the middle of the front card (x = position across, s = size px, d = start delay s). */
-const WALLET_STARS = [
-  { x: '42%', s: 10, d: 0.0 },
-  { x: '50%', s: 15, d: 0.12 },
-  { x: '58%', s: 9, d: 0.25 },
-  { x: '46%', s: 7, d: 0.38 },
-  { x: '54%', s: 12, d: 0.5 },
-  { x: '38%', s: 8, d: 0.18 },
-  { x: '62%', s: 8, d: 0.32 },
-] as const;
-
-/** Resting pose of a card by how far back it is in the stack (0 = front). */
+/** Resting pose of a card by how far back it is in the stack (0 = front). The cards behind are fanned
+ *  out like a hand of cards: tilted up to the right (`r`, in degrees, about the bottom-left corner), so
+ *  their top-right corners peek out above the front card and show their name and value. */
 const POSE = [
-  { y: 0, s: 1, z: 30 },
-  { y: 17, s: 0.94, z: 20 },
-  { y: 34, s: 0.88, z: 10 },
+  { y: 0, s: 1, r: 0, z: 30 },
+  { y: 0, s: 1, r: -5, z: 20 },
+  { y: 0, s: 1, r: -10, z: 10 },
 ] as const;
+/** Room above the front card for the fanned cards to rise into. */
+const FAN_TOP = 44;
 
 export default function NetWorthWallet(props: NetWorthWalletProps) {
   const { loading, netWorth, dayChange, periods, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
 
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useBackState('wallet.active', 0);
+
+  // Eye closed -> the Net worth card turns into a bank / ATM card (flips in); eye open -> flips away.
+  const privacyMode = useUiStore((st) => st.privacyMode);
+  const holderName = useDisplayName('Aurafin member');
+  const cardSeed = useAuthStore((st) => st.user?.uid ?? st.user?.email ?? '');
+  const cardNumber = useMemo(() => makeCardNumber(cardSeed || holderName), [cardSeed, holderName]);
+  const [atmMounted, setAtmMounted] = useState(privacyMode);
+  const [atmLeaving, setAtmLeaving] = useState(false);
+  const [atmAnimate, setAtmAnimate] = useState(false);
+  useEffect(() => {
+    if (privacyMode) {
+      setAtmLeaving(false);
+      setAtmMounted(true);
+      setAtmAnimate(true);
+      return;
+    }
+    if (!atmMounted) return;
+    setAtmLeaving(true);
+    const t = window.setTimeout(() => {
+      setAtmMounted(false);
+      setAtmLeaving(false);
+    }, ATM_WIPE_MS);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacyMode]);
   // Which span the front card shows: 1D (today) or one of the saved-history periods.
-  const [period, setPeriod] = useState<'1D' | '1W' | '1M' | '1Y'>('1D');
+  const [period, setPeriod] = useBackState<'1D' | '1W' | '1M' | '1Y'>('wallet.period', '1D');
   const periodData = period === '1D' ? null : periods?.find((x) => x.key === period) ?? null;
   const shownChange: WalletDayChange | null | undefined = periodData ?? (period === '1D' ? dayChange : null);
-  const shownLabel = periodData ? periodData.label ?? ({ '1W': 'this week', '1M': 'this month', '1Y': 'this year' } as const)[periodData.key] : 'today';
+  const shownLabel = periodData ? periodData.label ?? ({ '1W': 'past week', '1M': 'past month', '1Y': 'past year' } as const)[periodData.key] : 'today';
   // A span can be picked only when it has data (1D needs today's move; the rest need saved history).
   const hasPeriod = (k: '1D' | '1W' | '1M' | '1Y') => (k === '1D' ? !!dayChange : !!periods?.find((x) => x.key === k));
-  // Card mood: a faint green when the span is up, a faint rose when it is down, plain gold otherwise.
-  const mood: 'up' | 'down' | 'flat' = loading || !shownChange ? 'flat' : shownChange.positive ? 'up' : 'down';
   // The cards that are currently sinking to the back, each animated on its own. It is a list (not a single
   // card) so you can swipe again straight away, without waiting for the previous card to land.
   const [leaving, setLeaving] = useState<number[]>([]);
@@ -188,7 +223,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     const el = cardEl(active);
     if (el) {
       el.style.transition = '';
-      el.style.transform = `translateY(${POSE[0].y}px) scale(${POSE[0].s})`;
+      el.style.transform = `translateY(${POSE[0].y}px) rotate(${POSE[0].r}deg) scale(${POSE[0].s})`;
     }
   };
   const onPointerCancel = () => {
@@ -197,7 +232,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     const el = cardEl(active);
     if (d?.moved && el) {
       el.style.transition = '';
-      el.style.transform = `translateY(${POSE[0].y}px) scale(${POSE[0].s})`;
+      el.style.transform = `translateY(${POSE[0].y}px) rotate(${POSE[0].r}deg) scale(${POSE[0].s})`;
     }
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -209,7 +244,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   };
 
   
-  const pnlTone = pnlNeutral ? 'text-white' : pnlPositive ? 'text-[#86efac]' : 'text-[#fca5a5]';
+  const pnlTone = pnlNeutral ? 'text-[#3A2E1C]' : pnlPositive ? 'text-[#15803d]' : 'text-[#b91c1c]';
 
   const cardStyle = (i: number): CSSProperties => {
     const p = (i - active + CARD_COUNT) % CARD_COUNT;
@@ -217,38 +252,41 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     const isLeaving = leaving.includes(i);
     const isEntering = leaving.length > 0 && p === 0;
     return {
-      transform: `translateY(${pose.y}px) scale(${pose.s})`,
+      top: FAN_TOP,
+      transform: `translateY(${pose.y}px) rotate(${pose.r}deg) scale(${pose.s})`,
       zIndex: isEntering ? 25 : pose.z,
       // The sinking card animates from the front to wherever it ends up.
-      ...(isLeaving ? ({ '--end-y': `${pose.y}px`, '--end-s': pose.s } as CSSProperties) : null),
+      ...(isLeaving ? ({ '--end-y': `${pose.y}px`, '--end-s': pose.s, '--end-r': `${pose.r}deg` } as CSSProperties) : null),
     };
   };
   const cardClass = (i: number) =>
-    `wallet-card absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden ${leaving.includes(i) ? 'wallet-leave' : ''}`;
+    `wallet-card absolute left-[21px] h-[206px] w-[calc(100%-42px)] rounded-[24px] overflow-hidden ${leaving.includes(i) ? 'wallet-leave' : ''}`;
 
+  // The corner label of a card behind shows its value, but never a row of privacy dots (eye closed): then just the name.
+  const peekVal = (v: string) => (loading || /^[\s\u2022.]*$/.test(v) ? '' : v);
   const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-100');
 
   // "Include sold" is on: the stack is replaced by ONE card that shows only the realized profit / loss.
   // The same arrow (now pointing up) brings the normal three-card wallet back.
   if (includeSold) {
-    const tone = loading || pnlNeutral ? 'text-white' : pnlPositive ? 'text-[#86efac]' : 'text-[#fca5a5]';
+    const tone = loading || pnlNeutral ? 'text-[#3A2E1C]' : pnlPositive ? 'text-[#15803d]' : 'text-[#b91c1c]';
     return (
       <div className="font-wallet relative isolate z-10" style={{ height: 212 }}>
         <div
-          className="absolute inset-x-0 top-0 h-[206px] rounded-[24px] overflow-hidden"
-          style={{ background: 'linear-gradient(135deg,#0B0F0E 0%,#1C2523 55%,#34403C 100%)', boxShadow: '0 10px 24px rgb(20 30 26 / 0.38)' }}
+          className="absolute left-[21px] top-0 h-[206px] w-[calc(100%-42px)] rounded-[24px] overflow-hidden"
+          style={{ background: SANDAL_BG, boxShadow: SANDAL_SHADOW }}
         >
-          <div className="relative h-full p-5 text-[#FFFFFF] flex flex-col">
-            <div className="flex items-center text-[13px] font-medium text-[#FFFFFF]/70">
+          <div className="relative h-full p-5 text-[#3A2E1C] flex flex-col">
+            <div className="flex items-center text-[11px] font-medium tracking-wide text-[#3A2E1C]/45">
               <span className="inline-flex items-center gap-0.5">
-                Realized profit / loss
+                Realized
                 {onToggleSold && (
                   <button
                     type="button"
                     onClick={onToggleSold}
                     aria-pressed
                     aria-label="Show current values"
-                    className="-my-1 ml-0.5 rounded-md p-1 text-[#FFFFFF]/70 hover:bg-white/10"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#3A2E1C]/45 hover:bg-black/5"
                   >
                     <ChevronDown size={15} className="rotate-180 transition-transform" />
                   </button>
@@ -260,8 +298,8 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                 {loading ? <LoadingDots /> : pnl}
               </div>
             </div>
-            <div className="mt-auto flex items-center text-[12.5px] text-[#FFFFFF]/80 pb-1">
-              <span>Net worth incl. sold <b className="font-semibold text-[#FFFFFF]">{netWorth}</b></span>
+            <div className="mt-auto flex items-center text-[12.5px] text-[#3A2E1C]/80 pb-1">
+              <span>Net worth incl. sold <b className="font-semibold text-[#3A2E1C]">{netWorth}</b></span>
             </div>
           </div>
         </div>
@@ -274,7 +312,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // dragged or flying out above the positioned content below it (progress rings, dots, sparklines),
   // which would otherwise paint on top of the card.
   return (
-    <div className="font-wallet relative isolate z-10" style={{ height: 206 + 38 }}>
+    <div className="font-wallet relative isolate z-10" style={{ height: FAN_TOP + 206 + 8 }}>
       <div
         role="group"
         aria-roledescription="carousel"
@@ -289,28 +327,28 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
         className="absolute inset-0 cursor-grab active:cursor-grabbing select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-[24px]"
       >
         {/* ───────── 3 · Profit / loss (back) ───────── */}
-        <div data-wc="2" className={cardClass(2)} style={{ ...cardStyle(2), background: 'linear-gradient(135deg,#0B0F0E 0%,#1C2523 55%,#34403C 100%)', boxShadow: '0 10px 24px rgb(20 30 26 / 0.38)' }} aria-hidden={active !== 2}>
-          <div className="relative h-full p-5 text-[#FFFFFF] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#FFFFFF]/70">
+        <div data-wc="2" className={cardClass(2)} style={{ ...cardStyle(2), background: SANDAL_BG, boxShadow: SANDAL_SHADOW }} aria-hidden={active !== 2}>
+          <div className="relative h-full p-5 text-[#3A2E1C] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#3A2E1C]/70">
               <span>Profit / loss{includeSold ? ' · Realized' : ''}</span>
-              <Dots active={2} color="#FFFFFF" />
+              <span className={`transition-opacity duration-300 ${active === 2 ? '' : 'opacity-0'}`}><Dots active={2} color={SANDAL_INK} /></span>
             </div>
             <div className="flex flex-1 flex-col items-start justify-center text-left">
               <div className={`text-[34px] leading-[44px] font-medium tracking-[-0.02em] ${pnlTone}`}>
                 {loading ? <LoadingDots /> : pnl}
               </div>
               {!loading && pnlPercent && (
-                <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[13px] font-medium">
+                <div className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-black/10 px-2.5 py-1 text-[13px] font-medium">
                   <TrendArrow up={pnlPositive} />
                   {pnlPercent}
                 </div>
               )}
             </div>
-            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#FFFFFF]/80 pb-1">
-              <span>Invested <b className="font-semibold text-[#FFFFFF]">{investedCompact}</b></span>
-              <span>XIRR <b className="font-semibold text-[#FFFFFF]">{xirr}</b></span>
+            <div className="mt-auto flex items-center justify-between text-[12.5px] text-[#3A2E1C]/80 pb-1">
+              <span>Invested <b className="font-semibold text-[#3A2E1C]">{investedCompact}</b></span>
+              <span>XIRR <b className="font-semibold text-[#3A2E1C]">{xirr}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#FFFFFF]/75 transition-opacity duration-300 ${caption(2)}`}>Profit / loss</span>
+            <span className={`${PEEK} text-[#3A2E1C] ${caption(2)}`}>Profit / loss <b className="font-semibold">{peekVal(pnlCompact)}</b></span>
           </div>
         </div>
 
@@ -319,7 +357,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
           <div className="relative h-full p-5 text-[#073B4C] flex flex-col">
             <div className="flex items-center justify-between text-[13px] font-medium text-[#073B4C]/70">
               <span>Total invested{includeSold ? ' · incl. sold' : ''}</span>
-              <Dots active={1} color="#073B4C" />
+              <span className={`transition-opacity duration-300 ${active === 1 ? '' : 'opacity-0'}`}><Dots active={1} color="#073B4C" /></span>
             </div>
             <div className="flex flex-1 items-center justify-start text-left text-[34px] leading-[44px] font-medium tracking-[-0.02em]">
               {loading ? <LoadingDots /> : invested}
@@ -328,28 +366,16 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Net worth <b className="font-semibold text-[#073B4C]">{netWorth}</b></span>
               <span>P&amp;L <b className="font-semibold text-[#073B4C]">{pnlCompact}</b></span>
             </div>
-            <span className={`pointer-events-none absolute inset-x-0 bottom-[2px] text-center text-[10px] font-medium tracking-wide text-[#073B4C]/75 transition-opacity duration-300 ${caption(1)}`}>Total invested</span>
+            <span className={`${PEEK} text-[#073B4C] ${caption(1)}`}>Total invested <b className="font-semibold">{peekVal(investedCompact)}</b></span>
           </div>
         </div>
 
         {/* ───────── 1 · Net worth (front) ───────── */}
-        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: 'linear-gradient(135deg,#E9CF9F 0%,#CFDCA6 100%)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.5), 0 14px 30px rgb(190 150 70 / 0.34)' }} aria-hidden={active !== 0}>
-          {/* Mood tint: fades in over the gold, so the card never jumps between colours. */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 transition-opacity duration-500" style={{ opacity: mood === 'down' ? 1 : 0, background: 'linear-gradient(135deg,#EBD3A0 0%,#E9C4B0 100%)' }} />
-          {/* Diagonal card shine */}
-          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.35) 48%, transparent 56%)' }} />
-          {/* Glow: a soft light + little stars rise from the bottom to the top through the middle, every 5 seconds.
-              Only mounted once the value is on screen (not loading) and while this card is in front, so the loop restarts fresh each time it comes back. */}
-          {active === 0 && !loading && !emptyHint && (
-            <div aria-hidden className="wallet-glow absolute inset-0 overflow-hidden">
-              <span className="wallet-glow-beam" />
-              {WALLET_STARS.map((st, i) => (
-                <span key={i} className="wallet-glow-star" style={{ '--x': st.x, '--s': `${st.s}px`, '--d': `${st.d}s` } as CSSProperties} />
-              ))}
-            </div>
-          )}
-          <div className="relative h-full p-5 text-[#3f3006] flex flex-col">
-            <div className="flex items-center justify-between text-[13px] font-medium text-[#3f3006]/85">
+        <div data-wc="0" className={cardClass(0)} style={{ ...cardStyle(0), background: ATM_BG, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.14), inset 0 1px 0 rgba(255,255,255,0.22), 0 14px 30px rgb(8 12 16 / 0.45)' }} aria-hidden={active !== 0}>
+          {atmMounted && <AtmFace name={holderName} number={cardNumber} leaving={atmLeaving} animate={atmAnimate} />}
+          {atmMounted && (atmLeaving || atmAnimate) && <AtmWipeEdge key={atmLeaving ? 'out' : 'in'} />}
+          <div className="relative h-full p-5 text-[#f3e6c0] flex flex-col">
+            <div className="flex items-center justify-between text-[13px] font-medium text-[#ece0c2]/80">
               <span className="inline-flex items-center gap-0.5">
                 Net worth{includeSold ? ' · incl. sold' : ''}
                 {onToggleSold && (
@@ -358,14 +384,27 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                     onClick={onToggleSold}
                     aria-pressed={!!includeSold}
                     aria-label={includeSold ? 'Show current values' : 'Include sold investments'}
-                    className="-my-1 ml-0.5 rounded-md p-1 text-[#3f3006]/85 hover:bg-black/5"
+                    className="-my-1 ml-0.5 rounded-md p-1 text-[#ece0c2]/85 hover:bg-white/10"
                   >
                     <ChevronDown size={15} className={`transition-transform ${includeSold ? 'rotate-180' : ''}`} />
                   </button>
                 )}
               </span>
-              {/* Period switcher: 1D / 1W / 1M / 1Y, compact, where the pager dots used to be. */}
-              <div role="group" aria-label="Change period" className="inline-flex w-fit items-center gap-0.5 rounded-full bg-white/35 p-0.5">
+            </div>
+
+            <div className="flex flex-1 flex-col items-start justify-center text-left">
+              <div className="text-[46px] leading-[52px] font-light tracking-[-0.03em] animate-value-in">
+                {loading ? <LoadingDots /> : emptyHint ?? <BigAmount value={netWorth} />}
+              </div>
+            </div>
+
+            {/* Period switcher: 1D / 1W / 1M / 1Y, stacked down the right side. Shown only once the values have loaded and the eye is open (never on the ATM face). */}
+            {!loading && !privacyMode && (
+              <div
+                role="group"
+                aria-label="Change period"
+                className={`animate-value-in absolute right-3 top-1/2 z-[4] flex -translate-y-1/2 flex-col items-stretch gap-0.5 rounded-full bg-white/10 p-0.5 transition-opacity duration-300 ${active === 0 ? '' : 'pointer-events-none opacity-0'}`}
+              >
                 {(['1D', '1W', '1M', '1Y'] as const).map((k) => {
                   const enabled = hasPeriod(k);
                   const selected = period === k;
@@ -376,8 +415,8 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                       disabled={!enabled}
                       aria-pressed={selected}
                       onClick={() => setPeriod(k)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none transition-colors ${
-                        selected ? 'bg-white text-[#3f3006] shadow-sm' : 'text-[#3f3006]/70 hover:bg-white/30'
+                      className={`rounded-full px-2.5 py-1.5 text-center text-[11px] font-semibold leading-none transition-colors ${
+                        selected ? 'bg-[#ece0c2] text-[#16191c] shadow-sm' : 'text-[#ece0c2]/70 hover:bg-white/10'
                       } ${enabled ? '' : 'cursor-not-allowed opacity-40 hover:bg-transparent'}`}
                     >
                       {k}
@@ -385,63 +424,23 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                   );
                 })}
               </div>
-            </div>
-
-            <div className="flex flex-1 flex-col items-start justify-center text-left">
-              <div className="text-[46px] leading-[52px] font-light tracking-[-0.03em] animate-value-in">
-                {loading ? <LoadingDots /> : emptyHint ?? <BigAmount value={netWorth} />}
-              </div>
-            </div>
-
-            {/* Gold EMV / SIM-style chip: metallic gold plate with the etched contact pads and a soft shine. */}
-            <svg aria-hidden viewBox="0 0 46 36" className="pointer-events-none absolute right-5 bottom-[52px] h-[36px] w-[46px] drop-shadow-[0_1.5px_2px_rgba(80,55,10,0.35)]">
-              <defs>
-                <linearGradient id="chipGold" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#F6E6A6" />
-                  <stop offset="0.35" stopColor="#DDB95E" />
-                  <stop offset="0.65" stopColor="#B8902F" />
-                  <stop offset="1" stopColor="#E9CF86" />
-                </linearGradient>
-                <linearGradient id="chipPad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#F9EDB9" />
-                  <stop offset="0.5" stopColor="#E2C26B" />
-                  <stop offset="1" stopColor="#C49B3A" />
-                </linearGradient>
-                <linearGradient id="chipShine" x1="0" y1="0" x2="1" y2="0.4">
-                  <stop offset="0.3" stopColor="#fff" stopOpacity="0" />
-                  <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
-                  <stop offset="0.7" stopColor="#fff" stopOpacity="0" />
-                </linearGradient>
-                <clipPath id="chipClip"><rect x="0.5" y="0.5" width="45" height="35" rx="6.5" /></clipPath>
-              </defs>
-              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="url(#chipGold)" />
-              <g clipPath="url(#chipClip)" fill="none" stroke="#7A5A14" strokeOpacity="0.6" strokeWidth="0.9" strokeLinecap="round">
-                {/* contact segments */}
-                <path d="M0 12H16M0 18H16M0 24H16M30 12H46M30 18H46M30 24H46" />
-                <path d="M23 0V10M23 26V36" />
-                <path d="M16 12V5.5Q16 3.5 14 3.5H10M30 12V5.5Q30 3.5 32 3.5H36M16 24V30.5Q16 32.5 14 32.5H10M30 24V30.5Q30 32.5 32 32.5H36" strokeOpacity="0.35" />
-                <rect x="16" y="10" width="14" height="16" rx="3.2" fill="url(#chipPad)" />
-              </g>
-              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="url(#chipShine)" />
-              <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="none" stroke="#7A5A14" strokeOpacity="0.55" />
-              <rect x="1.5" y="1.5" width="43" height="33" rx="5.6" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="0.7" />
-            </svg>
-            <span aria-hidden className="pointer-events-none absolute right-5 bottom-[18px] text-[11px] font-semibold tracking-[0.3em] text-[#3f3006]/55">AURAFIN</span>
+            )}
 
             {!loading && shownChange && (
-              <div className="mt-auto flex items-center gap-2.5 text-[13px] text-[#6b5d3a] pb-1">
+              <div className="mt-auto flex items-center gap-2.5 text-[13px] text-[#ece0c2]/65 pb-1">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap bg-white/45 ${
-                    shownChange.positive ? 'text-[#1b7a34]' : 'text-[#b42318]'
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap bg-white/10 ${
+                    shownChange.positive ? 'text-[#86efac]' : 'text-[#fca5a5]'
                   }`}
                 >
                   <TrendArrow up={shownChange.positive} />
                   {shownChange.amount}
                   <span className="hidden min-[370px]:inline"> · {shownChange.percent}</span>
                 </span>
-                <span className="whitespace-nowrap py-1">{shownLabel}</span>
+                {period !== '1D' && <span className="whitespace-nowrap py-1">{shownLabel}</span>}
               </div>
             )}
+            <span className={`${PEEK} text-[#ece0c2] ${caption(0)}`}>Net worth <b className="font-semibold">{peekVal(netWorth)}</b></span>
           </div>
         </div>
       </div>
@@ -480,4 +479,110 @@ function BigAmount({ value }: { value: string }) {
       {value.slice(1)}
     </>
   );
+}
+
+
+/** The soft light line that rides along the diagonal edge of the wipe (same slant as the sheen). */
+function AtmWipeEdge() {
+  return (
+    <div aria-hidden className="atm-wipe-edge">
+      <span />
+    </div>
+  );
+}
+
+/** The Net worth card as a real bank / ATM card (shown while the eye is closed). Decorative only:
+ *  the number is dots, so nothing about the person's money is shown. */
+function AtmFace({ name, number, leaving, animate }: { name: string; number: string; leaving: boolean; animate: boolean }) {
+  return (
+    <div aria-hidden className={`atm-face font-wallet ${leaving ? 'atm-wipe-out' : animate ? 'atm-wipe-in' : ''}`}>
+      <div className="atm-sheen" />
+      <div className="relative h-full p-5 text-[#ece0c2] flex flex-col">
+        {/* top row: brand, card type, contactless */}
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="text-[17px] font-semibold tracking-[0.22em] text-[#f3e6c0]">AURAFIN</div>
+            <div className="mt-0.5 text-[9px] font-medium tracking-[0.32em] text-[#ece0c2]/60">NET WORTH · PLATINUM</div>
+          </div>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ece0c2" strokeOpacity="0.85" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M7 8.5c1.6 2 1.6 5 0 7" />
+            <path d="M10.8 6.3c2.8 3.3 2.8 8.1 0 11.4" />
+            <path d="M14.6 4.2c4 4.7 4 10.9 0 15.6" />
+          </svg>
+        </div>
+
+        {/* chip + hologram */}
+        <div className="mt-3 flex items-center gap-3">
+          <svg aria-hidden viewBox="0 0 46 36" className="h-[34px] w-[44px] drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.5)]">
+            <defs>
+              <linearGradient id="atmChipGold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#F6E6A6" />
+                <stop offset="0.35" stopColor="#DDB95E" />
+                <stop offset="0.65" stopColor="#B8902F" />
+                <stop offset="1" stopColor="#E9CF86" />
+              </linearGradient>
+              <clipPath id="atmChipClip"><rect x="0.5" y="0.5" width="45" height="35" rx="6.5" /></clipPath>
+            </defs>
+            <rect x="0.5" y="0.5" width="45" height="35" rx="6.5" fill="url(#atmChipGold)" />
+            <g clipPath="url(#atmChipClip)" fill="none" stroke="#7A5A14" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round">
+              <path d="M0 12H16M0 18H16M0 24H16M30 12H46M30 18H46M30 24H46" />
+              <path d="M23 0V10M23 26V36" />
+              <rect x="16" y="10" width="14" height="16" rx="3.2" />
+            </g>
+          </svg>
+          <span className="atm-holo block h-[22px] w-[30px] rounded-[5px] border border-white/30" />
+        </div>
+
+        {/* embossed card number (decorative, see makeCardNumber) */}
+        <div
+          className="atm-emboss mt-auto whitespace-nowrap font-semibold leading-none"
+          style={{ fontFamily: '"OCR A Std","Courier New",ui-monospace,monospace', fontSize: 'clamp(15px, 5.6vw, 22px)', letterSpacing: '0.12em', fontVariantNumeric: 'tabular-nums' }}
+        >
+          {number}
+        </div>
+
+        {/* holder, expiry, network mark */}
+        <div className="mt-3 flex items-end justify-between pb-0.5">
+          <div className="min-w-0">
+            <div className="text-[8px] font-medium tracking-[0.3em] text-[#ece0c2]/55">CARDHOLDER</div>
+            <div className="atm-emboss max-w-[190px] truncate text-[13px] font-semibold uppercase tracking-[0.14em]">{name}</div>
+          </div>
+          <div className="mx-3 shrink-0 text-center">
+            <div className="text-[7px] font-medium tracking-[0.26em] text-[#ece0c2]/55">VALID THRU</div>
+            <div className="atm-emboss text-[13px] font-semibold tracking-[0.1em]">12/30</div>
+          </div>
+          <div className="relative h-[28px] w-[44px] shrink-0">
+            <span className="absolute left-0 top-0 h-[28px] w-[28px] rounded-full bg-[#d9b25a]/90" />
+            <span className="absolute right-0 top-0 h-[28px] w-[28px] rounded-full bg-[#7fb99a]/85 mix-blend-screen" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/**
+ * A decorative 16-digit card number, "9xxx xxxx xxxx xxxx". It is made from the account id only (so it is
+ * the same every time and on every device) and has nothing to do with money or any real card. It starts
+ * with 9 and is not checksum-valid on purpose, so it can never be mistaken for a real payment card.
+ */
+function makeCardNumber(seed: string): string {
+  let h = 2166136261 >>> 0; // FNV-1a
+  const next = () => {
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822519) >>> 0;
+    h ^= h >>> 13;
+    h = Math.imul(h, 3266489917) >>> 0;
+    h ^= h >>> 16;
+    return h >>> 0;
+  };
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let digits = '9';
+  while (digits.length < 16) digits += String(next()).padStart(10, '0').slice(-5);
+  digits = digits.slice(0, 16);
+  return digits.match(/.{4}/g)!.join(' ');
 }

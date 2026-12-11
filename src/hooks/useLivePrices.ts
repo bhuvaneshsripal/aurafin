@@ -124,7 +124,8 @@ export function useLivePrices() {
         setLoading(false);
       } finally {
         fetching.current = false;
-        setPricesAttempted(true);
+        // A response from an old symbol set was discarded above: it is not a real attempt.
+        if (!stopped) setPricesAttempted(true);
       }
     };
 

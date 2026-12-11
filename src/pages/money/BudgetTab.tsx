@@ -411,7 +411,7 @@ export default function BudgetTab() {
 
   return (
     <div className="space-y-4">
-      <WorkingNotice id="budget">Budget is still being built, so some things may change or not work yet.</WorkingNotice>
+      <WorkingNotice id="budget" />
       <div className="flex items-center justify-center gap-4">
         <button
           onClick={() => setMonth((m) => shiftMonth(m, -1))}

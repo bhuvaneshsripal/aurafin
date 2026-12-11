@@ -29,19 +29,17 @@ function isDismissed(id: string): boolean {
 }
 
 /**
- * Soft amber note for pages that are still being built: "This page is in working process".
+ * Soft amber note for pages that are still being built: just "This page is in working process".
  * Can be closed with the X; it comes back every Saturday and can be closed again.
  * Pass a unique `id` per page so each notice is dismissed on its own.
  */
 export default function WorkingNotice({
   id = 'default',
   title = 'This page is in working process',
-  children = 'Some things here may change or not work yet.',
   className,
 }: {
   id?: string;
   title?: string;
-  children?: string;
   className?: string;
 }) {
   const [hidden, setHidden] = useState(() => isDismissed(id));
@@ -68,7 +66,6 @@ export default function WorkingNotice({
       <div className="min-w-0 flex-1">
         <p className="text-[13px]">
           <span className="text-sm font-semibold">{title}</span>
-          <span className="opacity-90"> — {children}</span>
         </p>
       </div>
       <button

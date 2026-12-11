@@ -131,7 +131,10 @@ export function useScrollRestoration() {
     };
     const onScroll = () => {
       if (restoring) return;
-      positions.set(entryKey, window.scrollY);
+      // A screen opened inside this page (e.g. Holding details) has its own history entry; its scroll must
+      // not overwrite the page underneath it, so it is remembered under its own key.
+      const st = window.history.state as { __modalGuard?: boolean; key?: string } | null;
+      positions.set(st?.__modalGuard && st.key ? st.key : entryKey, window.scrollY);
       window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(save, 200);
     };

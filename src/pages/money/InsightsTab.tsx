@@ -220,7 +220,7 @@ export default function InsightsTab() {
 
   return (
     <div className="space-y-4">
-      <WorkingNotice id="insights">Insights is still being built, so some numbers and charts may change or not work yet.</WorkingNotice>
+      <WorkingNotice id="insights" />
       {/* Month stepper */}
       <div className="flex items-center justify-center gap-4">
         <button

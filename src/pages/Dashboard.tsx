@@ -7,6 +7,7 @@ import { PERIOD_KEYS, computePeriodPnl, loadStartPrices, type PeriodKey } from '
 import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
 import { Link } from 'react-router-dom';
+import { useBackState } from '../hooks/useBackState';
 import { ArrowUpRight, Plus, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
 import { fetchLiveQuotes, type PriceLookup } from '../utils/marketPrices';
 import { fetchLiveGoldPrice } from '../utils/goldPrice';
@@ -32,10 +33,9 @@ import { useTransactionsStore } from '../store/transactionsStore';
 import { useGoalsStore } from '../store/goalsStore';
 import LoadingDots from '../components/LoadingDots';
 import { useSnapshotsStore } from '../store/snapshotsStore';
-import { useLivePricesStore, isPriceCacheFresh, isPriceCacheUsable, resolvePreviousClose } from '../store/livePricesStore';
+import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
 import NetWorthWallet from '../components/NetWorthWallet';
-import { useStartupGrace } from '../hooks/useStartupGrace';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -102,52 +102,22 @@ export default function Dashboard() {
   const liabilitiesServerConfirmed = useSyncStatusStore((s) => s.liabilitiesServerConfirmed);
   const transactionsLoaded = useSyncStatusStore((s) => !!s.loadedCollections['transactions']);
   const goalsServerConfirmed = useSyncStatusStore((s) => s.goalsServerConfirmed);
-  // Assets/liabilities loading from the server isn't the whole picture — if
-  // any asset is priced live (a stock/fund symbol, or a linked SIP), Net
-  // Worth also has to wait for a real price before showing a number.
-  // Two ways to satisfy that: this session already fetched one (pricesAttempted),
-  // or we already have a real price cached locally from last time (persisted
-  // in livePricesStore) — in which case there's no need to make the person
-  // wait out a fresh network round-trip just to show a number that will very
-  // likely be the same; it shows instantly and the background refresh
-  // corrects it silently if anything actually changed.
+  // Assets/liabilities loading from the server isn't the whole picture: if any asset is priced
+  // live (a stock/fund symbol, a linked SIP or gold), Net Worth waits for THIS session's fresh
+  // price before it shows a number. Saved prices from an earlier visit (minutes, hours or days
+  // old) are never shown as if they were current, so the figure appears once, already correct,
+  // instead of showing a wrong one for a few seconds and then jumping.
   const liveEquityAssets = allAssets.filter((a) => a.symbol && a.quantity && a.quantity > 0);
   const hasLivePriced = liveEquityAssets.length > 0;
-  const sipLinkedAssets = allAssets.filter(
-    (a) => a.assetClass === 'sip' && a.symbol && /^\d+$/.test(a.symbol)
-  );
-  const hasSipLinked = sipLinkedAssets.length > 0;
-  // Gold holdings are priced off the live per-gram rate too. Without waiting for it,
-  // Net worth first showed the old saved gold value and jumped when the rate arrived.
+  const hasSipLinked = allAssets.some((a) => a.assetClass === 'sip' && a.symbol && /^\d+$/.test(a.symbol));
   const hasLiveGold = allAssets.some((a) => a.assetClass === 'gold' && a.quantity && a.quantity > 0);
   const goldAttempted = useLivePricesStore((s) => s.goldAttempted);
-  const goldPriceError = useLivePricesStore((s) => s.goldPriceError);
-  const goldReady = !hasLiveGold || liveGoldPricePerGram !== null || goldAttempted || goldPriceError;
-  // Fast path: if the last visit saved a recent price for EVERY live-priced holding (and a NAV value
-  // for every linked SIP), show numbers straight away instead of waiting out the first network
-  // round-trip. The 1-second poll then corrects anything that moved. A holding with no saved price
-  // (e.g. just added) still waits, so it never flashes a wrong old value.
-  const pricesUpdatedAt = useLivePricesStore((s) => s.pricesUpdatedAt);
-  const pricesCached =
-    hasLivePriced &&
-    isPriceCacheFresh(pricesUpdatedAt) &&
-    liveEquityAssets.every((a) => livePrices[a.symbol!.trim().toUpperCase()] !== undefined);
-  const sipCached = hasSipLinked && sipLinkedAssets.every((a) => sipValues[a.symbol!.trim()] !== undefined);
-  // Slow / weak connection: a saved price older than 10 minutes used to keep the headline cards
-  // on loading dots until the network answered (up to ~12 s, longer with ISIN/name lookups).
-  // After a short grace period from page load, fall back to the last saved price (up to a week
-  // old) so the numbers appear; the live poll replaces them as soon as a real quote arrives.
-  const startupGraceOver = useStartupGrace();
-  const pricesCachedStale =
-    hasLivePriced &&
-    startupGraceOver &&
-    isPriceCacheUsable(pricesUpdatedAt) &&
-    liveEquityAssets.every((a) => livePrices[a.symbol!.trim().toUpperCase()] !== undefined);
+  const goldReady = !hasLiveGold || goldAttempted;
   const netWorthReady =
     assetsServerConfirmed &&
     liabilitiesServerConfirmed &&
-    (!hasLivePriced || pricesAttempted || pricesCached || pricesCachedStale) &&
-    (!hasSipLinked || sipValuesAttempted || sipCached) &&
+    (!hasLivePriced || pricesAttempted) &&
+    (!hasSipLinked || sipValuesAttempted) &&
     goldReady;
 
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
@@ -211,7 +181,7 @@ export default function Dashboard() {
   //  - Net worth      = current value + total realized profit/loss
   //  - Total invested = currently invested + cost of what was sold
   //  - Profit / loss  = realized profit/loss only (no current/unrealized)
-  const [includeSold, setIncludeSold] = useState(false);
+  const [includeSold, setIncludeSold] = useBackState('includeSold', false);
   // Profit / loss and return come from the same engine as the Performance
   // page so both screens always show identical numbers.
   const portfolioPnl = useMemo(
@@ -290,12 +260,21 @@ export default function Dashboard() {
   useEffect(() => {
     if (!netWorthReady) return;
     let alive = true;
-    void loadStartPrices(portfolioPnl.holdings).then(() => { if (alive) setStartPricesTick((n) => n + 1); });
-    return () => { alive = false; };
+    let retry: number | undefined;
+    // Load the history; if some requests failed, try those again (up to 3 times) instead of leaving the chips dim.
+    const run = (attempt: number) => {
+      void loadStartPrices(portfolioPnl.holdings).then((failed) => {
+        if (!alive) return;
+        setStartPricesTick((n) => n + 1);
+        if (failed > 0 && attempt < 3) retry = window.setTimeout(() => run(attempt + 1), 8000 * (attempt + 1));
+      });
+    };
+    run(0);
+    return () => { alive = false; if (retry !== undefined) window.clearTimeout(retry); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [netWorthReady, periodHoldingsKey]);
   const walletPeriods = useMemo(() => {
-    if (!netWorthReady || privacyMode) return [];
+    if (!netWorthReady) return [];
     const out: { key: PeriodKey; amount: string; percent: string; positive: boolean }[] = [];
     for (const key of PERIOD_KEYS) {
       const res = computePeriodPnl(portfolioPnl.holdings, key, (h) => resolveAssetValues(h.asset, livePrices, sipValues, liveGoldPricePerGram).currentPrice);
@@ -556,7 +535,7 @@ export default function Dashboard() {
               netWorth={money(hasWealth ? netWorthShown : 0)}
               emptyHint={hasWealth ? undefined : <Link to="/wealth" className="text-base font-medium text-white underline">Add your first asset</Link>}
               dayChange={
-                hasWealth && dayChange && !privacyMode
+                hasWealth && dayChange
                   ? {
                       amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
                       percent: formatPercentMagnitude(Math.abs(dayChange.percent)),

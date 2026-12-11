@@ -39,6 +39,10 @@ function timeAgo(at: number): string {
 const CHIP_RE = /^(.+?)\s+([\d,]+(?:\.\d+)?)\s+\(([+-]?\d+(?:\.\d+)?)%\)$/;
 
 /** "NIFTY 22,936.75 (+1.05%) · SENSEX …" -> one small chip per index; any other text stays plain. */
+/** Money amounts in a stored alert ("₹12,500", "$40.50"…) -> dots. */
+const MONEY_RE = /(?:₹|\$|€|£|¥|Rs\.?\s?)\s?-?[\d,]+(?:\.\d+)?/g;
+const maskMoney = (text: string) => text.replace(MONEY_RE, '\u2022\u2022\u2022\u2022\u2022\u2022');
+
 function AlertBody({ body }: { body: string }) {
   const parts = body.split(' · ').map((p) => CHIP_RE.exec(p.trim()));
   if (parts.length > 0 && parts.every(Boolean)) {
@@ -198,6 +202,7 @@ function SwipeRow({ onDelete, children }: { onDelete: () => void; children: Reac
 /** Top-bar bell: market + holding alert history, with a switch to turn alerts
  *  (and phone/desktop pop-up notifications) on or off. */
 export default function NotificationBell(_props: { align?: 'right' | 'left' } = {}) {
+  const privacyMode = useUiStore((s) => s.privacyMode);
   const allItems = useAlertsStore((s) => s.items);
   const items = allItems.filter((i) => LIST_KINDS.includes(i.kind));
   const enabled = useAlertsStore((s) => s.enabled);
@@ -547,7 +552,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                                     {unreadRow && <span className="h-2 w-2 rounded-full bg-accent-500" aria-label="New" />}
                                   </span>
                                 </div>
-                                <AlertBody body={i.body} />
+                                <AlertBody body={privacyMode && i.kind === 'budget' ? maskMoney(i.body) : i.body} />
                               </div>
                               <button
                                 type="button"

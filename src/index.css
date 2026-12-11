@@ -1977,7 +1977,7 @@ select:-webkit-autofill {
    Profit / loss tucked behind it. The front card sinks to the back while the
    next one rises (transform only). ---- */
 .wallet-card {
-  transform-origin: 50% 100%;
+  transform-origin: 0% 100%;
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
@@ -1989,7 +1989,7 @@ select:-webkit-autofill {
   0%   { transform: translate(var(--sx, 0px), var(--sy, 0px)) rotate(var(--sr, 0deg)) scale(1); z-index: 30; }
   35%  { transform: translate(var(--fx, 0px), var(--fy, 56px)) rotate(var(--fr, 0deg)) scale(0.98); z-index: 30; }
   36%  { z-index: 5; }
-  100% { transform: translate(0px, var(--end-y)) rotate(0deg) scale(var(--end-s)); z-index: 5; }
+  100% { transform: translate(0px, var(--end-y)) rotate(var(--end-r, 0deg)) scale(var(--end-s)); z-index: 5; }
 }
 
 /* Net worth card glow: every 5s a soft light sweeps from the bottom to the top through the
@@ -2072,3 +2072,98 @@ select:-webkit-autofill {
 .nw-hero button:hover { background-color: rgb(255 255 255 / 0.16) !important; }
 .nw-hero a { color: #fff !important; text-decoration: underline; }
 .dark .nw-hero { box-shadow: 0 0 40px rgb(17 138 178 / 0.20); }
+
+
+/* ---- Net worth card, eye closed: a realistic bank / ATM card. It flips in when the eye closes and
+   flips away when it opens; a soft light sweeps across it and the hologram shimmers. ---- */
+.atm-face {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 24px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  transform-origin: 50% 50%;
+  /* identical to the Net worth card's own dark face, so nothing changes colour when this layer fades in or out */
+  background:
+    radial-gradient(120% 90% at 85% -10%, rgba(255, 224, 150, 0.22) 0%, rgba(255, 224, 150, 0) 55%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 5px),
+    linear-gradient(135deg, #20262b 0%, #0d1013 52%, #232a30 100%);
+}
+/* Eye closes: the face wipes IN from the left; eye opens: it wipes AWAY from the left, revealing the
+   figures underneath. The edge is slanted like the sheen (skewX(-18deg) on a 206px card = 67px). */
+.atm-wipe-in  { animation: atm-wipe-in 0.72s cubic-bezier(0.65, 0, 0.35, 1) both; }
+.atm-wipe-out { animation: atm-wipe-out 0.72s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes atm-wipe-in {
+  from { clip-path: polygon(0 0, 0 0, -67px 100%, 0 100%); }
+  to   { clip-path: polygon(0 0, calc(100% + 67px) 0, 100% 100%, 0 100%); }
+}
+@keyframes atm-wipe-out {
+  from { clip-path: polygon(0 0, 100% 0, 100% 100%, -67px 100%); }
+  to   { clip-path: polygon(calc(100% + 67px) 0, 100% 0, 100% 100%, 100% 100%); }
+}
+.atm-fade-in { animation: atm-fade-in 0.22s ease-out both; }
+.atm-fade-out { animation: atm-fade-out 0.2s ease-in both; }
+@keyframes atm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes atm-fade-out { from { opacity: 1; } to { opacity: 0; } }
+/* glowing line that travels with the wipe edge (same easing and duration) */
+.atm-wipe-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  animation: atm-wipe-edge 0.72s cubic-bezier(0.65, 0, 0.35, 1) both;
+  will-change: transform, opacity;
+}
+.atm-wipe-edge > span {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  right: 0;
+  width: 36px;
+  transform: skewX(-18deg);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 236, 170, 0.18) 35%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 236, 170, 0.18) 65%, transparent 100%);
+  filter: blur(1.5px);
+}
+@keyframes atm-wipe-edge {
+  0%   { transform: translateX(calc(-100% - 15.5px)); opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { transform: translateX(51.5px); opacity: 0; }
+}
+/* light sweep every ~4.5s */
+.atm-sheen {
+  position: absolute;
+  inset: -20% auto -20% -40%;
+  width: 38%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.0) 20%, rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0) 80%, transparent 100%);
+  transform: skewX(-18deg);
+  animation: atm-sheen 4.5s ease-in-out 0.9s infinite;
+  will-change: transform;
+}
+@keyframes atm-sheen {
+  0%   { transform: translateX(0) skewX(-18deg); }
+  45%  { transform: translateX(480%) skewX(-18deg); }
+  100% { transform: translateX(480%) skewX(-18deg); }
+}
+/* holographic security patch */
+.atm-holo {
+  background: conic-gradient(from 0deg, #7fe7ff, #c79bff, #ffd27f, #8dffb3, #7fe7ff);
+  background-size: 160% 160%;
+  animation: atm-holo 5s linear infinite;
+  opacity: 0.85;
+}
+@keyframes atm-holo { to { filter: hue-rotate(360deg); } }
+/* embossed number */
+.atm-emboss {
+  color: #ece0c2;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 -1px 0 rgba(255, 255, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+@media (prefers-reduced-motion: reduce) {
+  .atm-sheen, .atm-holo, .atm-wipe-edge { animation: none; }
+  .atm-wipe-edge { display: none; }
+  .atm-wipe-in { animation: atm-fade-in 0.22s ease-out both; }
+  .atm-wipe-out { animation: atm-fade-out 0.2s ease-in both; }
+}

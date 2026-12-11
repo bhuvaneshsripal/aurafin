@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Rocket } from 'lucide-react';
 import { Badge, Card, CardHeader, EmptyState, StatCard, Table, TableContainer, TBody, Td, Th, THead, Tr } from '../../components/ui';
 import Amount from '../../components/Amount';
+import { hideNumber } from '../../utils/privateFormat';
 import { computeIpo, IPO_STAGES } from '../../utils/ipo';
 import { formatDate } from '../../utils/date';
 import type { AnalyticsData } from './useAnalyticsData';
@@ -37,7 +38,7 @@ export default function IpoTab({ data }: { data: AnalyticsData }) {
         <StatCard label="Allotment rate" value={allotRate === undefined ? '—' : `${allotRate.toFixed(0)}%`} sublabel={decided.length ? `${won.length} of ${decided.length} bids` : 'no results yet'} />
         <StatCard label="Avg listing gain" value={avgListing === undefined ? '—' : `${avgListing >= 0 ? '+' : ''}${avgListing.toFixed(1)}%`} tone={avgListing === undefined ? 'default' : avgListing >= 0 ? 'positive' : 'negative'} sublabel={`${listed.length} listed`} />
         <StatCard label="Listing-day profit" value={<Amount value={totalListingGain} currency={currency} />} tone={totalListingGain >= 0 ? 'positive' : 'negative'} sublabel="on allotted shares" />
-        <StatCard label="Blocked in bids" value={<Amount value={blocked} currency={currency} />} sublabel={`gain on held: ${totalGain >= 0 ? '+' : '−'}${Math.abs(Math.round(totalGain)).toLocaleString('en-IN')}`} />
+        <StatCard label="Blocked in bids" value={<Amount value={blocked} currency={currency} />} sublabel={`gain on held: ${hideNumber(`${totalGain >= 0 ? '+' : '−'}${Math.abs(Math.round(totalGain)).toLocaleString('en-IN')}`)}`} />
       </div>
       <Card padding="none">
         <CardHeader divided padded title="Your IPOs" description="Every IPO and Pre-IPO position, by stage" />
