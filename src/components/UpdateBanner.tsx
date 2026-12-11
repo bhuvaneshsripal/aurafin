@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useExitPresence } from '../hooks/useExitPresence';
 import { useUpdateStore } from '../store/updateStore';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
+import { toast } from '../store/toastStore';
 import { fetchDeployedBuildId, startUpdateChecks } from '../utils/updateChecks';
 import { hardRefresh } from '../utils/hardRefresh';
 
@@ -44,7 +45,6 @@ export default function UpdateBanner() {
   const [idReady, setIdReady] = useState(false);
   const [dismissedId, setDismissedId] = useState<string | null>(readDismissed);
   const [updating, setUpdating] = useState(false);
-  const [updateFailed, setUpdateFailed] = useState(false);
   const stopChecksRef = useRef<(() => void) | null>(null);
   const {
     needRefresh: [needRefresh],
@@ -134,11 +134,13 @@ export default function UpdateBanner() {
   const updateNow = () => {
     if (updating) return;
     setUpdating(true);
-    setUpdateFailed(false);
     void hardRefresh({ keepPage: true }).then((ok) => {
       if (!ok) {
+        // Offline / weak network: nothing was cleared. Put the top notice away and tell the user
+        // at the bottom of the screen; the update stays available from Settings (What's new).
         setUpdating(false);
-        setUpdateFailed(true); // offline / server unreachable: nothing was cleared, try again later
+        dismiss();
+        toast.bottom.error("Couldn't update. Check your connection, then update from Settings.", 5000);
       }
     });
   };
@@ -168,7 +170,7 @@ export default function UpdateBanner() {
         <div className="min-w-0 flex-1">
           <p className="truncate whitespace-nowrap text-[15px] font-bold leading-tight text-[#0b2420] dark:text-white">New AuraFin update</p>
           <p className="truncate whitespace-nowrap text-[12.5px] leading-snug text-[#5b6a80] dark:text-slate-400 mt-1">
-            {updateFailed ? "Couldn't update. Check your connection and try again." : 'A new version is ready.'}
+            A new version is ready.
           </p>
         </div>
         <div className="shrink-0 flex items-center gap-2">

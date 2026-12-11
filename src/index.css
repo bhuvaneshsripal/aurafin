@@ -2001,10 +2001,10 @@ select:-webkit-autofill {
 }
 
 /* Net worth card glow: every 5s a soft light sweeps from the bottom to the top through the
-   middle, with little stars twinkling up with it. Runs ~1.8s, rests ~3.2s (one 5s loop).
+   middle, with little stars twinkling up with it. Runs ~1.8s, rests ~7.2s (one 9s loop).
    Only the visible front card mounts it; transform + opacity only, so it stays cheap. */
 .wallet-glow {
-  --glow-cycle: 5s;
+  --glow-cycle: 9s;
   pointer-events: none;
 }
 .wallet-glow-beam {
@@ -2022,9 +2022,9 @@ select:-webkit-autofill {
 }
 @keyframes wallet-glow-beam {
   0%   { transform: translateY(0); opacity: 0; }
-  6%   { opacity: 1; }
-  30%  { opacity: 1; }
-  36%  { transform: translateY(-330px); opacity: 0; }
+  3.3% { opacity: 1; }
+  16.7% { opacity: 1; }
+  20%  { transform: translateY(-330px); opacity: 0; }
   100% { transform: translateY(-330px); opacity: 0; }
 }
 .wallet-glow-star {
@@ -2044,11 +2044,11 @@ select:-webkit-autofill {
 }
 @keyframes wallet-glow-star {
   0%   { transform: translateY(0) scale(0.3) rotate(0deg); opacity: 0; }
-  5%   { opacity: 1; }
-  14%  { transform: translateY(-70px) scale(1) rotate(40deg); opacity: 1; }
-  22%  { transform: translateY(-130px) scale(0.6) rotate(80deg); opacity: 0.9; }
-  30%  { transform: translateY(-190px) scale(1) rotate(120deg); opacity: 1; }
-  38%  { transform: translateY(-250px) scale(0.2) rotate(160deg); opacity: 0; }
+  2.8% { opacity: 1; }
+  7.8% { transform: translateY(-70px) scale(1) rotate(40deg); opacity: 1; }
+  12.2% { transform: translateY(-130px) scale(0.6) rotate(80deg); opacity: 0.9; }
+  16.7% { transform: translateY(-190px) scale(1) rotate(120deg); opacity: 1; }
+  21.1% { transform: translateY(-250px) scale(0.2) rotate(160deg); opacity: 0; }
   100% { transform: translateY(-250px) scale(0.2) rotate(160deg); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

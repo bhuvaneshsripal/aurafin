@@ -76,11 +76,27 @@ export default function LockScreen() {
     }
     if (!shouldRender) return;
     setUnlocking(true);
+    busyRef.current = true; // the fading keypad must not take any more taps
+    // The last digit unlocks on finger-DOWN. The click that follows on finger-UP would otherwise land on
+    // whatever sits under that key on the page behind (e.g. Overview's "Buy" button, which opens Trades).
+    // Swallow clicks / taps for a moment after unlocking so the page behind never receives them.
+    const swallow = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const EVENTS = ['click', 'dblclick', 'auxclick', 'contextmenu', 'mouseup', 'touchend'] as const;
+    EVENTS.forEach((ev) => window.addEventListener(ev, swallow, true));
+    const stopSwallow = () => EVENTS.forEach((ev) => window.removeEventListener(ev, swallow, true));
+    const guardTimer = window.setTimeout(stopSwallow, 800);
     const timer = window.setTimeout(() => {
       setShouldRender(false);
       setUnlocking(false);
     }, 380);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(guardTimer);
+      stopSwallow();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked]);
 
@@ -227,7 +243,7 @@ export default function LockScreen() {
   return (
     <div
       className={`font-luxury fixed inset-0 z-[100] flex flex-col bg-page px-6 pt-12 pb-8 overflow-y-auto overflow-x-hidden ${
-        unlocking ? 'animate-lock-unlock pointer-events-none' : 'animate-lock-in'
+        unlocking ? 'animate-lock-unlock' : 'animate-lock-in'
       }`}
     >
       <div ref={menuRef} className="fixed right-4 top-[calc(env(safe-area-inset-top)+12px)] z-10">

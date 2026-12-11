@@ -6,6 +6,7 @@ import { APP_VERSION } from '../config/version';
 import { hardRefresh } from '../utils/hardRefresh';
 import { isNewVersionDeployed } from '../utils/updateChecks';
 import { useUpdateStore } from '../store/updateStore';
+import { toast } from '../store/toastStore';
 
 /** "Today, 9:36 pm" for a check made today, otherwise "5 Nov, 9:36 pm". */
 function formatLastChecked(d: Date): string {
@@ -44,7 +45,10 @@ export default function WhatsNew() {
   const update = () => {
     setUpdating(true);
     void hardRefresh().then((ok) => {
-      if (!ok) setUpdating(false);
+      if (!ok) {
+        setUpdating(false);
+        toast.bottom.error("Couldn't update. Check your connection and try again.", 5000);
+      }
     });
   };
 

@@ -1,11 +1,10 @@
 import { useBackState } from '../hooks/useBackState';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 // Google Sans Flex is now app-wide: self-hosted in src/assets/fonts and imported in src/main.tsx.
 import LoadingDots from './LoadingDots';
 import { useUiStore } from '../store/uiStore';
 import { useDisplayName } from '../hooks/useDisplayName';
-import { useAuthStore } from '../store/authStore';
 import { TrendArrow } from './ui/DeltaChip';
 
 /**
@@ -68,7 +67,7 @@ const SANDAL_SHADOW = '0 10px 24px rgb(120 90 40 / 0.30)';
 const SANDAL_INK = '#3A2E1C';
 
 /** The name + value shown on the corner of a card that is fanned out behind the front one. */
-const PEEK = 'pointer-events-none absolute right-3.5 top-[1px] whitespace-nowrap text-[10.5px] leading-[12px] font-medium tracking-wide transition-opacity duration-300';
+const PEEK = 'pointer-events-none absolute inset-x-0 top-[3px] whitespace-nowrap text-center text-[9.5px] leading-[10px] font-normal uppercase tracking-[0.16em] transition-opacity duration-300';
 
 /** Shadow of each card when it is in front; a card behind casts only a faint one upward so nothing bleeds out at the sides or bottom. */
 const FRONT_SHADOW = [
@@ -81,6 +80,9 @@ const BACK_SHADOW = [
   '0 -3px 8px -4px rgb(0 0 0 / 0.2)',
   '0 -3px 8px -4px rgb(0 0 0 / 0.2)',
 ] as const;
+
+/** The number shown on the ATM card face (decorative only). */
+const ATM_CARD_NUMBER = '6752 5668 9452 0786';
 
 const CARD_COUNT = 3;
 const LEAVE_MS = 760;
@@ -95,8 +97,8 @@ const POSE = [
   { y: -24, s: 0.96, r: 0, z: 20 },
   { y: -46, s: 0.92, r: 0, z: 10 },
 ] as const;
-/** Room above the front card for the fanned cards to rise into. */
-const FAN_TOP = 44;
+/** Room above the front card for the fanned cards to rise into (just enough for the back card's strip). */
+const FAN_TOP = 32;
 
 export default function NetWorthWallet(props: NetWorthWalletProps) {
   const { loading, netWorth, dayChange, periods, invested, investedCompact, pnl, pnlCompact, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint } = props;
@@ -106,8 +108,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // Eye closed -> the Net worth card turns into a bank / ATM card (flips in); eye open -> flips away.
   const privacyMode = useUiStore((st) => st.privacyMode);
   const holderName = useDisplayName('Aurafin member');
-  const cardSeed = useAuthStore((st) => st.user?.uid ?? st.user?.email ?? '');
-  const cardNumber = useMemo(() => makeCardNumber(cardSeed || holderName), [cardSeed, holderName]);
+  const cardNumber = ATM_CARD_NUMBER;
   const [atmMounted, setAtmMounted] = useState(privacyMode);
   const [atmLeaving, setAtmLeaving] = useState(false);
   const [atmAnimate, setAtmAnimate] = useState(false);
@@ -290,9 +291,9 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
     };
   };
   const cardClass = (i: number) =>
-    `wallet-card absolute left-3 h-[206px] w-[calc(100%-42px)] rounded-[24px] overflow-hidden ${leaving.includes(i) ? 'wallet-leave' : ''}`;
+    `wallet-card absolute left-[21px] h-[206px] w-[calc(100%-42px)] rounded-[24px] overflow-hidden ${leaving.includes(i) ? 'wallet-leave' : ''}`;
 
-  const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-100');
+  const caption = (i: number) => (active === i ? 'opacity-0' : 'opacity-60');
 
   // "Include sold" is on: the stack is replaced by ONE card that shows only the realized profit / loss.
   // The same arrow (now pointing up) brings the normal three-card wallet back.
@@ -340,7 +341,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
   // dragged or flying out above the positioned content below it (progress rings, dots, sparklines),
   // which would otherwise paint on top of the card.
   return (
-    <div className="font-wallet relative isolate z-10" style={{ height: FAN_TOP + 206 + 8 }}>
+    <div className="font-wallet relative isolate z-10" style={{ height: FAN_TOP + 206 + 8, marginTop: -20 }}>
       <div
         role="group"
         aria-roledescription="carousel"
@@ -376,7 +377,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Invested <b className="font-semibold text-[#3A2E1C]">{investedCompact}</b></span>
               <span>XIRR <b className="font-semibold text-[#3A2E1C]">{xirr}</b></span>
             </div>
-            <span className={`${PEEK} text-[#3A2E1C] ${caption(2)}`}>Profit / loss <b className="font-semibold">{loading || privacyMode ? '' : pnlCompact}</b></span>
+            <span className={`${PEEK} text-[#3A2E1C] ${caption(2)}`}>Profit / loss <b className="ml-1 font-medium">{loading || privacyMode ? '' : pnlCompact}</b></span>
           </div>
         </div>
 
@@ -394,7 +395,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
               <span>Net worth <b className="font-semibold text-[#073B4C]">{netWorth}</b></span>
               <span>P&amp;L <b className="font-semibold text-[#073B4C]">{pnlCompact}</b></span>
             </div>
-            <span className={`${PEEK} text-[#073B4C] ${caption(1)}`}>Total invested <b className="font-semibold">{loading || privacyMode ? '' : investedCompact}</b></span>
+            <span className={`${PEEK} text-[#073B4C] ${caption(1)}`}>Total invested <b className="ml-1 font-medium">{loading || privacyMode ? '' : investedCompact}</b></span>
           </div>
         </div>
 
@@ -468,7 +469,7 @@ export default function NetWorthWallet(props: NetWorthWalletProps) {
                 {period !== '1D' && <span className="whitespace-nowrap py-1">{shownLabel}</span>}
               </div>
             )}
-            <span className={`${PEEK} text-[#ece0c2] ${caption(0)}`}>Net worth <b className="font-semibold">{loading || privacyMode ? '' : netWorth}</b></span>
+            <span className={`${PEEK} text-[#ece0c2] ${caption(0)}`}>Net worth <b className="ml-1 font-medium">{loading || privacyMode ? '' : netWorth}</b></span>
           </div>
         </div>
       </div>
@@ -517,11 +518,10 @@ function AtmFace({ name, number, leaving, animate }: { name: string; number: str
     <div aria-hidden className={`atm-face font-wallet ${leaving ? 'atm-fade-out' : animate ? 'atm-fade-in' : ''}`}>
       <div className="atm-sheen" />
       <div className="relative h-full p-5 text-[#ece0c2] flex flex-col">
-        {/* top row: brand, card type, contactless */}
+        {/* top row: brand, contactless */}
         <div className="flex items-start justify-between">
           <div>
             <div className="text-[17px] font-semibold tracking-[0.22em] text-[#f3e6c0]">AURAFIN</div>
-            <div className="mt-0.5 text-[9px] font-medium tracking-[0.32em] text-[#ece0c2]/60">NET WORTH · PLATINUM</div>
           </div>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ece0c2" strokeOpacity="0.85" strokeWidth="1.8" strokeLinecap="round">
             <path d="M7 8.5c1.6 2 1.6 5 0 7" />
@@ -530,8 +530,8 @@ function AtmFace({ name, number, leaving, animate }: { name: string; number: str
           </svg>
         </div>
 
-        {/* chip + hologram */}
-        <div className="mt-3 flex items-center gap-3">
+        {/* chip — right-aligned, at the same height it had on the left */}
+        <div className="mt-3 flex items-center justify-end gap-3">
           <svg aria-hidden viewBox="0 0 46 36" className="h-[34px] w-[44px] drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.5)]">
             <defs>
               <linearGradient id="atmChipGold" x1="0" y1="0" x2="1" y2="1">
@@ -549,18 +549,18 @@ function AtmFace({ name, number, leaving, animate }: { name: string; number: str
               <rect x="16" y="10" width="14" height="16" rx="3.2" />
             </g>
           </svg>
-          <span className="atm-holo block h-[22px] w-[30px] rounded-[5px] border border-white/30" />
         </div>
 
-        {/* embossed card number (decorative, see makeCardNumber) */}
+        {/* embossed card number (decorative, see ATM_CARD_NUMBER) */}
         <div
-          className="atm-emboss mt-auto whitespace-nowrap font-semibold leading-none"
-          style={{ fontFamily: '"OCR A Std","Courier New",ui-monospace,monospace', fontSize: 'clamp(15px, 5.6vw, 22px)', letterSpacing: '0.12em', fontVariantNumeric: 'tabular-nums' }}
+          className="atm-emboss mt-auto whitespace-nowrap leading-none"
+          // Typewriter-style font for the card number ONLY; the rest of the card stays on the app font.
+          style={{ fontFamily: '"Courier New",Courier,ui-monospace,monospace', fontWeight: 400, fontSize: 'clamp(15px, 5.6vw, 22px)', letterSpacing: '0.12em', fontVariantNumeric: 'tabular-nums' }}
         >
           {number}
         </div>
 
-        {/* holder, expiry, network mark */}
+        {/* holder, expiry */}
         <div className="mt-3 flex items-end justify-between pb-0.5">
           <div className="min-w-0">
             <div className="text-[8px] font-medium tracking-[0.3em] text-[#ece0c2]/55">CARDHOLDER</div>
@@ -570,38 +570,8 @@ function AtmFace({ name, number, leaving, animate }: { name: string; number: str
             <div className="text-[7px] font-medium tracking-[0.26em] text-[#ece0c2]/55">VALID THRU</div>
             <div className="atm-emboss text-[13px] font-semibold tracking-[0.1em]">12/30</div>
           </div>
-          <div className="relative h-[28px] w-[44px] shrink-0">
-            <span className="absolute left-0 top-0 h-[28px] w-[28px] rounded-full bg-[#d9b25a]/90" />
-            <span className="absolute right-0 top-0 h-[28px] w-[28px] rounded-full bg-[#7fb99a]/85 mix-blend-screen" />
-          </div>
         </div>
       </div>
     </div>
   );
-}
-
-
-/**
- * A decorative 16-digit card number, "9xxx xxxx xxxx xxxx". It is made from the account id only (so it is
- * the same every time and on every device) and has nothing to do with money or any real card. It starts
- * with 9 and is not checksum-valid on purpose, so it can never be mistaken for a real payment card.
- */
-function makeCardNumber(seed: string): string {
-  let h = 2166136261 >>> 0; // FNV-1a
-  const next = () => {
-    h ^= h >>> 15;
-    h = Math.imul(h, 2246822519) >>> 0;
-    h ^= h >>> 13;
-    h = Math.imul(h, 3266489917) >>> 0;
-    h ^= h >>> 16;
-    return h >>> 0;
-  };
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  let digits = '9';
-  while (digits.length < 16) digits += String(next()).padStart(10, '0').slice(-5);
-  digits = digits.slice(0, 16);
-  return digits.match(/.{4}/g)!.join(' ');
 }
