@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { visibleInterval } from './visibleInterval';
 
 /** NSE's cash-market pre-open session starts at 9:00 AM IST and normal
  *  trading begins at 9:15 AM IST. The previous session's figures stay on
@@ -128,8 +129,7 @@ export function isDayChangeResetWindow(now: Date = new Date()): boolean {
 export function useDayChangeResetWindow(): boolean {
   const [active, setActive] = useState(() => isDayChangeResetWindow());
   useEffect(() => {
-    const id = setInterval(() => setActive(isDayChangeResetWindow()), 30_000);
-    return () => clearInterval(id);
+    return visibleInterval(() => setActive(isDayChangeResetWindow()), 30_000);
   }, []);
   return active;
 }
@@ -170,8 +170,7 @@ export function isIndexPollingWindow(now: Date = new Date()): boolean {
 export function useIndexResetWindow(): boolean {
   const [active, setActive] = useState(() => isIndexResetWindow());
   useEffect(() => {
-    const id = setInterval(() => setActive(isIndexResetWindow()), 30_000);
-    return () => clearInterval(id);
+    return visibleInterval(() => setActive(isIndexResetWindow()), 30_000);
   }, []);
   return active;
 }
@@ -231,8 +230,7 @@ export function getLastSessionLabel(now: Date = new Date()): string {
 export function useIsMarketOpen(): boolean {
   const [open, setOpen] = useState(() => isMarketOpen());
   useEffect(() => {
-    const id = setInterval(() => setOpen(isMarketOpen()), 30_000);
-    return () => clearInterval(id);
+    return visibleInterval(() => setOpen(isMarketOpen()), 30_000);
   }, []);
   return open;
 }
@@ -258,8 +256,7 @@ export function getMarketSessionProgress(now: Date = new Date()): number {
 export function useMarketSessionProgress(): number {
   const [progress, setProgress] = useState(() => getMarketSessionProgress());
   useEffect(() => {
-    const id = setInterval(() => setProgress(getMarketSessionProgress()), 30_000);
-    return () => clearInterval(id);
+    return visibleInterval(() => setProgress(getMarketSessionProgress()), 30_000);
   }, []);
   return progress;
 }

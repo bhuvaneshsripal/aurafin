@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, RefreshCw } from 'lucide-react';
+import { visibleInterval } from '../utils/visibleInterval';
 
 function timeAgo(ms: number): string {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -34,8 +35,7 @@ export default function ViewOnlyBanner({
     }
   };
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
+    return visibleInterval(() => tick((n) => n + 1), 30_000);
   }, []);
   return (
     <div

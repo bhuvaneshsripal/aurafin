@@ -233,6 +233,13 @@ export default function StockQuote() {
     return () => window.removeEventListener('keydown', onKey);
   }, [terminal]);
 
+  // A failed chart load keeps showing the skeleton and quietly retries.
+  useEffect(() => {
+    if (historyState !== 'failed' || history) return;
+    const id = window.setTimeout(() => void loadHistory(false), 5000);
+    return () => window.clearTimeout(id);
+  }, [historyState, history, loadHistory]);
+
   const chartHeight = terminal ? Math.max(320, Math.round(window.innerHeight * 0.62)) : 300;
 
   const setExchange = (ex: Exchange) => {
@@ -291,12 +298,6 @@ export default function StockQuote() {
     />
   );
 
-  // A failed chart load keeps showing the skeleton and quietly retries.
-  useEffect(() => {
-    if (historyState !== 'failed' || history) return;
-    const id = window.setTimeout(() => void loadHistory(false), 5000);
-    return () => window.clearTimeout(id);
-  }, [historyState, history, loadHistory]);
 
   const noPriceAtAll = quoteFailed && !quote && historyState === 'failed';
 

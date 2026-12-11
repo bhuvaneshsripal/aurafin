@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { cn } from './cn';
+import { visibleInterval } from '../../utils/visibleInterval';
 
 /** "2h ago", "35m ago", "3d ago". */
 export function timeAgo(ts: number, now = Date.now()): string {
@@ -16,8 +17,7 @@ export function timeAgo(ts: number, now = Date.now()): string {
 function useNow(everyMs = 60_000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), everyMs);
-    return () => window.clearInterval(id);
+    return visibleInterval(() => setNow(Date.now()), everyMs);
   }, [everyMs]);
   return now;
 }

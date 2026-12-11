@@ -6,6 +6,7 @@ import { formatCurrency } from '../utils/currency';
 import { ASSET_CLASS_LABELS, ASSET_CLASS_TO_CATEGORY, LIABILITY_CLASS_LABELS } from '../utils/taxonomy';
 import { LOGO_SRC } from '../config/logo';
 import type { ShareDoc, SharePayload } from '../utils/shareLink';
+import { visibleInterval } from '../utils/visibleInterval';
 
 type Status = 'loading' | 'ready' | 'missing' | 'error';
 
@@ -105,8 +106,7 @@ export default function SharedView({ token }: { token: string }) {
 
   // "Updated 3 min ago" stays current.
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
+    return visibleInterval(() => tick((n) => n + 1), 30_000);
   }, []);
 
   const view = useMemo(() => {

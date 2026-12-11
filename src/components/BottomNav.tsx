@@ -30,28 +30,6 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useExitPresence } from '../hooks/useExitPresence';
 
-/** Soft inner tint painted behind the active tab's outlined icon (lucide 24x24 grid).
- *  Filling the icon itself made it a flat blob (facets / gear hole vanished), so only
- *  the closed silhouettes get a light wash and the stroke lines stay crisp on top. */
-const tints: Record<string, React.ReactNode> = {
-  '/': (
-    <>
-      <rect width="7" height="9" x="3" y="3" rx="1" />
-      <rect width="7" height="5" x="14" y="3" rx="1" />
-      <rect width="7" height="9" x="14" y="12" rx="1" />
-      <rect width="7" height="5" x="3" y="16" rx="1" />
-    </>
-  ),
-  '/wealth': <path d="M6 3h12l4 6-10 13L2 9Z" />,
-  '/valuation': (
-    <>
-      <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
-      <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
-    </>
-  ),
-  '/settings': <circle cx="12" cy="12" r="3" />,
-};
-
 const VIEW_ONLY = isViewOnly();
 const primaryLinks = [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -532,18 +510,6 @@ export default function BottomNav() {
                   const filled = tapIdx !== null ? i === tapIdx : isActive;
                   return (
                     <span className="relative inline-flex">
-                      {/* Inner tint removed: the active icon is just a bolder outline. */}
-                      {false && filled && (
-                        <svg
-                          aria-hidden
-                          viewBox="0 0 24 24"
-                          width={23}
-                          height={23}
-                          className="absolute inset-0 fill-current opacity-[0.22]"
-                        >
-                          {tints[to]}
-                        </svg>
-                      )}
                       <Icon size={23} strokeWidth={filled ? 2.1 : 1.75} />
                       {to === '/settings' && <UpdateDot />}
                     </span>

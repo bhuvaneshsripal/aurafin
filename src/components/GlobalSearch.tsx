@@ -1,5 +1,5 @@
 import { SHORTCUT_HINT } from '../config/shortcuts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Search, X, TrendingUp, Clock, LineChart, Star } from 'lucide-react';
@@ -200,9 +200,13 @@ export default function GlobalSearch({ variant = 'icon' }: { variant?: 'icon' | 
 
   // Live price (CMP) + day change for the stocks found, shown on each row.
   const [quotes, setQuotes] = useState<Map<string, LiveQuoteDetail>>(new Map());
-  const recentHits: { entry: string; hit: StockHit }[] = recentSearches
-    .map((entry) => ({ entry, hit: decodeRecent(entry) }))
-    .filter((r): r is { entry: string; hit: StockHit } => r.hit !== null);
+  const recentHits = useMemo(
+    () =>
+      recentSearches
+        .map((entry) => ({ entry, hit: decodeRecent(entry) }))
+        .filter((r): r is { entry: string; hit: StockHit } => r.hit !== null),
+    [recentSearches]
+  );
   useEffect(() => {
     const list = [...stocks, ...recentHits.map((r) => r.hit)];
     if (!open || list.length === 0) return;
@@ -216,7 +220,7 @@ export default function GlobalSearch({ variant = 'icon' }: { variant?: 'icon' | 
     return () => {
       cancelled = true;
     };
-  }, [stocks, recentSearches, open]);
+  }, [stocks, recentHits, open]);
 
   const priceOf = (h: StockHit) => {
     const qd = quotes.get(quoteKeyFor(h));

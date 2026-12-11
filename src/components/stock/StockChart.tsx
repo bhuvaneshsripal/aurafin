@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isMarketOpen } from '../../utils/marketHours';
 import { fmtPrice, pointTimeLabel, type Candle, type Market, type RangeKey } from '../../utils/stockDetail';
+import { visibleInterval } from '../../utils/visibleInterval';
 
 export const STOCK_UP = '#00b386';
 export const STOCK_DOWN = '#eb5b3c';
@@ -44,8 +45,7 @@ function useMarketLive(market: Market, lastTs: number | undefined, range: RangeK
   const [live, setLive] = useState(calc);
   useEffect(() => {
     setLive(calc());
-    const id = window.setInterval(() => setLive(calc()), 30_000);
-    return () => window.clearInterval(id);
+    return visibleInterval(() => setLive(calc()), 30_000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [market, lastTs, range]);
   return live;
