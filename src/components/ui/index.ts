@@ -27,3 +27,5 @@ export type { TabItem } from './Tabs';
 export { default as StatCard } from './StatCard';
 export { chart } from './chartTheme';
 export { default as Modal } from '../Modal';
+export { default as SortMenu } from './SortMenu';
+export type { SortOption } from './SortMenu';

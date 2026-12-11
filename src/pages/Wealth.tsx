@@ -1,4 +1,5 @@
 import WorkingNotice from '../components/ui/WorkingNotice';
+import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { createPortal } from 'react-dom';
@@ -1999,13 +2000,12 @@ function AssetsTab({
     }
   };
 
+  // Same rule as every table: High → Low, then Low → High, then back to the default order
+  // (A → Z, Z → A for the name).
   const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('desc');
-    }
+    const next = nextSort<SortKey>({ key: sortKey, dir: sortDir }, key, { key: 'recent', dir: 'desc' }, ['name']);
+    setSortKey(next.key);
+    setSortDir(next.dir);
   };
 
   // Compact "Sort  < Current (Invested) > " control above the Holdings
@@ -2572,6 +2572,7 @@ function AssetsTab({
         align={align}
         active={active}
         dir={sortDir}
+        textSort={sortKeyName === 'name'}
         onSort={() => toggleSort(sortKeyName)}
         className={className}
       >

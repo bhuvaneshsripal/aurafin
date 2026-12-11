@@ -8,6 +8,7 @@ import ViewOnlyBanner from './components/ViewOnlyBanner';
 import { notifyViewOnly } from './utils/viewOnlyNotice';
 import type { ShareDoc } from './utils/shareLink';
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import { PAGE_REFRESH_EVENT } from './utils/tabTap';
 import { REFRESH_PRICES_EVENT } from './utils/refreshPrices';
 import { refreshIndexQuotes } from './utils/indexQuotes';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -143,6 +144,14 @@ function ViewOnlyBlockedRoute() {
 function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number; onRefresh?: () => Promise<void> } }) {
   const location = useLocation();
   const viewOnly = !!viewer;
+  // Tapping the nav button of the page you're already on refreshes it: bumping this
+  // rebuilds the page, so it loads its data again and opens on its main view.
+  const [pageRefresh, setPageRefresh] = useState(0);
+  useEffect(() => {
+    const onRefresh = () => setPageRefresh((n) => n + 1);
+    window.addEventListener(PAGE_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(PAGE_REFRESH_EVENT, onRefresh);
+  }, []);
   const needsOnboarding = useAuthStore((s) => s.needsOnboarding);
   // Re-render the whole page tree when the eye toggles, so formatters that
   // read the privacy flag (utils/privateFormat) repaint everywhere at once.
@@ -208,9 +217,9 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
         <TopHeader />
         {viewer && <ViewOnlyBanner ownerName={viewer.ownerName} updatedAt={viewer.updatedAt} onRefresh={viewer.onRefresh} />}
         <main id="main-content" tabIndex={-1} className="focus:outline-none flex-1 w-full max-w-[1240px] mx-auto px-4 pt-5 pb-36 sm:px-6 sm:pt-6 sm:pb-36 md:px-8 md:pt-7 md:pb-10">
-          <ErrorBoundary key={location.pathname}>
+          <ErrorBoundary key={`${location.pathname}#${pageRefresh}`}>
             <Suspense fallback={<RouteFallback />}>
-              <div key={location.pathname} className="animate-page-in" data-page>
+              <div key={`${location.pathname}#${pageRefresh}`} className="animate-page-in" data-page>
                 {viewOnly ? (
                   <Routes>
                     <Route path="/" element={<Dashboard />} />

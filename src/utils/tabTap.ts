@@ -1,8 +1,14 @@
 import type { MouseEvent } from 'react';
 
+import { REFRESH_PRICES_EVENT } from './refreshPrices';
+
+/** Fired when the nav button of the current page is tapped again: the page reloads its data (AppShell remounts it). */
+export const PAGE_REFRESH_EVENT = 'aurafin:page-refresh';
+
 /**
- * What tapping the nav button of the page you are ALREADY on does: show that page's main view
- * from the top. It never reloads the app (prices update by themselves).
+ * What tapping the nav button of the page you are ALREADY on does: refresh that page.
+ * The page is rebuilt from scratch (fresh data, main view, top of the page) and prices are
+ * fetched right away. It is a soft refresh: the app itself does not reload, you stay signed in.
  *
  * - A page that keeps its own in-page state (a stock opened on Valuation, the search box) can
  *   claim the tap by cancelling the `aurafin:tab-home` event; it goes back to its main view itself.
@@ -18,5 +24,7 @@ export function handleActiveTabTap(e: MouseEvent, opts: { skipHistoryPop?: boole
     e.preventDefault();
     window.history.back();
   }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  window.dispatchEvent(new Event(PAGE_REFRESH_EVENT));
+  window.dispatchEvent(new Event(REFRESH_PRICES_EVENT));
 }

@@ -1,6 +1,7 @@
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes, ReactNode } from 'react';
-import { ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from './cn';
+import { sortDirLabel } from '../../utils/sortCycle';
 
 /** Horizontal-scroll wrapper — tables never push the page wider than the viewport. */
 export function TableContainer({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
@@ -42,15 +43,25 @@ export interface ThProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'a
   active?: boolean;
   dir?: 'asc' | 'desc';
   onSort?: () => void;
+  /** Text column (name): directions read A → Z / Z → A instead of Low → High / High → Low. */
+  textSort?: boolean;
 }
 
 /** Column heading: 12px medium muted; right-aligned for numeric columns. */
-export function Th({ align = 'left', sortable, active, dir, onSort, className, children, ...rest }: ThProps) {
+export function Th({ align = 'left', sortable, active, dir, onSort, textSort, className, children, ...rest }: ThProps) {
+  const dirText = active ? sortDirLabel(dir ?? 'desc', textSort) : '';
+  const nextHint = !active
+    ? `Tap to sort ${textSort ? 'A → Z' : 'High → Low'}`
+    : (dir ?? 'desc') === (textSort ? 'asc' : 'desc')
+      ? `Sorted ${dirText}. Tap for ${sortDirLabel((dir ?? 'desc') === 'asc' ? 'desc' : 'asc', textSort)}`
+      : `Sorted ${dirText}. Tap to reset`;
   const right = align === 'right';
   const content: ReactNode = sortable ? (
     <button
       type="button"
       onClick={onSort}
+      title={nextHint}
+      aria-label={typeof children === 'string' ? `${children}: ${nextHint}` : undefined}
       className={cn(
         'inline-flex items-center gap-1 th-label rounded-md hover:text-ink transition-colors',
         right && 'flex-row-reverse',
@@ -59,7 +70,11 @@ export function Th({ align = 'left', sortable, active, dir, onSort, className, c
     >
       {children}
       {active ? (
-        dir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />
+        // Arrow points the way the values go down the list: ↓ = High → Low (or A → Z for text).
+        <span className="inline-flex items-center gap-0.5 text-brand-600 dark:text-brand-300">
+          {(dir === 'desc') !== !!textSort ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
+          <span className="hidden sm:inline text-[10px] font-semibold normal-case tracking-normal">{dirText}</span>
+        </span>
       ) : (
         <ArrowUpDown size={11} className="opacity-40" />
       )}

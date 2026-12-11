@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { nextSort } from '../utils/sortCycle';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Bookmark, RefreshCw, Search, X } from 'lucide-react';
 import CustomSelect from '../components/CustomSelect';
@@ -247,12 +248,11 @@ export default function SwingScanner() {
     setOnlySaved(false);
     setQuery('');
   };
+  // High → Low, then Low → High, then back to the default order.
   const pickSort = (key: SortKey) => {
-    if (key === sort) setAsc((v) => !v);
-    else {
-      setSort(key);
-      setAsc(false);
-    }
+    const next = nextSort<SortKey>({ key: sort, dir: asc ? 'asc' : 'desc' }, key, { key: 'score', dir: 'desc' });
+    setSort(next.key);
+    setAsc(next.dir === 'asc');
   };
   const toggleSave = (s: SwingStock) => {
     toggleSavedStock({ symbol: s.symbol, name: s.name, market: 'IN', exchange: 'NSE' });
@@ -362,7 +362,7 @@ export default function SwingScanner() {
       <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar">
         <span className="shrink-0 text-xs font-medium text-faint">Sort</span>
         {SORTS.map((s) => (
-          <button key={s.key} type="button" onClick={() => pickSort(s.key)} className={cn(chip(sort === s.key), 'inline-flex items-center gap-1')}>
+          <button key={s.key} type="button" onClick={() => pickSort(s.key)} title={sort === s.key ? (asc ? 'Low → High. Tap to reset' : 'High → Low. Tap for Low → High') : 'Tap to sort High → Low'} className={cn(chip(sort === s.key), 'inline-flex items-center gap-1')}>
             {s.label}
             {sort === s.key && (asc ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
           </button>

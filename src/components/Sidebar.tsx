@@ -77,7 +77,7 @@ function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
   return (
     <NavLink
       to={to}
-      // Clicking the page you're already on shows its main view from the top: no reload,
+      // Clicking the page you're already on refreshes it (fresh data, main view, top of page),
       // and no extra history entry, so Back still goes exactly one step.
       replace={location.pathname === to}
       onClick={(e) => {

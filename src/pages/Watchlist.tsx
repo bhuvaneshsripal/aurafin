@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import CompanyLogo from '../components/CompanyLogo';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
-import { Button, Card, DeltaChip, EmptyState, Field, IconButton, Input, PageHeader, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr } from '../components/ui';
+import { Button, Card, DeltaChip, EmptyState, Field, IconButton, Input, PageHeader, SortMenu, Table, Tabs, TBody, Td, Textarea, Th, THead, Tr, type SortOption } from '../components/ui';
+import { nextSort } from '../utils/sortCycle';
 import Modal from '../components/Modal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { fetchLiveQuotes, searchStockSymbols, type LiveQuoteDetail } from '../utils/marketPrices';
@@ -59,7 +60,33 @@ function AlertSwitch({ checked, onChange, label }: { checked: boolean; onChange:
   );
 }
 
-type SortKey = 'manual' | 'name' | 'price' | 'change' | 'range';
+type SortKey = 'manual' | 'name' | 'price' | 'change' | 'move' | 'range';
+type SortDirW = 'asc' | 'desc';
+const SORT_KEY = 'aurafin.watchlist.sort';
+const DEFAULT_SORT: { key: SortKey; dir: SortDirW } = { key: 'manual', dir: 'asc' };
+/** Every order spelled out in words, for the Sort menu. id = "<key>:<dir>". */
+const SORT_OPTIONS: SortOption[] = [
+  { id: 'manual:asc', label: 'Default order', hint: 'The order you arranged' },
+  { id: 'change:desc', label: 'Top gainers', hint: '% change, High → Low' },
+  { id: 'change:asc', label: 'Top losers', hint: '% change, Low → High' },
+  { id: 'move:desc', label: 'Biggest movers', hint: 'Largest move up or down first' },
+  { id: 'move:asc', label: 'Smallest movers', hint: 'Steadiest first' },
+  { id: 'price:desc', label: 'Price: High → Low' },
+  { id: 'price:asc', label: 'Price: Low → High' },
+  { id: 'name:asc', label: 'Name: A → Z' },
+  { id: 'name:desc', label: 'Name: Z → A' },
+  { id: 'range:desc', label: 'Near 52-week high', hint: '52-week range, High → Low' },
+  { id: 'range:asc', label: 'Near 52-week low', hint: '52-week range, Low → High' },
+];
+function readSort(): { key: SortKey; dir: SortDirW } {
+  try {
+    const [k, d] = (localStorage.getItem(SORT_KEY) || '').split(':');
+    if (SORT_OPTIONS.some((o) => o.id === `${k}:${d}`)) return { key: k as SortKey, dir: d as SortDirW };
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_SORT;
+}
 const ALL = 'all';
 const ALLSTOCKS = 'all-stocks';
 
@@ -146,7 +173,14 @@ export default function Watchlist() {
   useEffect(() => setMoveFilter(null), [active]);
   const [pickKey, setPickKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'manual', dir: 'asc' });
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDirW }>(readSort);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SORT_KEY, `${sort.key}:${sort.dir}`);
+    } catch {
+      /* ignore */
+    }
+  }, [sort]);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [listMenu, setListMenu] = useState(false);
   const [noteKey, setNoteKey] = useState<string | null>(null);
@@ -303,6 +337,10 @@ export default function Watchlist() {
       if (sort.key === 'name') return s.name.toLowerCase();
       if (sort.key === 'price') return quotes.get(quoteKey(s))?.price ?? null;
       if (sort.key === 'change') return pctOf(s);
+      if (sort.key === 'move') {
+        const p = pctOf(s);
+        return p === null || p === undefined ? null : Math.abs(p);
+      }
       if (sort.key === 'range') return rangePos(s);
       return null;
     };
@@ -344,9 +382,16 @@ export default function Watchlist() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listRows, quotes]);
 
-  const onSort = (key: SortKey) =>
-    setSort((s) => (s.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : { key: 'manual', dir: 'asc' }) : { key, dir: key === 'name' ? 'asc' : 'desc' }));
-  const thProps = (key: SortKey) => ({ sortable: true, active: sort.key === key, dir: sort.dir, onSort: () => onSort(key) });
+  // Header taps: High → Low, then Low → High, then back to your own order (A → Z / Z → A for the name).
+  const onSort = (key: SortKey) => setSort((s) => nextSort(s, key, DEFAULT_SORT, ['name']));
+  const thProps = (key: SortKey) => ({
+    sortable: true,
+    // "Biggest movers" is a % sort too, so the % header shows it as active.
+    active: sort.key === key || (key === 'change' && sort.key === 'move'),
+    dir: sort.dir,
+    textSort: key === 'name',
+    onSort: () => onSort(key),
+  });
 
   const open = (s: SavedStock) =>
     navigate(
@@ -855,13 +900,22 @@ export default function Watchlist() {
                 </button>
               )}
             </div>
+            <SortMenu
+              className="ml-auto"
+              options={SORT_OPTIONS}
+              value={`${sort.key}:${sort.dir}`}
+              onChange={(id) => {
+                const [k, d] = id.split(':');
+                setSort({ key: k as SortKey, dir: d as SortDirW });
+              }}
+            />
             {activeList && (
               <button
                 type="button"
                 role="switch"
                 aria-checked={!!activeList.alerts}
                 onClick={() => toggleAlerts(activeList)}
-                className={`tap-scale ml-auto inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                className={`tap-scale inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   activeList.alerts ? 'border-transparent bg-brand-600 text-white' : 'border-line text-ink hover:bg-surface-hover'
                 }`}
               >
