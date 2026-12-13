@@ -1106,12 +1106,14 @@ export async function saveBasicDetails(user: { uid: string; isAnonymous?: boolea
  * Marks one profile as the account's default (the one a fresh login on a
  * new device should open to) and un-marks every other profile, in a single
  * batch. This is what makes "Set default" in Settings apply everywhere the
- * account is signed in, not just on the device that set it.
+ * account is signed in, not just on the device that set it. Passing `null`
+ * makes "All profiles" the default: no profile is marked, so a fresh device
+ * opens to the combined view.
  */
 export async function setDefaultProfile(
   uidOrUser: string | { uid: string; isAnonymous?: boolean },
   allProfileIds: string[],
-  defaultId: string
+  defaultId: string | null
 ) {
   // View-only (share link): nothing may be written.
   if (isViewOnly()) return;

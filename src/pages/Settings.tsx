@@ -1446,9 +1446,10 @@ function ProfilesTab() {
   const [editName, setEditName] = useState('');
   const [editColour, setEditColour] = useState(PROFILE_COLOURS[0]);
 
-  // The "default" profile is whichever one the app opens to. Falls back to
-  // the first profile in the list if none has been explicitly set yet.
-  const defaultProfileId = activeProfileId ?? profiles[0]?.id ?? null;
+  // The "default" is whatever the app opens to on a new device: the profile marked as default, or
+  // "All profiles" (the combined view) when none is marked.
+  const defaultProfileId = profiles.find((p) => p.isDefault)?.id ?? null;
+  const allIsDefault = defaultProfileId === null;
 
   const maxProfiles = 5;
   const canAddMore = profiles.length < maxProfiles;
@@ -1537,7 +1538,7 @@ function ProfilesTab() {
     setEditingProfile(null);
   };
 
-  const handleSetDefault = async (id: string) => {
+  const handleSetDefault = async (id: string | null) => {
     setActiveProfileId(id);
     if (!user) return;
     // Persisted account-wide (not just this device), so any other device
@@ -1587,6 +1588,28 @@ function ProfilesTab() {
         )}
 
         <div className="space-y-2 mb-4">
+          {profiles.length > 1 && (
+            <div className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-line">
+              <div className="flex items-center gap-3">
+                <Users size={14} className="text-slate-600 shrink-0" />
+                <span className="text-sm font-medium text-ink">All profiles</span>
+                {allIsDefault && (
+                  <span className="text-xs font-medium text-muted bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                    Default
+                  </span>
+                )}
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">Everyone combined</span>
+              </div>
+              {!allIsDefault && (
+                <button
+                  onClick={() => handleSetDefault(null)}
+                  className="text-xs font-semibold text-ink-2 hover:text-brand-600 dark:hover:text-brand-300"
+                >
+                  Set default
+                </button>
+              )}
+            </div>
+          )}
           {profiles.map((p) => {
             const isDefault = p.id === defaultProfileId;
             const itemCount = countForProfile(p.id);
