@@ -33,6 +33,7 @@ import { useTransactionsStore } from '../store/transactionsStore';
 import { useGoalsStore } from '../store/goalsStore';
 import LoadingDots from '../components/LoadingDots';
 import { useSnapshotsStore } from '../store/snapshotsStore';
+import { buildProfileHistory } from '../utils/profileHistory';
 import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
 import NetWorthWallet from '../components/NetWorthWallet';
@@ -169,6 +170,34 @@ export default function Dashboard() {
       allLiabilities.reduce((s, l) => s + l.outstanding, 0),
     [allAssets, allLiabilities, livePrices, sipValues, liveGoldPricePerGram]
   );
+
+  // The history chart is built from household-wide snapshots, so for one selected profile its line is
+  // rebuilt from that profile's own holdings, buy / sell dates and real historical prices.
+  const [profileHistory, setProfileHistory] = useState<{ key: string; points: Snapshot[] } | null>(null);
+  const profileHistoryKey = useMemo(() => {
+    if (!activeProfileId) return '';
+    const own = allAssets.filter((a) => a.profileId === activeProfileId);
+    const owed = allLiabilities.filter((l) => l.profileId === activeProfileId).reduce((n, l) => n + l.outstanding, 0);
+    return `${activeProfileId}#${owed}#${own.map((a) => `${a.id}:${a.updatedAt}`).join('|')}`;
+  }, [allAssets, allLiabilities, activeProfileId]);
+  const profileHistoryInputs = useRef({ allAssets, allLiabilities, livePrices, sipValues, liveGoldPricePerGram });
+  profileHistoryInputs.current = { allAssets, allLiabilities, livePrices, sipValues, liveGoldPricePerGram };
+  useEffect(() => {
+    if (!activeProfileId || !netWorthReady) return;
+    let alive = true;
+    const inp = profileHistoryInputs.current;
+    const own = inp.allAssets.filter((a) => a.profileId === activeProfileId);
+    const owed = inp.allLiabilities.filter((l) => l.profileId === activeProfileId).reduce((n, l) => n + l.outstanding, 0);
+    void buildProfileHistory(own, owed, inp.livePrices, inp.sipValues, inp.liveGoldPricePerGram)
+      .catch(() => [] as Snapshot[])
+      .then((points) => {
+        if (alive) setProfileHistory({ key: profileHistoryKey, points });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeProfileId, netWorthReady, profileHistoryKey]);
+  const profileHistoryLoading = !!activeProfileId && profileHistory?.key !== profileHistoryKey;
 
   // Lifetime view (revealed by the arrow on the Net worth card): money
   // already taken out by selling — fully or partly — and the entire amount
@@ -690,7 +719,12 @@ export default function Dashboard() {
         {/* Desktop: graph, then the one-line live gold price. Phones: Gold price and Top holdings sit above the graph. */}
         <div className="contents lg:flex lg:col-span-2 lg:flex-col lg:gap-4">
           <div className="lg:flex-1 lg:min-h-0">
-            <NetWorthOverTimeCard privacyMode={privacyMode} ready={netWorthReady} liveNetWorth={householdNetWorth} allProfilesNote={!!activeProfileId} />
+            <NetWorthOverTimeCard
+              privacyMode={privacyMode}
+              ready={netWorthReady && !profileHistoryLoading}
+              liveNetWorth={activeProfileId ? netWorth : householdNetWorth}
+              history={activeProfileId ? profileHistory?.points : undefined}
+            />
           </div>
           <div className="-order-2 lg:contents">
             <GoldPriceCard />
@@ -872,19 +906,20 @@ function NetWorthOverTimeCard({
   privacyMode,
   ready,
   liveNetWorth,
-  allProfilesNote = false,
+  history,
 }: {
   privacyMode: boolean;
   /** True once live prices are in. Until then today's point is hidden: the saved one can be stale or wrong. */
   ready: boolean;
   /** Net worth computed from live prices right now — used for today's point so the chart matches the cards. */
   liveNetWorth: number;
-  /** A single profile is selected, but this chart always covers all profiles. */
-  allProfilesNote?: boolean;
+  /** One profile's rebuilt history. Without it the chart uses the saved household snapshots. */
+  history?: Snapshot[];
 }) {
   // History comes from the `snapshots` collection (saved automatically each day by
   // useAutoNetWorthHistory, or by the manual "Take Snapshot" button), plus today's live point.
-  const snapshots = useSnapshotsStore((s) => s.snapshots);
+  const savedSnapshots = useSnapshotsStore((s) => s.snapshots);
+  const snapshots = history ?? savedSnapshots;
   const [range, setRange] = useState<Range>('3M');
   const pin = usePinnedTooltip();
   const plotAreaRef = useRef<{ x: number; width: number } | null>(null);
@@ -1158,7 +1193,6 @@ function NetWorthOverTimeCard({
         <div className="flex items-baseline gap-2 mb-3">
           <span className="text-xs text-muted">
             {selected ? 'Selected' : data.length === 1 ? 'Only data point' : 'Latest'} · {formatDate(shown.date)}
-            {allProfilesNote ? ' · All profiles' : ''}
           </span>
           <span className="font-numeric text-lg font-semibold text-ink">
             {!ready && !selected ? <LoadingDots /> : privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(shown.netWorth)}

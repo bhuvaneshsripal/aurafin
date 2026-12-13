@@ -6683,6 +6683,25 @@ function AssetDetailsForm({
   const netShareQty = isUnitTracked ? netHoldingFromForm.remainingQty : totalShareQty;
   const netShareAvgCost = isUnitTracked ? netHoldingFromForm.avgBuyCost : weightedAvgCost;
   const netShareInvested = isUnitTracked ? netHoldingFromForm.investedValue : totalShareInvested;
+  // Which purchases have been (fully or partly) sold, oldest first — the same FIFO matching the
+  // Tax report uses. The sale ledger is separate from the purchases, so they all stay listed.
+  const soldByLotId: Map<string, number> =
+    (isUnitTracked || isWeightTracked) && initial?.saleLots?.length
+      ? fifoMatch(netHoldingFromForm).soldByLot
+      : new Map<string, number>();
+  const lotSoldInfo = (id: string, qty: string | number) => {
+    const bought = Number(qty) || 0;
+    const sold = Math.min(bought, Math.round((soldByLotId.get(id) ?? 0) * 10000) / 10000);
+    return { sold, bought, fully: sold > 0 && sold >= bought - 0.0001, partly: sold > 0 && sold < bought - 0.0001 };
+  };
+  const soldBadge = (info: { sold: number; bought: number; fully: boolean; partly: boolean }, unit: string) =>
+    info.fully ? (
+      <span className="shrink-0 rounded-full bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Sold</span>
+    ) : info.partly ? (
+      <span className="shrink-0 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 px-2 py-0.5 text-[10px] font-semibold tracking-wide">
+        {info.sold} of {info.bought} {unit} sold
+      </span>
+    ) : null;
 
   // The same stock can sit in more than one demat account at different costs, so once a holding has
   // several purchases each one can say which account it is in (each account keeps its own average
@@ -7877,11 +7896,12 @@ function AssetDetailsForm({
               // once there's a second entry to compare it against.
               const collapsible = true;
               const collapsed = collapsible && collapsedLotIds.has(lot.id);
+              const soldInfo = lotSoldInfo(lot.id, lot.grams);
               return (
                 <div
                   key={lot.id}
                   data-lot-id={lot.id}
-                  className="rounded-lg border border-slate-200 bg-white dark:bg-slate-800/60 dark:border-slate-700 p-3 space-y-2"
+                  className={`rounded-lg border border-slate-200 bg-white dark:bg-slate-800/60 dark:border-slate-700 p-3 space-y-2 ${soldInfo.fully ? 'opacity-70' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -7897,6 +7917,7 @@ function AssetDetailsForm({
                         />
                       )}
                       <span className="text-xs font-medium text-slate-600 shrink-0">Purchase {i + 1}</span>
+                      {soldBadge(soldInfo, 'g')}
                       {collapsed && (
                         <span className="basis-full pl-[21px] text-xs text-slate-500 break-words">
                           {[
@@ -7914,9 +7935,9 @@ function AssetDetailsForm({
                       onClick={() => {
                         void confirmAction({ title: 'Remove this purchase entry?', confirmLabel: 'Remove' }).then((ok) => { if (ok) removePurchaseLot(lot.id); });
                       }}
-                      disabled={purchaseLots.length === 1}
+                      disabled={purchaseLots.length === 1 || soldInfo.sold > 0}
                       className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-red-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                      title="Remove this purchase"
+                      title={soldInfo.sold > 0 ? 'Sold grams come from this purchase, so it can\'t be removed' : 'Remove this purchase'}
                     >
                       <Trash2 size={15} />
                     </button>
@@ -8067,11 +8088,23 @@ function AssetDetailsForm({
             <div className="flex items-center justify-between flex-wrap gap-2">
               <p className="text-sm font-medium text-ink-2 flex items-center gap-1.5">Purchases<InfoTip>Bought at a different price? Add another purchase below and the average cost and returns update automatically.</InfoTip></p>
               <p className="text-xs text-slate-500">
-                Total: <span className="font-semibold text-brand-700">{totalShareQty || 0}</span>
-                {' · Avg. Cost '}
-                <span className="font-semibold text-brand-700">
-                  {formatPreciseCurrency(weightedAvgCost, currency)}
-                </span>
+                {soldByLotId.size > 0 ? (
+                  <>
+                    Holding: <span className="font-semibold text-brand-700">{netShareQty || 0}</span>
+                    {` of ${totalShareQty || 0} bought · Avg. Cost `}
+                    <span className="font-semibold text-brand-700">
+                      {formatPreciseCurrency(netShareAvgCost, currency)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Total: <span className="font-semibold text-brand-700">{totalShareQty || 0}</span>
+                    {' · Avg. Cost '}
+                    <span className="font-semibold text-brand-700">
+                      {formatPreciseCurrency(weightedAvgCost, currency)}
+                    </span>
+                  </>
+                )}
               </p></div>
             <div className="space-y-2.5">
               {shareLots.map((lot, i) => {
@@ -8095,11 +8128,12 @@ function AssetDetailsForm({
                 // (gold-style) purchases block above.
                 const collapsible = true;
                 const collapsed = collapsible && collapsedLotIds.has(lot.id);
+                const soldInfo = lotSoldInfo(lot.id, lot.quantity);
                 return (
                   <div
                     key={lot.id}
                     data-lot-id={lot.id}
-                    className="rounded-lg border border-slate-200 bg-white dark:bg-slate-800/60 dark:border-slate-700 p-3 space-y-2"
+                    className={`rounded-lg border border-slate-200 bg-white dark:bg-slate-800/60 dark:border-slate-700 p-3 space-y-2 ${soldInfo.fully ? 'opacity-70' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <button
@@ -8115,6 +8149,7 @@ function AssetDetailsForm({
                           />
                         )}
                         <span className="text-xs font-medium text-slate-600 shrink-0">Purchase {i + 1}</span>
+                        {soldBadge(soldInfo, 'shares')}
                         {collapsed && (
                           <span className="basis-full pl-[21px] text-xs text-slate-500 break-words">
                             {[
@@ -8134,9 +8169,9 @@ function AssetDetailsForm({
                         onClick={() => {
                           void confirmAction({ title: 'Remove this purchase entry?', confirmLabel: 'Remove' }).then((ok) => { if (ok) removeShareLot(lot.id); });
                         }}
-                        disabled={shareLots.length === 1}
+                        disabled={shareLots.length === 1 || soldInfo.sold > 0}
                         className="h-7 w-7 shrink-0 flex items-center justify-center rounded-md text-red-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                        title="Remove this purchase"
+                        title={soldInfo.sold > 0 ? 'Sold shares come from this purchase, so it can\'t be removed' : 'Remove this purchase'}
                       >
                         <Trash2 size={15} />
                       </button>

@@ -84,6 +84,8 @@ export interface GainSlice {
 }
 
 interface OpenLot {
+  /** Id of the buy lot this came from (used to tell which purchases were sold). */
+  id?: string;
   date: string | undefined;
   qty: number;
   price: number;
@@ -93,17 +95,19 @@ interface OpenLot {
  * Walks buys/sells in date order with FIFO matching. Returns realised slices
  * (one per sale x consumed lot) and the lots still open.
  */
-export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot[] } {
+export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot[]; soldByLot: Map<string, number> } {
   const a: Asset = h.asset;
   const group = taxGroupOf(a.assetClass);
   const rule = TAX_RULES[group];
-  type Ev = { t: 'buy' | 'sell'; date: string | undefined; sort: string; qty: number; price: number; fees: number; acct: string };
+  type Ev = { id?: string; t: 'buy' | 'sell'; date: string | undefined; sort: string; qty: number; price: number; fees: number; acct: string };
   const evs: Ev[] = [
-    ...h.buyLots.map((l, i) => ({ t: 'buy' as const, date: l.date, sort: l.date ?? `0000-${String(i).padStart(4, '0')}`, qty: l.qty, price: l.price, fees: 0, acct: accountKey(l.heldIn) })),
+    ...h.buyLots.map((l, i) => ({ id: l.id, t: 'buy' as const, date: l.date, sort: l.date ?? `0000-${String(i).padStart(4, '0')}`, qty: l.qty, price: l.price, fees: 0, acct: accountKey(l.heldIn) })),
     ...h.sales.map((s, i) => ({ t: 'sell' as const, date: s.date, sort: s.date ?? `9999-${String(i).padStart(4, '0')}`, qty: s.quantity, price: s.sellPrice, fees: s.fees, acct: accountKey(s.heldIn) })),
   ].sort((x, y) => (x.sort === y.sort ? (x.t === 'buy' ? -1 : 1) : x.sort.localeCompare(y.sort)));
 
   const realised: GainSlice[] = [];
+  /** How much of each buy lot (by id) has been sold, FIFO. */
+  const soldByLot = new Map<string, number>();
 
   /** Consumes up to `want` units from one account's open lots, oldest first; returns what is still unmatched. */
   const drainFifo = (lots: OpenLot[], want: number, e: Ev): number => {
@@ -134,6 +138,7 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
         assumed,
         fy: e.date ? financialYearOf(e.date) : undefined,
       });
+      if (lot.id) soldByLot.set(lot.id, (soldByLot.get(lot.id) ?? 0) + take);
       lot.qty -= take;
       remaining -= take;
       if (lot.qty <= 1e-9) lots.shift();
@@ -148,7 +153,7 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
   for (const e of evs) {
     if (e.t === 'buy') {
       const q = queues.get(e.acct) ?? [];
-      q.push({ date: e.date, qty: e.qty, price: e.price });
+      q.push({ id: e.id, date: e.date, qty: e.qty, price: e.price });
       queues.set(e.acct, q);
       continue;
     }
@@ -161,7 +166,7 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
     }
   }
   const open = [...queues.values()].flat().sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''));
-  return { realised, open };
+  return { realised, open, soldByLot };
 }
 
 export interface FyGroupSummary {
