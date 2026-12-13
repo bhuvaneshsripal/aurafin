@@ -90,7 +90,7 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
-import { findMergeTarget, findDuplicateGroups, mergeHoldings } from '../utils/mergeHoldings';
+import { findMergeTarget, findDuplicateGroups, mergeHoldings, combineAcrossProfiles } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
 import LoadingDots from '../components/LoadingDots';
@@ -1194,6 +1194,10 @@ function AssetsTab({
     () => (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets),
     [allAssets, activeProfileId]
   );
+  // What the list shows. In "All profiles" the same stock held in several profiles is ONE row at the
+  // weighted-average cost (display only: `assets` above stays the real, saved holdings, and every save /
+  // delete / reorder below still works on those). With a single profile selected nothing is combined.
+  const viewAssets = useMemo(() => (activeProfileId ? assets : combineAcrossProfiles(assets)), [assets, activeProfileId]);
   const livePrices = useLivePricesStore((s) => s.prices);
   const previousCloses = useLivePricesStore((s) => s.previousCloses);
   const dayChangeResetActive = useDayChangeResetWindow();
@@ -1449,7 +1453,7 @@ function AssetsTab({
   const inSubPage = !!viewingAsset || (modalOpen && !!editing);
   // Keep the open holding / edit screen across a browser refresh by
   // mirroring it into the URL (?holding=<id> / ?edit=<id>).
-  useUrlRestore('holding', viewingAsset, assets, (a) => {
+  useUrlRestore('holding', viewingAsset, viewAssets, (a) => {
     setListReturning(false);
     setViewingAsset(a);
   });
@@ -1458,7 +1462,7 @@ function AssetsTab({
   // Wealth list instead. Also covers opening/refreshing a ?holding= link to a sold-out holding.
   const viewingFullySold = (() => {
     if (!viewingAsset) return false;
-    const live = assets.find((x) => x.id === viewingAsset.id);
+    const live = viewAssets.find((x) => x.id === viewingAsset.id);
     return !!live && isFullySold(live);
   })();
   useEffect(() => {
@@ -1594,7 +1598,16 @@ function AssetsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
+  /** A combined "All profiles" row is a display-only sum of real holdings in different profiles, so it can't
+   *  be edited, sold or deleted as one. Returns true (after telling the person) when `a` is such a row. */
+  const blockIfCombined = (a: Asset | undefined) => {
+    if (!a?.combinedFrom) return false;
+    toast.info(`This holding combines ${a.combinedFrom.length} profiles. Switch to a profile to edit, buy, sell or delete it.`);
+    return true;
+  };
+
   const handleDelete = async (id: string) => {
+    if (blockIfCombined(viewAssets.find((x) => x.id === id))) return;
     if (!user) {
       toast.error('You need to be logged in to delete an asset. Please reload the app and try again.');
       return;
@@ -1616,6 +1629,7 @@ function AssetsTab({
   // Holdings-list delete: no confirm dialog. Remove straight away and offer Undo,
   // which writes the same holding back.
   const deleteWithUndo = async (asset: Asset) => {
+    if (blockIfCombined(asset)) return;
     if (!user) {
       toast.error('You need to be logged in to delete an asset. Please reload the app and try again.');
       return;
@@ -1636,6 +1650,7 @@ function AssetsTab({
   // modalOpen/editing state since it's triggered straight from the detail
   // screen, not the edit modal.
   const handleQuickUpdate = async (asset: Asset) => {
+    if (blockIfCombined(asset)) return;
     if (!user) {
       toast.error('You need to be logged in to update this SIP. Please reload the app and try again.');
       return;
@@ -1686,6 +1701,7 @@ function AssetsTab({
   };
 
   const handleDuplicate = async (a: Asset) => {
+    if (blockIfCombined(a)) return;
     if (!user) {
       toast.error('You need to be logged in to duplicate an asset. Please reload the app and try again.');
       return;
@@ -2161,6 +2177,7 @@ function AssetsTab({
 
   const handleSave = async (asset: Asset) => {
     if (!user) return;
+    if (blockIfCombined(asset)) return;
     try {
       await upsertDoc(user, 'assets', asset);
       closeEdit();
@@ -2173,7 +2190,7 @@ function AssetsTab({
   const handleExport = () => {
     exportToCsv(
       'assets',
-      assets.map((a) => {
+      viewAssets.map((a) => {
         const { invested, currentPrice, value, pnl, pnlPercent } = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
         return {
           Name: a.name,
@@ -2193,7 +2210,7 @@ function AssetsTab({
   };
 
   // Per-holding facts the Advanced filters match on, and the options they offer.
-  const { profiles: sectorProfiles, loading: sectorsLoading } = useSectorProfiles(useMemo(() => assets.filter(isSectorAsset), [assets]));
+  const { profiles: sectorProfiles, loading: sectorsLoading } = useSectorProfiles(useMemo(() => viewAssets.filter(isSectorAsset), [viewAssets]));
   const customSectorMap = useSectorTargetsStore((st) => st.customSectors);
   const customSectorList = useMemo(() => customSectorDefs(customSectorMap ?? {}), [customSectorMap]);
   const advancedMeta = useMemo(() => {
@@ -2201,7 +2218,7 @@ function AssetsTab({
     const accountLabels = new Map<string, string>();
     const sectorKeys = new Set<string>();
     const now = Date.now();
-    for (const a of assets) {
+    for (const a of viewAssets) {
       if (isFullySold(a)) continue;
       const meta: { accounts: string[]; periods: string[]; sector?: string } = { accounts: [], periods: [] };
       if (isInvestmentHolding(a)) {
@@ -2236,7 +2253,7 @@ function AssetsTab({
       .map((value) => ({ value, label: sectorLabel(value, customSectorList) }))
       .sort((x, y) => x.label.localeCompare(y.label));
     return { byId, accountOptions, sectorOptions };
-  }, [assets, sectorProfiles, customSectorList]);
+  }, [viewAssets, sectorProfiles, customSectorList]);
 
   // A choice that no longer exists on any holding (e.g. its last holding was sold) shouldn't keep filtering silently.
   // Skipped until the saved filters AND the holdings have loaded: with the saved selection now surviving a
@@ -2252,7 +2269,7 @@ function AssetsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advancedMeta, filtersLoaded, sectorsLoading]);
 
-  const activeAssetCount = assets.filter((a) => !isFullySold(a)).length;
+  const activeAssetCount = viewAssets.filter((a) => !isFullySold(a)).length;
   // The whole holdings book (filter -> value every holding once -> totals -> sort)
   // is recomputed only when its inputs change. It used to re-run on EVERY render
   // of this 2,000-line component -- opening a menu, typing in search, a drag
@@ -2292,7 +2309,7 @@ function AssetsTab({
           : undefined;
       return { previousClose, dayChangePerUnit, dayChangePercent };
     };
-    const filtered = assets
+    const filtered = viewAssets
       .filter((a) => {
         // Once a holding has been completely sold out it moves to
         // Investments → Profit & Loss → Sold Investments instead of
@@ -2337,7 +2354,7 @@ function AssetsTab({
     // and only moves when you actually buy/sell, instead of shifting every
     // time prices move (which used to make winners look "more allocated"
     // and losers look "less allocated" with no actual trade behind it).
-    const totalInvestedForAlloc = assets.reduce((s, a) => {
+    const totalInvestedForAlloc = viewAssets.reduce((s, a) => {
       const c = resolveOnce(a);
       return s + (c.invested ?? c.value);
     }, 0);
@@ -2438,7 +2455,7 @@ function AssetsTab({
 
     return { filtered, rows, sortedRows, totalInvested, totalCurrentValue, totalPnl, totalPnlPercent, has1dData, total1dAbs, total1dPercent, excludedCount };
   }, [
-    assets,
+    viewAssets,
     search,
     selectedCategories,
     selectedTypes,
@@ -2462,12 +2479,12 @@ function AssetsTab({
   const { filtered, rows, sortedRows, totalInvested, totalCurrentValue, totalPnl, totalPnlPercent, has1dData, total1dAbs, total1dPercent } = book;
 
   const categoryOptions = ASSET_TAXONOMY.filter((cat) =>
-    assets.some((a) => (ASSET_CLASS_TO_CATEGORY[a.assetClass] ?? cat).key === cat.key)
+    viewAssets.some((a) => (ASSET_CLASS_TO_CATEGORY[a.assetClass] ?? cat).key === cat.key)
   ).map((cat) => ({ value: cat.key, label: cat.label }));
 
   const typeOptions = Array.from(
     new Set(
-      assets
+      viewAssets
         .filter((a) => {
           const category = ASSET_CLASS_TO_CATEGORY[a.assetClass];
           return (
@@ -2478,7 +2495,7 @@ function AssetsTab({
     )
   ).map((cls) => ({ value: cls, label: ASSET_CLASS_LABELS[cls] ?? cls }));
 
-  const tagOptions = Array.from(new Set<string>(assets.flatMap((a): string[] => a.tags ?? [])))
+  const tagOptions = Array.from(new Set<string>(viewAssets.flatMap((a): string[] => a.tags ?? [])))
     .sort((x, y) => x.localeCompare(y))
     .map((t) => ({ value: t, label: t }));
 
@@ -2490,7 +2507,7 @@ function AssetsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tagOptions.map((o) => o.value).join(','), filtersLoaded]);
 
-  const currencyOptions = Array.from(new Set(assets.map((a) => a.currency))).map((c) => ({
+  const currencyOptions = Array.from(new Set(viewAssets.map((a) => a.currency))).map((c) => ({
     value: c,
     label: c,
   }));
@@ -2514,6 +2531,7 @@ function AssetsTab({
 
   const openEdit = (a: Asset, fromDetail = false, addPurchase = false) => {
     if (isViewOnly()) return;
+    if (blockIfCombined(a)) return;
     editReturnRef.current = fromDetail ? a : null;
     setEditAddPurchase(addPurchase);
     // Remember the list's scroll spot (unless we came from a detail page,
@@ -2540,7 +2558,7 @@ function AssetsTab({
   }
 
   if (viewingAsset && !viewingFullySold) {
-    const live = assets.find((x) => x.id === viewingAsset.id) ?? viewingAsset;
+    const live = viewAssets.find((x) => x.id === viewingAsset.id) ?? viewingAsset;
     // "Holding"-style assets (equities/funds/crypto priced per-unit, or
     // weight-tracked metals) get the brokerage-style Holding details
     // screen; everything else (FDs, real estate, cash, etc.) keeps the
@@ -3188,7 +3206,7 @@ function AssetsTab({
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink leading-snug break-words">{a.name}</p>
                       <p className="text-[11px] text-slate-600 mt-0.5 truncate flex items-center gap-1">
-                        <span className="truncate">{subtitle}</span>
+                        <span className="truncate">{subtitle}{a.combinedFrom ? ` · ${a.combinedFrom.length} profiles` : ''}</span>
                         {isUnknownHolding(a) && (
                           <span title="Unknown" aria-label="Unknown" className="shrink-0 inline-flex">
                             <AlertTriangle size={13} className="text-red-500" />
@@ -3376,6 +3394,7 @@ function AssetsTab({
                               <p className="text-xs text-muted mt-0.5 truncate max-w-[16rem]">
                                 {ASSET_CLASS_LABELS[a.assetClass]}
                                 {a.symbol ? ` · ${a.symbol}` : ''}
+                                {a.combinedFrom ? ` · ${a.combinedFrom.length} profiles` : ''}
                               </p>
                             </div>
                           </div>
@@ -4301,6 +4320,9 @@ function HoldingDetailView({
   const mNum = (v: ReactNode) => (privacyMode ? PRIVACY_DOTS : v);
   const dayChangeResetActive = useDayChangeResetWindow();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  // "All profiles" combined row: a display-only sum of the same stock held in several profiles.
+  const combinedFrom = asset.combinedFrom;
+  const householdProfiles = useHouseholdProfilesStore((s) => s.profiles);
   const allTransactions = useTransactionsStore((s) => s.transactions);
   const dividends = useMemo(
     () =>
@@ -4461,20 +4483,24 @@ function HoldingDetailView({
           <ArrowLeft size={18} />
         </button>
         <h2 className="text-lg font-semibold text-ink flex-1">Holding details</h2>
-        <button
-          onClick={() => onEdit(asset)}
-          title="Edit"
-          className="h-9 w-9 flex items-center justify-center rounded-lg border border-line hover:bg-surface-hover text-slate-600 dark:text-slate-300 shrink-0"
-        >
-          <Pencil size={16} />
-        </button>
-        <button
-          onClick={() => setConfirmDeleteOpen(true)}
-          title="Delete"
-          className="h-9 w-9 flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
-        >
-          <Trash2 size={16} />
-        </button>
+        {!combinedFrom && (
+          <>
+            <button
+              onClick={() => onEdit(asset)}
+              title="Edit"
+              className="h-9 w-9 flex items-center justify-center rounded-lg border border-line hover:bg-surface-hover text-slate-600 dark:text-slate-300 shrink-0"
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              onClick={() => setConfirmDeleteOpen(true)}
+              title="Delete"
+              className="h-9 w-9 flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        )}
       </div>
 
 
@@ -4566,7 +4592,33 @@ function HoldingDetailView({
         </div>
       )}
 
+      {combinedFrom && (
+        <div className="bg-surface rounded-2xl border border-line p-4">
+          <p className="text-sm font-semibold text-ink">
+            Combined from {combinedFrom.length} profiles
+          </p>
+          <p className="text-xs text-muted mt-0.5">
+            Same stock added together at the weighted-average cost. To buy, sell or edit, switch to a profile.
+          </p>
+          <div className="mt-3 divide-y divide-line-soft">
+            {combinedFrom.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0 truncate text-ink-2">
+                  {householdProfiles.find((p) => p.id === c.profileId)?.name ?? 'No profile'}
+                </span>
+                <span className="shrink-0 text-right text-ink">
+                  {privacyMode
+                    ? PRIVACY_DOTS
+                    : `${formatLocaleNumber(c.quantity, 'en-IN', { maximumFractionDigits: 4 })} × ${formatPreciseCurrency(c.avgCost, asset.currency)}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Quick actions: the same Buy / Sell / Dividend that used to sit inside the green "+" menu. */}
+      {!combinedFrom && (
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quick actions">
         <button
           type="button"
@@ -4594,6 +4646,7 @@ function HoldingDetailView({
           Dividend
         </button>
       </div>
+      )}
 
       {/* Price line for this stock (stocks / ETFs with a ticker), with 1D / 1M / 1Y. */}
       {canOpenQuote && asset.symbol && (
@@ -10296,9 +10349,9 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
 
   // Every holding with a live day change (before the All / Stocks / ETFs / Funds filter).
   const baseRows = useMemo(() => {
-    const assets = (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets).filter(
-      (a) => !isFullySold(a)
-    );
+    // "All profiles": the same stock held in several profiles is one row (display only).
+    const scoped = activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : combineAcrossProfiles(allAssets);
+    const assets = scoped.filter((a) => !isFullySold(a));
     const rows: PerformRow[] = [];
     for (const a of assets) {
       const computed = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);

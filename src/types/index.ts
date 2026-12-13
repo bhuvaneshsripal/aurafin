@@ -428,6 +428,12 @@ export interface Asset {
   /** Which household profile (see HouseholdProfile) this asset belongs to.
    *  Undefined means it isn't assigned to any specific member yet. */
   profileId?: string;
+  /**
+   * DISPLAY ONLY — never saved. Set on the virtual row the "All profiles" Wealth list builds when the
+   * same stock is held in more than one profile (see combineAcrossProfiles in utils/mergeHoldings.ts).
+   * Lists the real holdings it was built from; the real holdings are left untouched.
+   */
+  combinedFrom?: { id: string; profileId?: string; name: string; quantity: number; avgCost: number; investedValue: number }[];
   /** Free-form keywords for filtering/grouping (e.g. "long-term", "swing-trade"). */
   tags?: string[];
   /** Region this holding's exposure sits in — display/filter metadata only. */
