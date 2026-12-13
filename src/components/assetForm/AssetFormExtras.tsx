@@ -4,6 +4,8 @@ import InfoTip, { InfoNote } from '../ui/InfoTip';
 import { DateInput, inputClasses } from '../ui';
 import CustomSelect from '../CustomSelect';
 import { useAssetsStore } from '../../store/assetsStore';
+import { useHouseholdProfilesStore } from '../../store/householdProfilesStore';
+import { isFullySold } from '../../utils/investmentPnl';
 import { formatPreciseCurrency } from '../../utils/privateFormat';
 import type { Asset, AssetClass, EsopDetails, FundDetails } from '../../types';
 
@@ -539,6 +541,8 @@ export function DuplicateWarning({
   name: string;
 }) {
   const assets = useAssetsStore((s) => s.assets);
+  // Only the profile being added to counts: the same stock held by another profile is a different holding.
+  const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const sym = symbol.trim().toUpperCase();
   const nm = name.trim().toUpperCase();
   const match = useMemo<Asset | undefined>(() => {
@@ -546,19 +550,22 @@ export function DuplicateWarning({
     return assets.find(
       (a) =>
         a.id !== currentId &&
+        (a.profileId ?? '') === (activeProfileId ?? '') &&
+        !isFullySold(a) &&
         a.assetClass === assetClass &&
         ((sym && a.symbol?.toUpperCase() === sym) || (!sym && a.name.trim().toUpperCase() === nm))
     );
-  }, [assets, currentId, assetClass, sym, nm]);
+  }, [assets, currentId, assetClass, sym, nm, activeProfileId]);
 
   if (!match) return null;
   return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900/50 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
       <span>
-        You already hold <span className="font-semibold">{match.name}</span>
-        {match.quantity ? ` (${match.quantity} units)` : ''}. Saving this creates a second entry — to add more, buy more on the existing holding
-        so the average cost stays correct.
+        This profile already holds <span className="font-semibold">{match.name}</span>
+        {match.quantity ? ` (${match.quantity} units)` : ''}. {sym
+          ? 'Saving adds this purchase to that holding and re-averages the cost.'
+          : 'Saving this creates a second entry.'}
       </span>
     </div>
   );

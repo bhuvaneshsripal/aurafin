@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   UploadCloud,
   CheckCircle2,
@@ -271,7 +271,13 @@ function applyLiveQuote(row: ParsedRow, quoteMap: Map<string, LiveQuoteDetail>):
 export default function Import() {
   const user = useAuthStore((s) => s.user);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
-  const existingAssets = useAssetsStore((s) => s.assets);
+  const allExistingAssets = useAssetsStore((s) => s.assets);
+  // Match imported rows only against the profile being imported into, so a stock that another
+  // profile holds is added as new here instead of overwriting that profile's holding.
+  const existingAssets = useMemo(
+    () => (activeProfileId ? allExistingAssets.filter((a) => a.profileId === activeProfileId) : allExistingAssets),
+    [allExistingAssets, activeProfileId]
+  );
   const [importTab, setImportTab] = useState<'broker' | 'standard'>('broker');
   const [selectedBroker, setSelectedBroker] = useState<Broker>(BROKERS[0]);
   const fileInputRef = useRef<HTMLInputElement>(null);

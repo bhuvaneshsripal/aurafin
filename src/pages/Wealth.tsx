@@ -2043,7 +2043,9 @@ function AssetsTab({
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const sortSheetRef = useSheetSwipeClose(() => setSortSheetOpen(false));
   useBodyScrollLock(sortSheetOpen);
-  const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
+  // The sheet opens on the sort that is really active. A sort that isn't one of its choices (manual order,
+  // or a column like Qty) selects nothing, rather than pretending it is something else.
+  const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey);
   const [draftSortDir, setDraftSortDir] = useState<'asc' | 'desc'>(sortDir);
   // When the sheet opened. A second tap / double-tap right after opening lands on the dimmed
   // backdrop and used to close the sheet again immediately ("Sort doesn't open").
@@ -2054,7 +2056,7 @@ function AssetsTab({
   };
   const openSortSheet = () => {
     sortSheetOpenedAtRef.current = performance.now();
-    setDraftSortKey(sortKey === 'manual' || sortKey === 'recent' ? 'value' : sortKey);
+    setDraftSortKey(sortKey === 'pnl' ? 'pnlPct' : sortKey);
     setDraftSortDir(sortDir);
     setSortSheetOpen(true);
   };
@@ -2395,7 +2397,8 @@ function AssetsTab({
                 case 'alloc':
                   return r.alloc;
                 case 'dayChange':
-                  return r.dayChangePercent ?? 0;
+                  // No day-change figure (no live price): always last, whichever way it is sorted.
+                  return r.dayChangePercent ?? (sortDir === 'asc' ? Infinity : -Infinity);
                 default:
                   return 0;
               }
@@ -2403,9 +2406,10 @@ function AssetsTab({
             const av = getVal(a);
             const bv = getVal(b);
             if (typeof av === 'string' || typeof bv === 'string') {
-              return String(av).localeCompare(String(bv)) * dir;
+              return String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: 'base' }) * dir;
             }
-            if (av === bv) return 0; // also keeps two ±Infinity values from becoming NaN
+            // Equal (or both missing): newest purchase first, then by name, so the order is always the same.
+            if (av === bv) return latestBuyTime(b.asset) - latestBuyTime(a.asset) || a.asset.name.localeCompare(b.asset.name);
             return (av - bv) * dir;
           });
 
@@ -3583,7 +3587,13 @@ function AssetsTab({
                   >
                     <button
                       type="button"
-                      onClick={() => setDraftSortKey(opt.key)}
+                      onClick={() => {
+                        if (draftSortKey !== opt.key) {
+                          setDraftSortKey(opt.key);
+                          // A stock name starts A to Z; every number starts High to low.
+                          setDraftSortDir(isName ? 'asc' : 'desc');
+                        }
+                      }}
                       className="w-full flex items-center gap-3 py-1"
                     >
                       <span
