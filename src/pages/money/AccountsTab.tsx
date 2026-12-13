@@ -24,6 +24,7 @@ import {
 import { formatDate, toIsoDate } from '../../utils/date';
 import type { Asset, Liability } from '../../types';
 import { DateInput, inputClasses, RequiredMark } from '../../components/ui';
+import SuggestInput from '../../components/SuggestInput';
 
 const inputClass = inputClasses;
 
@@ -523,18 +524,13 @@ function AccountForm({
         <div className="grid grid-cols-3 gap-3">
           <label className="block col-span-2">
             <span className="text-sm font-medium text-ink-2 mb-1 block">Bank</span>
-            <input
-              list="bank-options"
+            <SuggestInput
               value={institution}
-              onChange={(e) => setInstitution(e.target.value.toUpperCase())}
+              onChange={(v) => setInstitution(v.toUpperCase())}
+              suggestions={COMMON_BANKS}
               className={`${inputClass}`}
               placeholder="Pick or type a bank"
             />
-            <datalist id="bank-options">
-              {COMMON_BANKS.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
           </label>
           <label className="block">
             <span className="text-sm font-medium text-ink-2 mb-1 block">Last 4</span>

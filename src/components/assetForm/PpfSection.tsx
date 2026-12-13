@@ -23,6 +23,7 @@ import {
 } from '../../utils/ppf';
 import type { PpfDetails, PpfDeposit } from '../../types';
 import { confirmAction } from '../../store/confirmStore';
+import SuggestInput from '../SuggestInput';
 
 function Field({ label, hint, required, children }: { label: ReactNode; hint?: ReactNode; required?: boolean; children: ReactNode }) {
   return (
@@ -157,21 +158,13 @@ export default function PpfSection({
       <Block title="Account" subtitle="From your passbook or net banking — all optional except the opening date">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Bank / Post office">
-            <>
-              <input
-                list="ppf-institutions"
-                value={institution}
-                onChange={(e) => onInstitutionChange(e.target.value)}
-                className={inputClasses}
-                placeholder="e.g. State Bank of India"
-              />
-              <datalist id="ppf-institutions">
-                <option value="India Post (Post Office)" />
-                {COMMON_BANKS.map((b) => (
-                  <option key={b} value={b} />
-                ))}
-              </datalist>
-            </>
+            <SuggestInput
+              value={institution}
+              onChange={onInstitutionChange}
+              suggestions={['India Post (Post Office)', ...COMMON_BANKS]}
+              className={inputClasses}
+              placeholder="e.g. State Bank of India"
+            />
           </Field>
           <Field label="Account number">
             <input value={value.accountNumber ?? ''} onChange={(e) => set({ accountNumber: e.target.value.trim() || undefined })} className={inputClasses} placeholder="PPF account no." />

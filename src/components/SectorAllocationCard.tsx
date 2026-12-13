@@ -14,6 +14,7 @@ import { ALL_SECTORS } from '../utils/sectors';
 import { splitAdd, splitTrim, type JointPlan } from '../utils/rebalanceMath';
 import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
 import { confirmAction } from '../store/confirmStore';
+import SuggestInput from './SuggestInput';
 
 const PILL: Record<'low' | 'high' | 'ok', string> = {
   low: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
@@ -344,21 +345,17 @@ function TargetsEditor() {
           submitAdd();
         }}
       >
-        <input
-          type="text"
-          list="sector-suggestions"
-          value={toAdd}
-          onChange={(e) => setToAdd(e.target.value)}
-          placeholder="Type a sector name…"
-          aria-label="Sector to add"
-          maxLength={40}
-          className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink"
-        />
-        <datalist id="sector-suggestions">
-          {available.map((d) => (
-            <option key={d.key} value={d.label} />
-          ))}
-        </datalist>
+        <div className="min-w-0 flex-1">
+          <SuggestInput
+            value={toAdd}
+            onChange={setToAdd}
+            suggestions={available.map((d) => d.label)}
+            placeholder="Type a sector name…"
+            ariaLabel="Sector to add"
+            maxLength={40}
+            className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink"
+          />
+        </div>
         <button type="submit" disabled={!toAdd.trim()}
           className="btn-press inline-flex h-9 items-center gap-1 rounded-lg border border-line px-3 text-sm font-medium text-ink disabled:opacity-50">
           <Plus size={14} /> Add

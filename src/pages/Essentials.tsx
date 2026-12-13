@@ -37,6 +37,7 @@ import { inputClasses, RequiredMark } from '../components/ui';
 import { PageHeader, Tabs, ProgressRing, EmptyState, Button, Card } from '../components/ui';
 import { toast } from '../store/toastStore';
 import { confirmAction } from '../store/confirmStore';
+import SuggestInput from '../components/SuggestInput';
 
 type Tab = 'health' | 'goals';
 
@@ -813,19 +814,13 @@ function GoalForm({ initial, onSave }: { initial: Goal | null; onSave: (g: Goal)
   return (
     <div className="space-y-4">
       <Field label="Goal Name" required>
-        <input
+        <SuggestInput
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
+          suggestions={GOAL_NAME_SUGGESTIONS}
           className={inputClass}
           placeholder="e.g. Retirement Corpus"
-          list="goal-name-suggestions"
-          autoComplete="off"
         />
-        <datalist id="goal-name-suggestions">
-          {GOAL_NAME_SUGGESTIONS.map((suggestion) => (
-            <option key={suggestion} value={suggestion} />
-          ))}
-        </datalist>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Target Amount" required>

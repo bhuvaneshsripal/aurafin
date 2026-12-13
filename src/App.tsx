@@ -54,7 +54,6 @@ import { useMarketAlerts } from './hooks/useMarketAlerts';
 import { isInAppPath } from './utils/alertLinks';
 import { usePushSubscription } from './hooks/usePushSubscription';
 import { useResumeRefresh } from './hooks/useResumeRefresh';
-import { useGoHomeOnReturn } from './hooks/useGoHomeOnReturn';
 import { usePageShortcuts } from './hooks/usePageShortcuts';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 import LoadingDots from './components/LoadingDots';
@@ -165,9 +164,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
   // version is applied only when the person taps Update (Settings > New version).
   // Opened (or brought back) after 30+ minutes away: show the refresh line until fresh prices arrive.
   useResumeRefresh();
-  // Coming back after being away (closed or in the background) opens Overview, not the last page.
-  // Not for share links (view-only), which stay where they are.
-  useGoHomeOnReturn(!viewOnly && !needsOnboarding);
+  // Coming back to the tab/app never changes the page: you stay exactly where you left off.
   useVisualViewportOffset();
   // Ctrl+O Overview, Alt+W Wealth, Ctrl+P Performance (not during onboarding).
   usePageShortcuts(!needsOnboarding);

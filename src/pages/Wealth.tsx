@@ -78,6 +78,7 @@ import { useAuthStore } from '../store/authStore';
 import { isViewOnly } from '../utils/viewOnly';
 import { useUiStore } from '../store/uiStore';
 import SectorAllocationCard from '../components/SectorAllocationCard';
+import SuggestInput from '../components/SuggestInput';
 import MarketCapCard from '../components/MarketCapCard';
 import PortfolioScoreCard from '../components/PortfolioScoreCard';
 import HeaderPills from '../components/HeaderPills';
@@ -200,8 +201,8 @@ import { inToast } from '../utils/toastGuard';
 import { confirmAction } from '../store/confirmStore';
 
 type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics';
-const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'alloc', 'dayChange'] as const;
-type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'alloc' | 'dayChange';
+const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'pnlPct', 'alloc', 'dayChange'] as const;
+type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'pnlPct' | 'alloc' | 'dayChange';
 type EntryType = 'asset' | 'liability';
 type NetWorthRange = '3M' | '6M' | '1Y' | 'ALL';
 
@@ -2035,7 +2036,7 @@ function AssetsTab({
   const SORT_BY_OPTIONS: { key: SortKey; label: string }[] = [
     { key: 'recent', label: 'Recently bought' },
     { key: 'value', label: 'Current Value' },
-    { key: 'pnl', label: 'Returns %' },
+    { key: 'pnlPct', label: 'Returns %' },
     { key: 'dayChange', label: 'Day Change %' },
     { key: 'name', label: 'Stock name' },
   ];
@@ -2388,6 +2389,9 @@ function AssetsTab({
                   return r.value;
                 case 'pnl':
                   return r.pnl ?? 0;
+                case 'pnlPct':
+                  // Return in percent. Holdings with no return figure (no cost) go last either way.
+                  return r.pnlPercent ?? (sortDir === 'asc' ? Infinity : -Infinity);
                 case 'alloc':
                   return r.alloc;
                 case 'dayChange':
@@ -2401,6 +2405,7 @@ function AssetsTab({
             if (typeof av === 'string' || typeof bv === 'string') {
               return String(av).localeCompare(String(bv)) * dir;
             }
+            if (av === bv) return 0; // also keeps two ±Infinity values from becoming NaN
             return (av - bv) * dir;
           });
 
@@ -2565,7 +2570,7 @@ function AssetsTab({
     align?: 'left' | 'right';
     className?: string;
   }) {
-    const active = sortKey === sortKeyName;
+    const active = sortKey === sortKeyName || (sortKeyName === 'pnl' && sortKey === 'pnlPct');
     return (
       <Th
         sortable
@@ -5086,6 +5091,8 @@ function BuySellDividendModal({
   // keeps its raw text; the other is derived. Editing either back-solves the sell price.
   const [profitField, setProfitField] = useState<'amt' | 'pct' | null>(null);
   const [profitText, setProfitText] = useState('');
+  // Profit typed in by the person (e.g. from the broker). The sell price is NOT changed by it.
+  const [profitManualAmt, setProfitManualAmt] = useState<number | null>(null);
   const slabRate = useAnalyticsSettingsStore((st) => st.slabRate);
   // Dividend-only extras.
   const [divEntry, setDivEntry] = useState<'total' | 'perShare'>(currentQty > 0 ? 'perShare' : 'total');
@@ -5255,33 +5262,49 @@ function BuySellDividendModal({
   // Cost of the units being sold (average cost of the chosen account), used by the profit fields.
   const sellAvgCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
   const sellCostTotal = sellQtyNum * sellAvgCost;
-  const sellProfitAuto = sellQtyNum > 0 && sellPriceNum > 0 ? sellQtyNum * sellPriceNum - sellFeesNum - sellCostTotal : undefined;
+  const sellProfitComputed = sellQtyNum > 0 && sellPriceNum > 0 ? sellQtyNum * sellPriceNum - sellFeesNum - sellCostTotal : undefined;
+  // A profit the person typed wins over the one computed from the average cost.
+  const sellProfitAuto = profitManualAmt !== null && sellProfitComputed !== undefined ? profitManualAmt : sellProfitComputed;
+  const sellNetProceeds = sellQtyNum * sellPriceNum - sellFeesNum;
+  // Cost the profit is measured against: the real average cost, or (with a typed profit) what makes it fit.
+  const sellCostForPct = profitManualAmt !== null ? sellNetProceeds - profitManualAmt : sellCostTotal;
   const fmtProfit = (n: number) => String(Math.round(n * 100) / 100);
   const profitAmtValue =
     profitField === 'amt' ? profitText : sellProfitAuto !== undefined ? fmtProfit(sellProfitAuto) : '';
   const profitPctValue =
     profitField === 'pct'
       ? profitText
-      : sellProfitAuto !== undefined && sellCostTotal > 0
-        ? fmtProfit((sellProfitAuto / sellCostTotal) * 100)
+      : sellProfitAuto !== undefined && sellCostForPct > 0
+        ? fmtProfit((sellProfitAuto / sellCostForPct) * 100)
         : '';
-  const canSolveProfit = sellQtyNum > 0 && sellCostTotal > 0;
+  const canSolveProfit = sellQtyNum > 0 && sellPriceNum > 0 && sellCostTotal > 0;
+  // Editing the profit never touches the sell price; the typed profit is saved with the sale.
   const onProfitAmtChange = (v: string) => {
     setProfitField('amt');
     setProfitText(v);
     const n = Number(v);
-    if (v.trim() === '' || !Number.isFinite(n) || !canSolveProfit) return;
-    const newPrice = (n + sellCostTotal + sellFeesNum) / sellQtyNum;
-    setPrice(String(Math.round(newPrice * 1e4) / 1e4));
+    if (v.trim() === '' || !Number.isFinite(n)) {
+      setProfitManualAmt(null);
+      return;
+    }
+    setProfitManualAmt(n);
   };
   const onProfitPctChange = (v: string) => {
     setProfitField('pct');
     setProfitText(v);
     const n = Number(v);
-    if (v.trim() === '' || !Number.isFinite(n) || !canSolveProfit) return;
-    const newPrice = (sellCostTotal * (1 + n / 100) + sellFeesNum) / sellQtyNum;
-    setPrice(String(Math.round(newPrice * 1e4) / 1e4));
+    if (v.trim() === '' || !Number.isFinite(n) || !canSolveProfit) {
+      setProfitManualAmt(null);
+      return;
+    }
+    // Percent of the cost of the units sold, so the amount matches what the broker shows.
+    const cost = sellNetProceeds / (1 + n / 100);
+    setProfitManualAmt(Math.round((sellNetProceeds - cost) * 100) / 100);
   };
+  // Changing quantity, price or charges starts the profit fresh (auto) again.
+  useEffect(() => {
+    setProfitManualAmt(null);
+  }, [qty, price, sellFees]);
 
   const sellPreview = useMemo(() => {
     if (mode !== 'sell' || sellQtyNum <= 0 || sellPriceNum <= 0 || sellQtyNum > sellLimit + 0.0001) return null;
@@ -5291,7 +5314,7 @@ function BuySellDividendModal({
     // Cost of what's sold = the average cost of the account it's sold from (not a blend of all accounts).
     const avgBuyCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
     const costOfSold = sellQtyNum * avgBuyCost;
-    const pnl = net - costOfSold;
+    const pnl = profitManualAmt !== null ? profitManualAmt : net - costOfSold;
     const hypothetical: Asset = {
       ...asset,
       saleLots: [
@@ -5326,7 +5349,7 @@ function BuySellDividendModal({
       gross,
       net,
       pnl,
-      pnlPct: costOfSold > 0 ? (pnl / costOfSold) * 100 : undefined,
+      pnlPct: (profitManualAmt !== null ? net - pnl : costOfSold) > 0 ? (pnl / (profitManualAmt !== null ? net - pnl : costOfSold)) * 100 : undefined,
       tax: added > 0 ? Math.max(0, tax) : 0,
       shortQty: Math.max(0, shortQty),
       longQty: Math.max(0, longQty),
@@ -5334,7 +5357,7 @@ function BuySellDividendModal({
       taxable: group !== 'slab',
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, sellQtyNum, sellPriceNum, sellFeesNum, date, asset, sellLimit, sellPosition, multiAccount, slabRate]);
+  }, [mode, sellQtyNum, sellPriceNum, sellFeesNum, date, asset, sellLimit, sellPosition, multiAccount, slabRate, profitManualAmt]);
 
   const submitSell = async () => {
     const qtyNum = Number(qty);
@@ -5398,6 +5421,7 @@ function BuySellDividendModal({
           ...(sellPosition?.label ? { heldIn: sellPosition.label } : {}),
           // Firestore rejects undefined, so only include optional fields when set.
           ...(feesNum > 0 ? { fees: feesNum } : {}),
+          ...(profitManualAmt !== null ? { realizedPnlOverride: Math.round(profitManualAmt * 100) / 100 } : {}),
           ...(account ? { accountId: account.id } : {}),
         },
       ];
@@ -5570,18 +5594,13 @@ function BuySellDividendModal({
             {!isWeightTracked && (
               <div>
                 <label className="text-xs font-medium text-muted">Held in account (optional)</label>
-                <input
-                  list="buy-account-options"
+                <SuggestInput
                   value={buyAccount}
-                  onChange={(e) => setBuyAccount(e.target.value)}
+                  onChange={setBuyAccount}
+                  suggestions={[...new Set([...positions.map((p) => p.label), asset.institution ?? '', ...COMMON_BROKERS].filter(Boolean))]}
                   placeholder="e.g. Zerodha, Groww"
                   className={inputClass}
                 />
-                <datalist id="buy-account-options">
-                  {[...new Set([...positions.map((p) => p.label), asset.institution ?? '', ...COMMON_BROKERS].filter(Boolean))].map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
                 {positions.length > 0 && (
                   <p className="mt-1 text-xs text-muted">Each demat account keeps its own average cost.</p>
                 )}
@@ -5695,7 +5714,7 @@ function BuySellDividendModal({
                 </div>
               </div>
               <p className="mt-1 text-xs text-muted">
-                Auto-filled from quantity, price and charges. Edit either box to set a target profit and the sell price adjusts.
+                Auto-filled from quantity, price and charges. Type your own profit (e.g. from your broker) and it is saved with the sale; the sell price stays as you entered it.
               </p>
             </div>
 
@@ -5716,7 +5735,7 @@ function BuySellDividendModal({
                   <span className="font-semibold text-ink">{formatPreciseCurrency(sellPreview.net, asset.currency)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted">Realised P&amp;L (vs avg cost)</span>
+                  <span className="text-muted">Realised P&amp;L{profitManualAmt !== null ? ' (as entered)' : ' (vs avg cost)'}</span>
                   <span className={`font-semibold ${sellPreview.pnl >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                     {formatSignedCurrency(sellPreview.pnl, asset.currency)}
                     {sellPreview.pnlPct !== undefined ? ` (${formatPercentMagnitude(sellPreview.pnlPct)})` : ''}
@@ -8045,11 +8064,6 @@ function AssetDetailsForm({
                 </span>
               </p></div>
             <div className="space-y-2.5">
-              <datalist id="demat-account-options">
-                {accountSuggestions.map((b) => (
-                  <option key={b} value={b} />
-                ))}
-              </datalist>
               {shareLots.map((lot, i) => {
                 const mode = lotInputMode[lot.id] ?? 'qty';
                 const amtCurrency = lotAmountCurrency[lot.id] ?? otherCurrency;
@@ -8201,10 +8215,10 @@ function AssetDetailsForm({
                     </div>
                     {showLotAccounts && (
                       <Field label="Held in account">
-                        <input
-                          list="demat-account-options"
+                        <SuggestInput
                           value={lot.heldIn ?? ''}
-                          onChange={(e) => updateShareLot(lot.id, { heldIn: e.target.value })}
+                          onChange={(v) => updateShareLot(lot.id, { heldIn: v })}
+                          suggestions={accountSuggestions}
                           className={inputClass}
                           placeholder={institution ? `${institution} (this holding's account)` : 'e.g. Zerodha, Groww'}
                         />

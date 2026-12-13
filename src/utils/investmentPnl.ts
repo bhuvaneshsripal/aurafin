@@ -82,6 +82,8 @@ interface LotEvent {
   accountId?: string;
   /** Only on sell events — cost basis locked in when the sale was recorded. Used when there is no buy history to average from. */
   costBasis?: number;
+  /** Only on sell events — realised P&L typed in by the person; overrides the computed figure. */
+  pnlOverride?: number;
 }
 
 /** Merges an asset's buy lots (shareLots or purchaseLots) with its
@@ -148,6 +150,9 @@ function buildLotEvents(asset: Asset): LotEvent[] {
       heldIn: accountOf(l.heldIn),
       accountId: l.accountId,
       costBasis: l.costBasis,
+      ...(typeof l.realizedPnlOverride === 'number' && Number.isFinite(l.realizedPnlOverride)
+        ? { pnlOverride: l.realizedPnlOverride }
+        : {}),
     }));
 
   return [...buys, ...sells].sort((a, b) => a.date.localeCompare(b.date));
@@ -322,9 +327,12 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
       // whose purchase lots were removed), there is nothing to cap against,
       // so keep the sale as recorded and use its stored cost basis.
       const qty = hasBuys ? Math.min(ev.qty, heldTotal() + EPS) : ev.qty;
-      const costOfSold = hasBuys ? consume(accountKey(ev.heldIn), qty) : qty * (ev.costBasis ?? 0);
-      const costBasis = qty > 0 ? costOfSold / qty : 0;
+      const consumedCost = hasBuys ? consume(accountKey(ev.heldIn), qty) : qty * (ev.costBasis ?? 0);
       const saleValue = qty * ev.price - ev.fees;
+      // A profit typed in by the person wins: the cost of the sold units is whatever makes the
+      // sale come out at that profit. The remaining holding still uses its own average cost.
+      const costOfSold = ev.pnlOverride !== undefined ? saleValue - ev.pnlOverride : consumedCost;
+      const costBasis = qty > 0 ? costOfSold / qty : 0;
       const realizedPnl = saleValue - costOfSold;
       totalSoldQty += qty;
       totalSaleProceeds += saleValue;

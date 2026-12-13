@@ -404,6 +404,9 @@ export interface Asset {
     price: number;
     costBasis: number;
     fees?: number;
+    /** Realised profit/loss typed in by the person (e.g. copied from the broker). When set it is the
+     *  P&L shown for this sale; the sell price is kept exactly as entered. */
+    realizedPnlOverride?: number;
     /** Bank/cash account the sale proceeds were credited to, if any — mirrors BuySellDividendModal's "Credited to" picker. */
     accountId?: string;
     /** Demat / broker account the shares were sold from — the sale's cost basis is that
