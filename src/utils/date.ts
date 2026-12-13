@@ -67,7 +67,7 @@ function pad2(n: number) {
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})/;
 
-/** Formats a date as "DD-MM-YYYY", e.g. 21-09-2026. Accepts a Date, an
+/** Formats a date as "DD/MM/YYYY", e.g. 21-09-2026. Accepts a Date, an
  *  epoch number, or a "YYYY-MM-DD" (optionally with a time suffix) string —
  *  a bare "YYYY-MM-DD" is read as calendar digits, never through a
  *  timezone-anchored Date object, so it renders identically on every
@@ -75,33 +75,33 @@ const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})/;
 export function formatDate(input: Date | string | number): string {
   if (typeof input === 'string') {
     const m = DATE_ONLY.exec(input);
-    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
   }
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return '';
-  return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`;
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-/** Formats a date + time as "DD-MM-YYYY, HH:MM" (24-hour clock), e.g.
+/** Formats a date + time as "DD/MM/YYYY, HH:MM" (24-hour clock), e.g.
  *  21-09-2026, 14:05. Unlike `formatDate`, this is always a real instant
  *  (a "generated at" / "saved at" moment), so — correctly — it's shown in
  *  the viewer's own local time, the same way a chat timestamp would be. */
 export function formatDateTime(input: Date | string | number): string {
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return '';
-  return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-/** Stored "YYYY-MM-DD" (or "" / undefined) → "DD-MM-YYYY" text for a date
+/** Stored "YYYY-MM-DD" (or "" / undefined) → "DD/MM/YYYY" text for a date
  *  field. Returns "" for anything that isn't a date. */
 export function isoToDisplay(iso: string | undefined | null): string {
   return iso ? formatDate(iso) : '';
 }
 
-/** "DD-MM-YYYY" text → stored "YYYY-MM-DD", or null when the text isn't a
+/** "DD/MM/YYYY" text → stored "YYYY-MM-DD", or null when the text isn't a
  *  complete, real calendar date (e.g. 31-02-2026 or 21-09-26). */
 export function displayToIso(text: string): string | null {
-  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(text.trim());
+  const m = /^(\d{2})[-/.](\d{2})[-/.](\d{4})$/.exec(text.trim());
   if (!m) return null;
   const day = Number(m[1]);
   const month = Number(m[2]);
@@ -112,18 +112,18 @@ export function displayToIso(text: string): string | null {
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
-/** Live input mask for a DD-MM-YYYY text field: keeps digits only, inserts
- *  the "-" separators as the person types, and caps the length at 10.
- *  `prev` is the text before this keystroke so backspacing over a "-"
+/** Live input mask for a DD/MM/YYYY text field: keeps digits only, inserts
+ *  the "/" separators as the person types, and caps the length at 10.
+ *  `prev` is the text before this keystroke so backspacing over a "/"
  *  works instead of the mask re-adding it. Pasting "2026-09-21" or
  *  "21/09/2026" is understood too. */
 export function maskDateInput(raw: string, prev = ''): string {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
-  if (iso) return `${iso[3]}-${iso[2]}-${iso[1]}`;
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
   const digits = raw.replace(/\D/g, '').slice(0, 8);
   let out = digits.slice(0, 2);
-  if (digits.length > 2) out += `-${digits.slice(2, 4)}`;
-  if (digits.length > 4) out += `-${digits.slice(4)}`;
-  else if ((digits.length === 2 || digits.length === 4) && raw.length > prev.length) out += '-';
+  if (digits.length > 2) out += `/${digits.slice(2, 4)}`;
+  if (digits.length > 4) out += `/${digits.slice(4)}`;
+  else if ((digits.length === 2 || digits.length === 4) && raw.length > prev.length) out += '/';
   return out;
 }

@@ -21,7 +21,7 @@ export interface DateInputProps {
 }
 
 /**
- * Date field that always reads and writes DD-MM-YYYY, whatever the browser or
+ * Date field that always reads and writes DD/MM/YYYY, whatever the browser or
  * device locale is (a native <input type="date"> follows the OS locale and
  * can't be forced). Type the date (dashes are added for you) or use the
  * calendar button, which opens the native picker. The value handed to
@@ -102,7 +102,7 @@ export default function DateInput({
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        placeholder="DD-MM-YYYY"
+        placeholder="DD/MM/YYYY"
         maxLength={10}
         value={text}
         onChange={(e) => handleText(e.target.value)}

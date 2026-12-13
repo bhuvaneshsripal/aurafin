@@ -8,7 +8,19 @@ export interface WealthFilterSelection {
   /** Holdings sort choice (Sort by sheet / column headers), synced too. */
   sortKey?: string;
   sortDir?: 'asc' | 'desc';
+  /** Tags, Analysis and the Advanced filters (demat account, profit/loss,
+   *  today's move, holding period, sector) — synced the same way. */
+  tags?: string[];
+  analysis?: string[];
+  accounts?: string[];
+  pnl?: string[];
+  moves?: string[];
+  periods?: string[];
+  sectors?: string[];
 }
+
+export const WEALTH_EXTRA_FILTER_FIELDS = ['tags', 'analysis', 'accounts', 'pnl', 'moves', 'periods', 'sectors'] as const;
+export type WealthExtraFilterField = (typeof WEALTH_EXTRA_FILTER_FIELDS)[number];
 
 interface WealthFilterState extends WealthFilterSelection {
   /** True once the synced value (the Firestore doc, or guest localStorage)
@@ -19,6 +31,14 @@ interface WealthFilterState extends WealthFilterSelection {
   loaded: boolean;
   sortKey: string;
   sortDir: 'asc' | 'desc';
+  tags: string[];
+  analysis: string[];
+  accounts: string[];
+  pnl: string[];
+  moves: string[];
+  periods: string[];
+  sectors: string[];
+  setExtra: (v: Partial<Record<WealthExtraFilterField, string[]>>) => void;
   setCategories: (v: string[]) => void;
   setTypes: (v: string[]) => void;
   setCurrencies: (v: string[]) => void;
@@ -34,6 +54,14 @@ export const useWealthFilterStore = create<WealthFilterState>((set) => ({
   loaded: false,
   sortKey: 'recent',
   sortDir: 'desc',
+  tags: [],
+  analysis: [],
+  accounts: [],
+  pnl: [],
+  moves: [],
+  periods: [],
+  sectors: [],
+  setExtra: (v) => set(v),
   setCategories: (categories) => set({ categories }),
   setTypes: (types) => set({ types }),
   setCurrencies: (currencies) => set({ currencies }),
@@ -44,6 +72,13 @@ export const useWealthFilterStore = create<WealthFilterState>((set) => ({
       currencies: v?.currencies ?? [],
       sortKey: v?.sortKey ?? 'recent',
       sortDir: v?.sortDir === 'asc' ? 'asc' : 'desc',
+      tags: v?.tags ?? [],
+      analysis: v?.analysis ?? [],
+      accounts: v?.accounts ?? [],
+      pnl: v?.pnl ?? [],
+      moves: v?.moves ?? [],
+      periods: v?.periods ?? [],
+      sectors: v?.sectors ?? [],
       loaded: true,
     }),
 }));

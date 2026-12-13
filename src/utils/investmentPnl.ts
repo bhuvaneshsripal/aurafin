@@ -3,27 +3,26 @@
  * for every number shown on the Investments → Profit & Loss page
  * (src/pages/InvestmentPnL.tsx).
  *
- * ACCOUNTING METHOD: moving weighted-average cost basis.
+ * ACCOUNTING METHOD: FIFO — a sale uses up the oldest units first, and what is
+ * left is costed at what those remaining units were bought for (same as the
+ * broker's holdings and the Tax report).
  * ------------------------------------------------------
  * Every buy lot (shareLots / purchaseLots) and every sale record
  * (saleLots) for a holding is walked in chronological order:
- *   - On a BUY, the running average cost is re-blended:
- *       avgCost = (heldQty * avgCost + lotQty * lotPrice) / (heldQty + lotQty)
- *   - On a SELL, the realized P&L for that sale is locked in using
- *     whatever the running average cost is *at that moment* — selling
- *     never changes the average cost of what's left behind.
- * This is the standard "moving weighted average" method used by most
- * brokers/portfolio trackers and correctly handles every buy/sell
- * ordering (multiple buys, partial sells, sell-then-buy-more, etc.)
- * without ever needing to touch/shrink the original buy lots — so a
- * holding's full purchase history is permanent and auditable.
+ *   - On a BUY, a new open lot is added.
+ *   - On a SELL, the oldest open lots are used up first, and the realized
+ *     P&L is locked in against what exactly those units cost.
+ * What remains is therefore the NEWER lots: its average cost is the weighted
+ * average of the lots still open (e.g. bought 1 @ 406.80, then 1 @ 379.60,
+ * sold 1 -> 1 left at 379.60). The original buy lots are never touched or
+ * shrunk, so a holding's full purchase history stays permanent and auditable.
  *
  * DEMAT ACCOUNTS: the same stock can sit in more than one demat account
  * (Zerodha + Groww, say), bought at different prices. Each buy lot and sale
  * carries the account it belongs to (`heldIn`, falling back to the holding's
- * own `institution`), and the moving average is kept PER ACCOUNT. A sale is
- * priced at the average cost of the account it was sold from — never a blend
- * of every account — and what's left in each account keeps its own cost.
+ * own `institution`), and the lots are kept PER ACCOUNT. A sale uses up the
+ * oldest lots of the account it was sold from — never a blend of every
+ * account — and what's left in each account keeps its own cost.
  * Holdings that only ever use one account behave exactly as before.
  *
  * IMPORTANT: selling a holding (see the Sell flow in Wealth.tsx) must
@@ -251,7 +250,17 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
   const events = buildLotEvents(asset);
 
   // One running position per demat account — see "DEMAT ACCOUNTS" in the module docs.
-  const positions = new Map<string, { label: string; qty: number; avg: number }>();
+  // Each position keeps its open buy lots (oldest first) so a sale uses up the OLDEST units first (FIFO),
+  // exactly like the broker and the Tax report; qty/avg are always derived from the lots still open.
+  type OpenBuy = { seq: number; qty: number; price: number };
+  type Position = { label: string; qty: number; avg: number; lots: OpenBuy[] };
+  const positions = new Map<string, Position>();
+  const refresh = (p: Position) => {
+    p.lots = p.lots.filter((l) => l.qty > 1e-9);
+    p.qty = p.lots.reduce((n, l) => n + l.qty, 0);
+    p.avg = p.qty > 0 ? p.lots.reduce((n, l) => n + l.qty * l.price, 0) / p.qty : 0;
+  };
+  let lotSeq = 0;
   const heldTotal = () => {
     let q = 0;
     for (const p of positions.values()) q += p.qty;
@@ -266,28 +275,37 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
     }
     return q > 0 ? cost / q : 0;
   };
-  /** Takes `qty` out of the named account first (at that account's own average cost). If that
-   *  account doesn't hold enough (e.g. an old sale with no account recorded), the rest is taken
-   *  pro-rata from the other accounts at their average costs. Returns the cost of what was sold. */
+  /** Takes `qty` out of the named account first, oldest lot first. If that account doesn't hold enough
+   *  (e.g. an old sale with no account recorded), the rest comes from the other accounts' oldest lots.
+   *  Returns the cost of what was sold. */
   const consume = (key: string, qty: number): number => {
     let remaining = qty;
     let cost = 0;
+    const take = (p: Position, lot: OpenBuy) => {
+      const t = Math.min(lot.qty, remaining);
+      cost += t * lot.price;
+      lot.qty -= t;
+      remaining -= t;
+      return p;
+    };
     const own = positions.get(key);
-    if (own && own.qty > 0) {
-      const take = Math.min(own.qty, remaining);
-      cost += take * own.avg;
-      own.qty -= take;
-      remaining -= take;
-    }
-    if (remaining > 1e-12) {
-      const others = [...positions.values()].filter((p) => p.qty > 0);
-      const total = others.reduce((s, p) => s + p.qty, 0);
-      const target = remaining;
-      for (const p of others) {
-        const take = Math.min(p.qty, (target * p.qty) / total);
-        cost += take * p.avg;
-        p.qty -= take;
+    if (own) {
+      for (const lot of own.lots) {
+        if (remaining <= 1e-12) break;
+        take(own, lot);
       }
+      refresh(own);
+    }
+    while (remaining > 1e-12) {
+      let best: { p: Position; lot: OpenBuy } | null = null;
+      for (const p of positions.values()) {
+        for (const lot of p.lots) {
+          if (lot.qty > 1e-9 && (!best || lot.seq < best.lot.seq)) best = { p, lot };
+        }
+      }
+      if (!best) break;
+      take(best.p, best.lot);
+      refresh(best.p);
     }
     return cost;
   };
@@ -305,10 +323,9 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
   for (const ev of events) {
     if (ev.type === 'buy') {
       const key = accountKey(ev.heldIn);
-      const pos = positions.get(key) ?? { label: ev.heldIn, qty: 0, avg: 0 };
-      const newQty = pos.qty + ev.qty;
-      pos.avg = newQty > 0 ? (pos.qty * pos.avg + ev.qty * ev.price) / newQty : 0;
-      pos.qty = newQty;
+      const pos = positions.get(key) ?? { label: ev.heldIn, qty: 0, avg: 0, lots: [] };
+      pos.lots.push({ seq: lotSeq++, qty: ev.qty, price: ev.price });
+      refresh(pos);
       positions.set(key, pos);
       totalBoughtQty += ev.qty;
       totalBoughtAmount += ev.qty * ev.price;
@@ -350,7 +367,7 @@ export function computeHoldingPnl(asset: Asset, currentPrice: number | undefined
         fees: ev.fees,
         ...(ev.heldIn ? { heldIn: ev.heldIn } : {}),
       });
-      // The average cost of what remains in each account is unaffected by a sale.
+      // What remains is the newer lots, so its average cost is that of the units still held.
     }
     if (heldTotal() > 1e-9) lastAvgCost = blendedAvg();
   }
@@ -630,4 +647,20 @@ export function buildActivityFeed(holdings: HoldingPnl[]): ActivityEntry[] {
     });
   }
   return entries.sort((a, b) => (b.date ?? '0000').localeCompare(a.date ?? '0000'));
+}
+
+
+/** What the units of a sale about to be made would cost (FIFO, from the account they are sold from),
+ *  so the Sell form can preview the profit exactly as it will be recorded. */
+export function previewSaleCost(asset: Asset, qty: number, heldIn?: string): number {
+  if (!(qty > 0)) return 0;
+  const probe: Asset = {
+    ...asset,
+    saleLots: [
+      ...(asset.saleLots ?? []),
+      { id: '__preview__', date: '9999-12-31', quantity: qty, price: 0, costBasis: 0, ...(heldIn ? { heldIn } : {}) },
+    ],
+  };
+  const sales = computeHoldingPnl(probe, undefined, false).sales;
+  return sales.find((x) => x.id === '__preview__')?.costOfSold ?? 0;
 }

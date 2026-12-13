@@ -485,7 +485,7 @@ export function PastePurchases({ onAdd }: { onAdd: (lots: ParsedLot[]) => void }
       </button>
       {open && (
         <div className="mt-2 space-y-2 border border-line-soft bg-slate-50/60 rounded-xl p-3">
-          <p className="text-xs text-slate-500">One purchase per line: <span className="font-mono">date, quantity, price</span>. Dates can be DD-MM-YYYY or YYYY-MM-DD, and the date can be left out.</p>
+          <p className="text-xs text-slate-500">One purchase per line: <span className="font-mono">date, quantity, price</span>. Dates can be DD/MM/YYYY or YYYY-MM-DD, and the date can be left out.</p>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}

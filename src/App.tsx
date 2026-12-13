@@ -625,9 +625,8 @@ function MainApp() {
     return <Suspense fallback={null}><Login /></Suspense>;
   }
 
-  // Logging in, opening the app or reloading always starts on the Overview
-  // page, at the top. The one exception is a refresh the person asked for
-  // on a page (tapping the tab they're on), which stays on that page. Done before <BrowserRouter>
+  // Logging in or opening the app starts on the Overview page, at the top. A refresh (the browser's
+  // reload, or tapping the tab you're on) stays on that same page. Done before <BrowserRouter>
   // mounts so it reads the corrected URL (no flash of the old page).
   if (!startRouteChecked.current) {
     startRouteChecked.current = true;
@@ -637,6 +636,11 @@ function MainApp() {
     try {
       keepPage = sessionStorage.getItem(KEEP_PAGE_FLAG) === '1';
       sessionStorage.removeItem(KEEP_PAGE_FLAG);
+    } catch { /* ignore */ }
+    // A plain browser refresh (F5, the reload button, pull-to-refresh) also stays exactly where it was.
+    try {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      if (nav?.type === 'reload') keepPage = true;
     } catch { /* ignore */ }
     if (!keepPage && window.location.pathname !== '/') {
       window.history.replaceState(null, '', '/');

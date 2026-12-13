@@ -1,6 +1,6 @@
 import WorkingNotice from '../components/ui/WorkingNotice';
 import { nextSort } from '../utils/sortCycle';
-import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -62,7 +62,7 @@ import { formatDate, formatLocaleDate, toIsoDate } from '../utils/date';
 import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter, niceTimeTicks, paddedDomain, DAY_MS } from '../components/ui/chartKit';
 import { newId } from '../utils/id';
 import { goldPricePerGram22k } from '../utils/goldPrice';
-import { computeHoldingPnl, isFullySold, isInvestmentHolding } from '../utils/investmentPnl';
+import { computeHoldingPnl, isFullySold, isInvestmentHolding, previewSaleCost } from '../utils/investmentPnl';
 import { buildSectorAllocation, classifyAsset, customSectorDefs, isSectorAsset, SECTOR_BY_KEY } from '../utils/sectors';
 import { addToReach, planBuckets, planStockCaps, splitAdd, splitTrim } from '../utils/rebalanceMath';
 import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
@@ -87,8 +87,8 @@ import LastUpdated from '../components/ui/LastUpdated';
 import MiniPriceChart from '../components/stock/MiniPriceChart';
 import { showSuccessFlash } from '../utils/successFlash';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
-import { upsertDoc, removeDoc, saveWealthFilters, saveWealthSort } from '../hooks/useFirestoreSync';
-import { useWealthFilterStore } from '../store/wealthFilterStore';
+import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
+import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
 import { findMergeTarget, findDuplicateGroups, mergeHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
@@ -1333,21 +1333,37 @@ function AssetsTab({
     void saveWealthSort(user, { sortKey, sortDir });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortKey, sortDir]);
-  // Tag filter — tags are typed per asset in the edit form ("Show details"), so this just lists
-  // whatever tags exist. Kept in this session only (it isn't synced like the other filters).
-  const [selectedTags, setSelectedTags] = useBackState<string[]>('assets.tags', []);
-  // Shown only while the "Direct Stock" type is picked: Unknown (bought without analysis) / Known.
-  const [selectedAnalysis, setSelectedAnalysis] = useBackState<string[]>('assets.analysis', []);
-  // "Advanced" filters — Demat account / Profit-loss / Today's move / Holding period / Sector.
-  // Like Tags, kept in this session only.
+  // Tags, Analysis and the "Advanced" filters (Demat account / Profit-loss / Today's move / Holding period /
+  // Sector) live in the same synced store as Category/Type/Currency, so they survive a refresh and follow the
+  // account to other devices. Tags are typed per asset in the edit form ("Show details"), so the Tag filter
+  // just lists whatever tags exist. "Analysis" shows only while the "Direct Stock" type is picked.
+  const selectedTags = useWealthFilterStore((s) => s.tags);
+  const selectedAnalysis = useWealthFilterStore((s) => s.analysis);
+  const selectedAccounts = useWealthFilterStore((s) => s.accounts);
+  const selectedPnl = useWealthFilterStore((s) => s.pnl);
+  const selectedMoves = useWealthFilterStore((s) => s.moves);
+  const selectedPeriods = useWealthFilterStore((s) => s.periods);
+  const selectedSectors = useWealthFilterStore((s) => s.sectors);
+  const setExtraInStore = useWealthFilterStore((s) => s.setExtra);
+  const extraSetter =
+    (field: WealthExtraFilterField, current: string[]): Dispatch<SetStateAction<string[]>> =>
+    (v) => {
+      const next = typeof v === 'function' ? v(current) : v;
+      if (next.length === current.length && next.every((x, i) => x === current[i])) return;
+      setExtraInStore({ [field]: next });
+      // Saved only once the synced value has loaded, so an early change can't overwrite what's saved.
+      if (user && filtersLoaded) void saveWealthFilterExtras(user, { [field]: next });
+    };
+  const setSelectedTags = extraSetter('tags', selectedTags);
+  const setSelectedAnalysis = extraSetter('analysis', selectedAnalysis);
+  const setSelectedAccounts = extraSetter('accounts', selectedAccounts);
+  const setSelectedPnl = extraSetter('pnl', selectedPnl);
+  const setSelectedMoves = extraSetter('moves', selectedMoves);
+  const setSelectedPeriods = extraSetter('periods', selectedPeriods);
+  const setSelectedSectors = extraSetter('sectors', selectedSectors);
   const [advancedOpen, setAdvancedOpen] = useBackState('assets.advancedOpen', false);
   // Mobile Filter sheet: the Advanced filters stay hidden until its Advanced button is tapped.
   const [mobileAdvancedOpen, setMobileAdvancedOpen] = useState(false);
-  const [selectedAccounts, setSelectedAccounts] = useBackState<string[]>('assets.accounts', []);
-  const [selectedPnl, setSelectedPnl] = useBackState<string[]>('assets.pnl', []);
-  const [selectedMoves, setSelectedMoves] = useBackState<string[]>('assets.moves', []);
-  const [selectedPeriods, setSelectedPeriods] = useBackState<string[]>('assets.periods', []);
-  const [selectedSectors, setSelectedSectors] = useBackState<string[]>('assets.sectors', []);
   const analysisOptions = [
     {
       value: 'without',
@@ -2075,9 +2091,10 @@ function AssetsTab({
   const filterSheetRef = useSheetSwipeClose(() => setFilterSheetOpen(false));
   useBodyScrollLock(filterSheetOpen);
   useEffect(() => {
+    if (!filtersLoaded) return;
     if (!selectedTypes.includes('stock') && selectedAnalysis.length) setSelectedAnalysis([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTypes]);
+  }, [selectedTypes, filtersLoaded]);
   const advancedFilterCount =
     selectedAccounts.length + selectedPnl.length + selectedMoves.length + selectedPeriods.length + selectedSectors.length;
   const activeFilterCount =
@@ -2176,7 +2193,7 @@ function AssetsTab({
   };
 
   // Per-holding facts the Advanced filters match on, and the options they offer.
-  const { profiles: sectorProfiles } = useSectorProfiles(useMemo(() => assets.filter(isSectorAsset), [assets]));
+  const { profiles: sectorProfiles, loading: sectorsLoading } = useSectorProfiles(useMemo(() => assets.filter(isSectorAsset), [assets]));
   const customSectorMap = useSectorTargetsStore((st) => st.customSectors);
   const customSectorList = useMemo(() => customSectorDefs(customSectorMap ?? {}), [customSectorMap]);
   const advancedMeta = useMemo(() => {
@@ -2189,8 +2206,9 @@ function AssetsTab({
       const meta: { accounts: string[]; periods: string[]; sector?: string } = { accounts: [], periods: [] };
       if (isInvestmentHolding(a)) {
         const h = computeHoldingPnl(a, undefined, false);
-        // Demat accounts that still hold units of this stock.
-        for (const pos of h.accounts) {
+        // Demat accounts that still hold units of this stock. Commodities (gold, silver…) are held by
+        // weight, not in a demat account, so they never match the Demat account filter.
+        for (const pos of WEIGHT_TRACKED_CLASSES.has(a.assetClass) ? [] : h.accounts) {
           const k = pos.key || NO_ACCOUNT;
           meta.accounts.push(k);
           if (!accountLabels.has(k)) accountLabels.set(k, pos.label || 'No account set');
@@ -2221,13 +2239,18 @@ function AssetsTab({
   }, [assets, sectorProfiles, customSectorList]);
 
   // A choice that no longer exists on any holding (e.g. its last holding was sold) shouldn't keep filtering silently.
+  // Skipped until the saved filters AND the holdings have loaded: with the saved selection now surviving a
+  // refresh, cleaning up against a still-empty holdings list would wipe it.
   useEffect(() => {
+    if (!filtersLoaded || assets.length === 0) return;
     const validAcc = new Set(advancedMeta.accountOptions.map((o) => o.value));
     if (selectedAccounts.some((v) => !validAcc.has(v))) setSelectedAccounts((cur) => cur.filter((v) => validAcc.has(v)));
+    // Sector options come from company profiles that load a moment later, so wait for those too.
+    if (sectorsLoading || advancedMeta.sectorOptions.length === 0) return;
     const validSec = new Set(advancedMeta.sectorOptions.map((o) => o.value));
     if (selectedSectors.some((v) => !validSec.has(v))) setSelectedSectors((cur) => cur.filter((v) => validSec.has(v)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [advancedMeta]);
+  }, [advancedMeta, filtersLoaded, sectorsLoading]);
 
   const activeAssetCount = assets.filter((a) => !isFullySold(a)).length;
   // The whole holdings book (filter -> value every holding once -> totals -> sort)
@@ -2461,10 +2484,11 @@ function AssetsTab({
 
   // A tag that no longer exists on any holding (removed or renamed) shouldn't keep filtering silently.
   useEffect(() => {
+    if (!filtersLoaded || assets.length === 0) return;
     const valid = new Set(tagOptions.map((o) => o.value));
     if (selectedTags.some((t) => !valid.has(t))) setSelectedTags((cur) => cur.filter((t) => valid.has(t)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tagOptions.map((o) => o.value).join(',')]);
+  }, [tagOptions.map((o) => o.value).join(','), filtersLoaded]);
 
   const currencyOptions = Array.from(new Set(assets.map((a) => a.currency))).map((c) => ({
     value: c,
@@ -5270,8 +5294,7 @@ function BuySellDividendModal({
   const sellPriceNum = Number(price) || 0;
   const sellFeesNum = Math.max(0, Number(sellFees) || 0);
   // Cost of the units being sold (average cost of the chosen account), used by the profit fields.
-  const sellAvgCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
-  const sellCostTotal = sellQtyNum * sellAvgCost;
+  const sellCostTotal = previewSaleCost(asset, sellQtyNum, sellPosition?.label);
   const sellProfitComputed = sellQtyNum > 0 && sellPriceNum > 0 ? sellQtyNum * sellPriceNum - sellFeesNum - sellCostTotal : undefined;
   // A profit the person typed wins over the one computed from the average cost.
   const sellProfitAuto = profitManualAmt !== null && sellProfitComputed !== undefined ? profitManualAmt : sellProfitComputed;
@@ -5322,8 +5345,8 @@ function BuySellDividendModal({
     const gross = sellQtyNum * sellPriceNum;
     const net = gross - sellFeesNum;
     // Cost of what's sold = the average cost of the account it's sold from (not a blend of all accounts).
-    const avgBuyCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
-    const costOfSold = sellQtyNum * avgBuyCost;
+    const costOfSold = previewSaleCost(asset, sellQtyNum, sellPosition?.label);
+    const avgBuyCost = sellQtyNum > 0 ? costOfSold / sellQtyNum : 0;
     const pnl = profitManualAmt !== null ? profitManualAmt : net - costOfSold;
     const hypothetical: Asset = {
       ...asset,
@@ -5419,7 +5442,7 @@ function BuySellDividendModal({
       // even if later buys change the holding's current average.
       const proceeds = qtyNum * priceNum - feesNum;
       // The sale is priced at the average cost of the demat account it is sold from.
-      const avgBuyCost = sellPosition ? sellPosition.avgCost : computeHoldingPnl(asset, undefined, false).avgBuyCost;
+      const avgBuyCost = qtyNum > 0 ? previewSaleCost(asset, qtyNum, sellPosition?.label) / qtyNum : 0;
       const saleLots = [
         ...(asset.saleLots ?? []),
         {
@@ -7921,7 +7944,7 @@ function AssetDetailsForm({
                       {collapsed && (
                         <span className="basis-full pl-[21px] text-xs text-slate-500 break-words">
                           {[
-                            lot.date || null,
+                            lot.date ? formatDate(lot.date) : null,
                             gramsFilled ? `${lot.grams} g` : null,
                             amountFilled ? formatPreciseCurrency(Number(lot.amount), currency) : null,
                           ]
@@ -8153,7 +8176,7 @@ function AssetDetailsForm({
                         {collapsed && (
                           <span className="basis-full pl-[21px] text-xs text-slate-500 break-words">
                             {[
-                              lot.date || null,
+                              lot.date ? formatDate(lot.date) : null,
                               qtyOrAmountFilled && mode === 'qty' ? `${lot.quantity} shares` : null,
                               qtyOrAmountFilled && mode === 'amount' ? `${lotAmount[lot.id]} ${amtCurrency}` : null,
                               priceFilled ? `@ ${formatPreciseCurrency(Number(priceRaw), priceCurrency)}` : null,

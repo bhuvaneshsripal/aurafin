@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { useAvatarStore } from '../store/avatarStore';
 import { useAppLockStore, readGuestAppLock } from '../store/appLockStore';
 import { useDisplaySettingsStore, type EyePos } from '../store/displaySettingsStore';
-import { useWealthFilterStore, type WealthFilterSelection } from '../store/wealthFilterStore';
+import { useWealthFilterStore, WEALTH_EXTRA_FILTER_FIELDS, type WealthExtraFilterField, type WealthFilterSelection } from '../store/wealthFilterStore';
 import { useBasicDetailsStore, cleanBasicDetails, type BasicDetails } from '../store/basicDetailsStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useAssetsStore } from '../store/assetsStore';
@@ -723,6 +723,16 @@ export function useAppLockSync() {
   }, [user, syncFromRemote]);
 }
 
+/** The extra (Tags / Analysis / Advanced) filter lists out of a stored object; anything missing is empty. */
+function readWealthExtras(data: Record<string, unknown> | undefined | null): Partial<Record<WealthExtraFilterField, string[]>> {
+  const out: Partial<Record<WealthExtraFilterField, string[]>> = {};
+  for (const f of WEALTH_EXTRA_FILTER_FIELDS) {
+    const v = data?.[f];
+    out[f] = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  }
+  return out;
+}
+
 function guestWealthFilterKey(uid: string): string {
   return `aurafin-guest-${uid}-wealthFilters`;
 }
@@ -740,6 +750,7 @@ function readGuestWealthFilters(uid: string): WealthFilterSelection | null {
       currencies: Array.isArray(parsed?.currencies) ? parsed.currencies : [],
       sortKey: typeof parsed?.sortKey === 'string' ? parsed.sortKey : undefined,
       sortDir: parsed?.sortDir === 'asc' ? 'asc' : parsed?.sortDir === 'desc' ? 'desc' : undefined,
+      ...readWealthExtras(parsed),
     };
   } catch {
     return null;
@@ -792,6 +803,7 @@ export function useWealthFilterSync() {
                 currencies: Array.isArray(data.currencies) ? data.currencies : [],
                 sortKey: typeof data.sortKey === 'string' ? data.sortKey : undefined,
                 sortDir: data.sortDir === 'asc' ? 'asc' : data.sortDir === 'desc' ? 'desc' : undefined,
+                ...readWealthExtras(data),
               }
             : null
         );
@@ -831,6 +843,23 @@ export async function saveWealthSort(
   value: { sortKey: string; sortDir: 'asc' | 'desc' }
 ) {
   // View-only (share link): nothing may be written.
+  if (isViewOnly()) return;
+  const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
+  const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);
+  if (isGuest) {
+    writeGuestWealthFilters(uid, value);
+    return;
+  }
+  const ref = doc(db, 'users', uid, 'meta', 'wealthFilters');
+  await setDoc(ref, value, { merge: true });
+}
+
+/** Save the Tags / Analysis / Advanced filter lists into the same wealthFilters
+ *  doc (merged), so they survive a refresh and follow the account to every device. */
+export async function saveWealthFilterExtras(
+  uidOrUser: string | { uid: string; isAnonymous?: boolean },
+  value: Partial<Record<WealthExtraFilterField, string[]>>
+) {
   if (isViewOnly()) return;
   const uid = typeof uidOrUser === 'string' ? uidOrUser : uidOrUser.uid;
   const isGuest = typeof uidOrUser === 'object' && isAnonymousUser(uidOrUser);

@@ -30,10 +30,10 @@ let reloadRestore: { key: string; top: number } | null = null;
 try {
   const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   const raw = sessionStorage.getItem(SESSION_KEY);
-  // Only a refresh the person asked for on a page (tapping the tab they're on) keeps its
-  // scroll spot. Logging in, opening the app or a plain reload always start at the top.
+  // A refresh (the browser's reload, or tapping the tab you're on) keeps its scroll spot.
+  // Logging in or opening the app starts at the top.
   const keepPage = sessionStorage.getItem(KEEP_PAGE_FLAG) === '1';
-  if (raw && nav?.type === 'reload' && keepPage) reloadRestore = JSON.parse(raw);
+  if (raw && (nav?.type === 'reload' || keepPage)) reloadRestore = JSON.parse(raw);
 } catch {
   /* best-effort */
 }
