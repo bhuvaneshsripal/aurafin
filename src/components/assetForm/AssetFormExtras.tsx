@@ -533,16 +533,23 @@ export function DuplicateWarning({
   assetClass,
   symbol,
   name,
+  profileId,
+  onOpen,
 }: {
   /** Id of the asset being edited, if any — it never counts as its own duplicate. */
   currentId?: string;
   assetClass: AssetClass;
   symbol: string;
   name: string;
+  /** Profile the purchase is being added to (defaults to the profile being viewed). */
+  profileId?: string | null;
+  /** Called when the warning is tapped, to open the existing holding. */
+  onOpen?: (existing: Asset) => void;
 }) {
   const assets = useAssetsStore((s) => s.assets);
   // Only the profile being added to counts: the same stock held by another profile is a different holding.
-  const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const viewingProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const activeProfileId = profileId === undefined ? viewingProfileId : profileId;
   const sym = symbol.trim().toUpperCase();
   const nm = name.trim().toUpperCase();
   const match = useMemo<Asset | undefined>(() => {
@@ -558,15 +565,30 @@ export function DuplicateWarning({
   }, [assets, currentId, assetClass, sym, nm, activeProfileId]);
 
   if (!match) return null;
-  return (
-    <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900/50 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+  const cls =
+    'w-full text-left rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900/50 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2';
+  const body = (
+    <>
       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
       <span>
         This profile already holds <span className="font-semibold">{match.name}</span>
-        {match.quantity ? ` (${match.quantity} units)` : ''}. {sym
-          ? 'Saving adds this purchase to that holding and re-averages the cost.'
-          : 'Saving this creates a second entry.'}
+        {match.quantity ? ` (${match.quantity} units)` : ''}.{' '}
+        {onOpen ? (
+          <>
+            <span className="font-semibold underline">Tap to open it</span> and add this purchase there (the cost is
+            re-averaged), or keep filling this in to save it as a separate entry.
+          </>
+        ) : (
+          'Saving this creates a separate entry.'
+        )}
       </span>
-    </div>
+    </>
+  );
+  return onOpen ? (
+    <button type="button" onClick={() => onOpen(match)} className={`${cls} hover:bg-amber-100 transition-colors`}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
   );
 }

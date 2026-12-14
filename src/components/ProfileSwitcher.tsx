@@ -1,9 +1,11 @@
 import { useRef, useState, useEffect, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { Check, ChevronDown, ChevronsUpDown, Layers, Settings } from 'lucide-react';
-import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
+import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfilesStore';
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { inToast } from '../utils/toastGuard';
+import ProfileAvatar from './ProfileAvatar';
 
 /**
  * Household profile selector. `compact` is the small mobile-header trigger;
@@ -13,10 +15,13 @@ import { inToast } from '../utils/toastGuard';
 export default function ProfileSwitcher({
   compact = false,
   titleLabel,
+  stack = false,
 }: {
   compact?: boolean;
   /** Render the trigger as a page-title button (e.g. "Overview") that opens the profile menu. */
   titleLabel?: ReactNode;
+  /** Render the trigger as overlapping profile avatars (All · each profile), the active one ringed. */
+  stack?: boolean;
 }) {
   const profiles = useHouseholdProfilesStore((s) => s.profiles);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
@@ -45,7 +50,11 @@ export default function ProfileSwitcher({
   // members keep their coloured initial.
   const ownerProfile = profiles.find((p) => p.isDefault) ?? profiles[0];
   // "All profiles" is the account owner's combined view, so it shows their photo too.
-  const showPhoto = !!avatarUrl && (!activeProfile || activeProfile.id === ownerProfile?.id);
+  // A photo set on the profile itself always wins; otherwise only the owner's
+  // profile (and "All") falls back to the account photo from Settings.
+  const ownPhoto = activeProfile?.photo ?? null;
+  const showPhoto = !!ownPhoto || (!!avatarUrl && (!activeProfile || activeProfile.id === ownerProfile?.id));
+  const triggerPhoto = ownPhoto ?? avatarUrl;
 
   // Only worth showing once there's actually more than one profile to
   // switch between — otherwise it's just an inert label. As a title trigger
@@ -58,7 +67,7 @@ export default function ProfileSwitcher({
   const menu = (
     <div
       className={`animate-menu-in absolute top-full mt-1.5 bg-surface border border-line rounded-xl shadow-lg overflow-hidden z-30 py-1 ${
-        compact ? 'left-0 w-52' : 'left-0 min-w-full w-56'
+        stack ? 'right-0 w-56' : compact ? 'left-0 w-52' : 'left-0 min-w-full w-56'
       }`}
     >
       <button
@@ -68,7 +77,11 @@ export default function ProfileSwitcher({
         }}
         className={itemClass}
       >
-        <Layers size={15} className="text-muted shrink-0" />
+        {avatarUrl ? (
+          <img src={avatarUrl} alt="" className="keep-round h-5 w-5 rounded-full object-cover shrink-0" referrerPolicy="no-referrer" />
+        ) : (
+          <Layers size={15} className="text-muted shrink-0" />
+        )}
         <span className="flex-1 text-left">All profiles</span>
         {activeProfileId === null && <Check size={15} className="text-primary-ink shrink-0" />}
       </button>
@@ -84,7 +97,11 @@ export default function ProfileSwitcher({
           }}
           className={itemClass}
         >
-          <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.colour }} />
+          {p.photo ? (
+            <ProfileAvatar profile={p} className="h-5 w-5 rounded-full text-[10px]" />
+          ) : (
+            <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.colour }} />
+          )}
           <span className="flex-1 text-left truncate">{p.name}</span>
           {activeProfileId === p.id && <Check size={15} className="text-primary-ink shrink-0" />}
         </button>
@@ -104,6 +121,54 @@ export default function ProfileSwitcher({
       </button>
     </div>
   );
+
+  if (stack) {
+    // Each circle switches the profile directly (no popup). The active one is ringed and sits on top.
+    const chip =
+      'keep-round tap-scale h-8 w-8 rounded-full border-2 border-surface flex items-center justify-center text-[12px] font-semibold text-white shrink-0';
+    const slot = allSlotOf(profiles);
+    const items: (typeof profiles[number] | null)[] = [...profiles];
+    items.splice(slot, 0, null);
+    // The selected circle always sits in the middle of the stack; the others keep their order on either side.
+    const isActiveItem = (p: (typeof items)[number]) => (p === null ? activeProfileId === null : activeProfileId === p.id);
+    const others = items.filter((p) => !isActiveItem(p));
+    const current = items.find(isActiveItem);
+    const ordered = current === undefined ? items : [...others.slice(0, Math.floor(items.length / 2)), current, ...others.slice(Math.floor(items.length / 2))];
+    return (
+      <div className="flex items-center pl-2" role="group" aria-label="Switch profile">
+        {ordered.map((p) => {
+          const active = isActiveItem(p);
+          return (
+            <motion.button
+              key={p ? p.id : 'all'}
+              type="button"
+              onClick={() => setActiveProfileId(p ? p.id : null)}
+              aria-label={p ? `Switch to ${p.name}` : 'Switch to all profiles'}
+              aria-pressed={active}
+              title={p ? p.name : 'All profiles'}
+              layout
+              initial={false}
+              animate={{ scale: active ? 1.12 : 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              className={`${chip} -ml-2 ${p ? '' : 'bg-slate-400'} ${active ? 'ring-2 ring-brand-600 z-10' : ''}`}
+              style={p ? { backgroundColor: p.colour } : undefined}
+            >
+              {p?.photo ? (
+                <img src={p.photo} alt="" className="keep-round h-full w-full rounded-full object-cover" />
+              ) : p ? (
+                p.name.charAt(0).toUpperCase()
+              ) : avatarUrl ? (
+                // "All profiles" shows the common account photo from Settings.
+                <img src={avatarUrl} alt="" className="keep-round h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" />
+              ) : (
+                <Layers size={14} />
+              )}
+            </motion.button>
+          );
+        })}
+      </div>
+    );
+  }
 
   if (titleLabel) {
     return (
@@ -155,7 +220,7 @@ export default function ProfileSwitcher({
       >
         {showPhoto ? (
           <img
-            src={avatarUrl!}
+            src={triggerPhoto!}
             alt=""
             className="keep-round h-6 w-6 rounded-full object-cover shrink-0"
             referrerPolicy="no-referrer"

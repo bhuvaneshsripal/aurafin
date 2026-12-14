@@ -26,8 +26,12 @@ const SINGLE_EXCESS_FOR_ZERO = 52;
 const NON_COMMUNITY_FOR_ZERO = 52;
 /** Sector / size-band checks: points lost when ONE sector is completely off its range. */
 const SECTOR_PENALTY_POINTS = 1.58;
-/** Sectors outside Basic / Major have no minimum; above this share a sector counts as "More". */
-export const OTHER_SECTOR_RANGE: TargetRange = { min: 0, max: 45 };
+/** Sectors outside Basic / Major have no minimum; above this share a sector is listed as "More". */
+export const OTHER_SECTOR_RANGE: TargetRange = { min: 0, max: 5 };
+/** ...but points are only lost for an Other sector above this share (a "More" one under it is a flag, not a deduction). */
+const OTHER_SECTOR_SCORE_MAX = 45;
+/** Potential stocks: share of your stocks' value lost to holdings below cost that takes the score to zero. */
+const LOSS_DEPTH_FOR_ZERO = 0.25;
 export const WEAK_LOSS_PCT = 50; // a holding this far below cost counts as "weak"
 export const CAP_TARGETS: Record<'large' | 'mid' | 'small', TargetRange> = {
   large: { min: 20, max: 40 },
@@ -146,7 +150,8 @@ export function computePortfolioScore(input: {
     title: string,
     group: { key: string; label: string; pct: number; value: number }[],
     rangeOf: (k: string) => TargetRange,
-    how: string
+    how: string,
+    scoreRangeOf: (k: string) => TargetRange = rangeOf
   ) => {
     if (group.length === 0) return;
     const findings: Finding[] = group.map((r) => {
@@ -169,18 +174,25 @@ export function computePortfolioScore(input: {
       key,
       title,
       max: 10,
-      score: rangeGroupScore(group.map((r) => ({ pct: r.pct, range: rangeOf(r.key) }))),
+      score: rangeGroupScore(group.map((r) => ({ pct: r.pct, range: scoreRangeOf(r.key) }))),
       summary: `${findings.filter((f) => f.band === 'adequate').length} of ${group.length} sectors inside their target`,
       findings,
       how: `${how} Add / trim amounts come from the same all-together plan as the Sector allocation card (selling shrinks your total, adding grows it).`,
     });
   };
   const trackedRows = (keys: string[]) => sectorRows.filter((r) => keys.includes(r.key) && targets[r.key]);
-  sectorGroup('basic', 'Basic sectors (financial)', trackedRows(BASIC_SECTORS), (k) => targets[k], 'Banking, finance and capital markets should each sit inside their target range. Change the ranges from Sector allocation → targets.');
-  sectorGroup('major', 'Major sectors', trackedRows(MAJOR_SECTORS), (k) => targets[k], 'Auto, IT, capital goods, defence, pharma and power: bring each one inside its target range.');
+  sectorGroup('basic', 'Basic Sectors (Financial Investments)', trackedRows(BASIC_SECTORS), (k) => targets[k], 'Banking, finance and capital markets should each sit inside their target range. Change the ranges from Sector allocation → targets.');
+  sectorGroup('major', 'Major Sectors', trackedRows(MAJOR_SECTORS), (k) => targets[k], 'Auto, IT, capital goods, defence, pharma and power: bring each one inside its target range.');
   // Every other sector you actually hold (any sector outside Basic / Major), each allowed up to OTHER_SECTOR_RANGE.max.
   const otherRows = sectorRows.filter((r) => !BASIC_SECTORS.includes(r.key) && !MAJOR_SECTORS.includes(r.key) && r.value > 0);
-  sectorGroup('other', 'Other sectors', otherRows, () => OTHER_SECTOR_RANGE, `Every sector outside the groups above can hold up to ${OTHER_SECTOR_RANGE.max}% of your stocks and ETFs; a bigger share counts as "More".`);
+  sectorGroup(
+    'other',
+    'Other Sectors',
+    otherRows,
+    () => OTHER_SECTOR_RANGE,
+    `Every sector outside the groups above should stay at or under ${OTHER_SECTOR_RANGE.max}% of your stocks and ETFs; a bigger share is listed as "More". Points are only lost when one sector grows past ${OTHER_SECTOR_SCORE_MAX}%.`,
+    () => ({ min: 0, max: OTHER_SECTOR_SCORE_MAX })
+  );
 
   // 5 ── Capital allocation ---------------------------------------------------
   const cap = buildCapAllocation(eligible, profiles);
@@ -255,7 +267,10 @@ export function computePortfolioScore(input: {
       const base = rows.reduce((s, r) => s + r.value, 0);
       const weak = rows.filter((r) => r.pnl <= -WEAK_LOSS_PCT);
       const weakShare = base > 0 ? weak.reduce((s, r) => s + r.value, 0) / base : 0;
-      const credit = Math.max(0, 1 - weakShare / 0.4);
+      // Money in holdings far below cost costs the most; every loss also costs a little, deeper ones more:
+      // each stock's share of your stocks x how far it is below cost.
+      const lossDepth = base > 0 ? rows.reduce((s, r) => s + (r.pnl < 0 ? (r.value / base) * (-r.pnl / 100) : 0), 0) : 0;
+      const credit = Math.max(0, 1 - weakShare / 0.4 - lossDepth / LOSS_DEPTH_FOR_ZERO);
       const losers = rows.filter((r) => r.pnl < 0).sort((a, b) => a.pnl - b.pnl);
       criteria.push({
         key: 'potential',
@@ -272,7 +287,7 @@ export function computePortfolioScore(input: {
           tone: r.pnl <= -WEAK_LOSS_PCT ? ('bad' as const) : ('neutral' as const),
           action: { kind: 'review' as const, amount: r.value },
         })),
-        how: `Review stocks trading below your average cost. Only holdings more than ${WEAK_LOSS_PCT}% below cost cost you score, as the share of money in them rises (40% of the portfolio = zero).`,
+        how: `Review stocks trading below your average cost. Score drops as the share of money in holdings more than ${WEAK_LOSS_PCT}% below cost rises (40% of the portfolio = zero), and a little for every other loss, more the deeper it is.`,
       });
     }
   }

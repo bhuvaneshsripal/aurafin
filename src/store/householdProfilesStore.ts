@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import type { HouseholdProfile } from '../types';
 
+// Kept in sessionStorage on purpose: a refresh keeps whichever profile you were
+// on, but closing the app/tab and opening it again starts a new session, which
+// opens to the profile marked as default in Settings (or "All profiles").
 const ACTIVE_PROFILE_KEY = 'aurafin-active-profile';
 // Separate from ACTIVE_PROFILE_KEY itself, since that key is *absent* both
 // when this device has never chosen a profile AND when it explicitly chose
@@ -10,7 +13,7 @@ const INIT_FLAG_KEY = 'aurafin-profile-init';
 
 function getStoredActiveId(): string | null {
   try {
-    return localStorage.getItem(ACTIVE_PROFILE_KEY);
+    return sessionStorage.getItem(ACTIVE_PROFILE_KEY);
   } catch {
     return null;
   }
@@ -18,7 +21,7 @@ function getStoredActiveId(): string | null {
 
 function hasInitializedLocally(): boolean {
   try {
-    return localStorage.getItem(INIT_FLAG_KEY) === '1';
+    return sessionStorage.getItem(INIT_FLAG_KEY) === '1';
   } catch {
     return false;
   }
@@ -26,7 +29,7 @@ function hasInitializedLocally(): boolean {
 
 function markInitializedLocally() {
   try {
-    localStorage.setItem(INIT_FLAG_KEY, '1');
+    sessionStorage.setItem(INIT_FLAG_KEY, '1');
   } catch {
     // ignore storage failures (private browsing, etc.)
   }
@@ -44,17 +47,20 @@ export const useHouseholdProfilesStore = create<HouseholdProfilesState>((set) =>
   profiles: [],
   activeProfileId: getStoredActiveId(),
   setProfiles: (profiles) => {
-    const sorted = [...profiles].sort((a, b) => a.createdAt - b.createdAt);
+    // Manual order (set in Settings → Profiles) first; anything without one keeps creation order.
+    const sorted = [...profiles].sort(
+      (a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.createdAt - b.createdAt
+    );
 
-    // Fresh device (or fresh browser/private session) signing into an
-    // existing account: open to whichever profile the account has marked
-    // as its default, rather than defaulting to "All Profiles".
+    // New session (app freshly opened): open to whichever profile the account
+    // has marked as its default, rather than defaulting to "All Profiles".
+    // A plain refresh keeps the session, so it keeps the current profile.
     if (!hasInitializedLocally()) {
       const remoteDefault = sorted.find((p) => p.isDefault);
       if (remoteDefault) {
         markInitializedLocally();
         try {
-          localStorage.setItem(ACTIVE_PROFILE_KEY, remoteDefault.id);
+          sessionStorage.setItem(ACTIVE_PROFILE_KEY, remoteDefault.id);
         } catch {
           // ignore storage failures (private browsing, etc.)
         }
@@ -68,8 +74,8 @@ export const useHouseholdProfilesStore = create<HouseholdProfilesState>((set) =>
   setActiveProfileId: (id) => {
     markInitializedLocally();
     try {
-      if (id) localStorage.setItem(ACTIVE_PROFILE_KEY, id);
-      else localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      if (id) sessionStorage.setItem(ACTIVE_PROFILE_KEY, id);
+      else sessionStorage.removeItem(ACTIVE_PROFILE_KEY);
     } catch {
       // ignore storage failures (private browsing, etc.)
     }
@@ -89,3 +95,9 @@ export const PROFILE_COLOURS = [
   '#7c3aed', // violet
   '#334155', // slate
 ];
+
+/** Where "All profiles" sits in the profile order: 0 = first (default), profiles.length = last. */
+export function allSlotOf(profiles: HouseholdProfile[]): number {
+  const raw = profiles.find((p) => typeof p.allSlot === 'number')?.allSlot ?? 0;
+  return Math.max(0, Math.min(raw, profiles.length));
+}

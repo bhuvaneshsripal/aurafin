@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, FileText } from 'lucide-react';
+import Modal from './Modal';
+import { useDisplayName } from '../hooks/useDisplayName';
 import { Card, CardHeader } from './ui';
 import InfoTip from './ui/InfoTip';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
@@ -52,6 +54,8 @@ export default function PortfolioScoreCard({
   const eligible = useMemo(() => items.filter((i) => isSectorAsset(i.asset)), [items]);
   const { profiles, loading } = useSectorProfiles(useMemo(() => eligible.map((i) => i.asset), [eligible]));
   const [open, setOpen] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const holderName = useDisplayName('there');
 
   const holdings = useMemo(
     () => computePortfolioPnl(eligible.map((i) => i.asset), currency, livePrices, sipValues, gold).active,
@@ -102,6 +106,13 @@ export default function PortfolioScoreCard({
       <p className="text-[11px] text-muted mb-3">
         Under 30 very poor · 30–60 poor · 60–80 average · 80–90 good · 90+ excellent
       </p>
+      <button
+        type="button"
+        onClick={() => setReportOpen(true)}
+        className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary-ink hover:underline"
+      >
+        <FileText size={13} /> View full report
+      </button>
 
       <ul className="divide-y divide-line-soft">
         {score.criteria.map((c, i) => {
@@ -169,6 +180,77 @@ export default function PortfolioScoreCard({
           );
         })}
       </ul>
+
+      <Modal open={reportOpen} onClose={() => setReportOpen(false)} title="Portfolio Score" widthClassName="max-w-2xl">
+        <div className="text-[13px] text-ink">
+          <p className="font-semibold mb-3">Dear {hide(holderName)},</p>
+          <p className="mb-3 leading-relaxed">
+            Your overall portfolio strength is <strong>{hide(String(score.total))}/100</strong>{' '}
+            <strong className={TONE_TEXT[score.rating.tone]}>{score.rating.label}</strong>, we are sharing some findings
+            to increase your portfolio strength and maintain the stability.
+          </p>
+          <p className="mb-4 font-semibold">
+            (&nbsp;
+            <span className="text-red-600">Less than 30 Very Poor</span> | <span className="text-orange-600">30-60 Poor</span> |{' '}
+            <span className="text-amber-600">60-80 Average</span> | <span className="text-lime-600">80-90 Good</span> |{' '}
+            <span className="text-emerald-600">90+ Excellent</span>&nbsp;)
+          </p>
+          <div className="space-y-4">
+            {score.criteria.map((c, i) => (
+              <section key={c.key}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-semibold">
+                    {i + 1}. {c.title}
+                  </h3>
+                  <span className="shrink-0 font-semibold text-blue-600 dark:text-blue-400 text-xs">
+                    (Score {hide(`${shownPoints(c)}/${c.max}`)})
+                  </span>
+                </div>
+                <div className="mt-1.5 pl-3 text-[13px]">
+                  {c.findings.length === 0 ? (
+                    <p className="text-emerald-600 dark:text-emerald-400">Nothing to fix here.</p>
+                  ) : c.findings.some((f) => f.band) ? (
+                    <dl className="space-y-1">
+                      {BANDS.map((band) => {
+                        const group = c.findings.filter((f) => f.band === band);
+                        return (
+                          <div key={band} className="flex gap-3">
+                            <dt className="w-24 shrink-0 text-muted">{BAND_LABEL[band]}:</dt>
+                            <dd className="min-w-0">
+                              {group.length === 0
+                                ? 'None'
+                                : group.map((f, n) => (
+                                    <span key={f.label}>
+                                      {n > 0 && ', '}
+                                      {f.label} (
+                                      <strong className={band === 'adequate' ? 'text-emerald-600' : band === 'less' ? 'text-blue-600' : 'text-red-600'}>
+                                        {hide(f.detail)}
+                                      </strong>
+                                      ){f.suffix ?? ''}
+                                    </span>
+                                  ))}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  ) : (
+                    <p className="leading-relaxed">
+                      {c.listPrefix ? `${c.listPrefix} ` : ''}
+                      {c.findings.map((f, n) => (
+                        <span key={f.label}>
+                          {n > 0 && ', '}
+                          {f.label} (<strong className="text-red-600">{hide(f.detail)}</strong>)
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        </div>
+      </Modal>
     </Card>
   );
 }

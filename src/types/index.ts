@@ -583,7 +583,13 @@ export interface HouseholdProfile {
   name: string;
   /** Hex colour for the avatar chip. */
   colour: string;
+  /** Optional photo (small square JPEG data URL) set in Settings > Profiles > Edit. Belongs to this profile only. */
+  photo?: string;
   createdAt: number;
+  /** Position in the profile lists / avatar stack (0 = first). Falls back to createdAt when unset. */
+  order?: number;
+  /** Where "All profiles" sits among the profiles (0 = before the first profile). Kept on every profile so it syncs; read from any one. */
+  allSlot?: number;
   /** Whether this is the account's default profile — the one a fresh
    *  login on a *new* device should open to, instead of "All Profiles".
    *  Exactly one profile should have this set at a time. */

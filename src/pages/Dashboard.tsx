@@ -36,7 +36,7 @@ import { useSnapshotsStore } from '../store/snapshotsStore';
 import { buildProfileHistory } from '../utils/profileHistory';
 import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
-import NetWorthWallet from '../components/NetWorthWallet';
+import NetWorthCard from '../components/NetWorthCard';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -534,126 +534,8 @@ export default function Dashboard() {
   const savedThisMonth = monthIncome - monthExpense;
   const savingsRate = monthIncome > 0 ? (savedThisMonth / monthIncome) * 100 : null;
 
-  return (
-    // Phones: a flex column so sections can be re-ordered (Gold price and Top holdings come before the graph).
-    // Desktop (lg+): unchanged block layout.
-    <div className="flex flex-col gap-5 lg:block lg:space-y-5">
-      <div className="-order-3 lg:order-none">
-      <PageHeader
-        title={
-          <>
-            {/* Phones: tapping "Overview" opens the profile switcher (it used to sit in the header). */}
-            <span className="md:hidden">
-              <ProfileSwitcher titleLabel="Overview" />
-            </span>
-            <span className="hidden md:inline">Overview</span>
-          </>
-        }
-      />
-      </div>
-
-      {/* KPI strip */}
-      <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr] gap-3 sm:gap-4">
-        {/* Full-width on phones so Net worth gets its own row; on desktop it
-           sits in the four-column strip like the other cards. */}
-        <div className="col-span-2 lg:col-span-1">
-          {/* Phones: wallet of three cards — Net worth in front, Total invested and Profit / loss behind it. */}
-          <div className="lg:hidden">
-            <NetWorthWallet
-              loading={!ready}
-              netWorth={money(hasWealth ? netWorthShown : 0)}
-              emptyHint={hasWealth ? undefined : <Link to="/wealth" className="text-base font-medium text-white underline">Add your first asset</Link>}
-              dayChange={
-                hasWealth && dayChange
-                  ? {
-                      amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
-                      percent: formatPercentMagnitude(Math.abs(dayChange.percent)),
-                      positive: dayChange.amount >= 0,
-                    }
-                  : null
-              }
-              trend={hasWealth && !privacyMode ? netWorthTrend : []}
-              periods={hasWealth ? walletPeriods : []}
-              invested={money(hasWealth ? investedShown : 0)}
-              investedCompact={privacyMode ? '••••' : formatAxisAmount(hasWealth ? investedShown : 0)}
-              pnl={hasWealth ? signedMoney(netWorthPnl) : money(0)}
-              pnlCompact={
-                privacyMode ? '••••' : `${netWorthPnl > 0 ? '+' : ''}${formatAxisAmount(hasWealth ? netWorthPnl : 0)}`
-              }
-              pnlPercent={
-                hasWealth && !includeSold && investedShown > 0 && !privacyMode ? formatPercentMagnitude(Math.abs(netWorthPnlPercent)) : undefined
-              }
-              pnlPositive={netWorthPnl >= 0}
-              pnlNeutral={!hasWealth || (!includeSold && investedShown <= 0)}
-              xirr={xirr.percent === null || !hasWealth ? '—' : privacyMode ? '••••' : `${xirr.percent < 0 ? '−' : ''}${formatPercentMagnitude(Math.abs(xirr.percent), 1)}`}
-              includeSold={includeSold}
-              onToggleSold={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
-            />
-          </div>
-          {/* Desktop: Net worth tile in the four-column strip, same plain look as Total invested / P&L / XIRR. */}
-          <div className="hidden lg:block h-full">
-            <StatCard
-              dense
-              hero
-              compact
-              label="Net worth"
-              loading={!ready}
-              value={money(hasWealth ? netWorthShown : 0)}
-              onToggle={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
-              toggled={includeSold}
-              sublabel={hasWealth ? undefined : <Link to="/wealth" className="text-primary-ink font-medium hover:underline">Add your first asset</Link>}
-            />
-          </div>
-        </div>
-        {/* Phones: the four things people reach for most, one tap away. */}
-        <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
-          {[
-            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
-            { to: '/wealth?tab=trades', label: 'Buy', icon: <ArrowUpRight size={20} />, state: undefined },
-            { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
-            { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
-          ].map((a) => (
-            <Link key={a.label} to={a.to} state={a.state} className="tap-scale flex flex-col items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
-              <span className="flex h-[56px] w-full items-center justify-center rounded-[18px] border border-line bg-surface text-ink-2 shadow-sm">{a.icon}</span>
-              {a.label}
-            </Link>
-          ))}
-        </div>
-        <div className="hidden lg:block">
-        <StatCard
-          dense
-          medium
-          label={includeSold ? 'Total invested · incl. sold' : 'Total invested'}
-          loading={!ready}
-          value={money(hasWealth ? investedShown : 0)}
-        />
-        </div>
-        <div className="hidden lg:block">
-        <StatCard
-          dense
-          medium
-          label={includeSold ? 'Realized profit / loss' : 'Profit / loss'}
-          loading={!ready}
-          deltaInCorner
-          tone={!hasWealth || (!includeSold && investedShown <= 0) ? 'default' : netWorthPnl >= 0 ? 'positive' : 'negative'}
-          value={hasWealth ? signedMoney(netWorthPnl) : money(0)}
-          delta={
-            hasWealth && !includeSold && investedShown > 0 && !privacyMode
-              ? { value: formatPercentMagnitude(netWorthPnlPercent), positive: netWorthPnl >= 0 }
-              : undefined
-          }
-        />
-        </div>
-        {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
-        <div className="col-span-2 lg:hidden">
-          <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
-        </div>
-        <div className={`col-span-2 lg:col-span-1 ${showXirrMobile ? '' : 'hidden lg:block'}`}>
-          <StatCard
-            dense
-            medium
-            label={
-              <span className="inline-flex items-center gap-1">
+  const xirrLabelNode = (
+    <span className="inline-flex items-center gap-1">
                 XIRR
                 <InfoTip size={12}>
                   Yearly return from the date of every buy, sale and SIP installment, plus today&apos;s value of
@@ -686,7 +568,89 @@ export default function Dashboard() {
                   <RefreshCw size={12} className={xirrRefreshing ? 'animate-spin' : ''} />
                 </button>
               </span>
-            }
+  );
+
+  return (
+    // Phones: a flex column so sections can be re-ordered (Gold price and Top holdings come before the graph).
+    // Desktop (lg+): unchanged block layout.
+    <div className="flex flex-col gap-5 lg:block lg:space-y-5">
+      <div className="-order-3 lg:order-none">
+      <PageHeader
+        title="Overview"
+        actionsInline
+        actions={
+          // Phones: profile avatars (All · each profile) — tap to open the profile switcher.
+          <span className="md:hidden">
+            <ProfileSwitcher stack />
+          </span>
+        }
+      />
+      </div>
+
+      {/* KPI strip */}
+      <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4">
+        {/* Full-width on phones so Net worth gets its own row; on desktop it
+           sits in the four-column strip like the other cards. */}
+        <div className="col-span-2 lg:col-span-1">
+          {/* One plain Net worth card. Phones: stacked. Laptop: wide, with Invested / Profit & loss / XIRR across the right. */}
+          {[false, true].map((wide) => (
+            <div key={String(wide)} className={wide ? 'hidden lg:block' : 'lg:hidden'}>
+              <NetWorthCard
+              loading={!ready}
+              netWorth={money(hasWealth ? netWorthShown : 0)}
+              emptyHint={hasWealth ? undefined : <Link to="/wealth" className="text-base font-medium text-white underline">Add your first asset</Link>}
+              dayChange={
+                hasWealth && dayChange
+                  ? {
+                      amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
+                      percent: formatPercentMagnitude(Math.abs(dayChange.percent)),
+                      positive: dayChange.amount >= 0,
+                    }
+                  : null
+              }
+              trend={hasWealth && !privacyMode ? netWorthTrend : []}
+              periods={hasWealth ? walletPeriods : []}
+              invested={money(hasWealth ? investedShown : 0)}
+              investedCompact={privacyMode ? '••••' : formatAxisAmount(hasWealth ? investedShown : 0)}
+              pnl={hasWealth ? signedMoney(netWorthPnl) : money(0)}
+              pnlCompact={
+                privacyMode ? '••••' : `${netWorthPnl > 0 ? '+' : ''}${formatAxisAmount(hasWealth ? netWorthPnl : 0)}`
+              }
+              pnlPercent={
+                hasWealth && !includeSold && investedShown > 0 && !privacyMode ? formatPercentMagnitude(Math.abs(netWorthPnlPercent)) : undefined
+              }
+              pnlPositive={netWorthPnl >= 0}
+              pnlNeutral={!hasWealth || (!includeSold && investedShown <= 0)}
+              xirr={xirr.percent === null || !hasWealth ? '—' : privacyMode ? '••••' : `${xirr.percent < 0 ? '−' : ''}${formatPercentMagnitude(Math.abs(xirr.percent), 1)}`}
+              includeSold={includeSold}
+              onToggleSold={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
+            />
+            </div>
+          ))}
+        </div>
+        {/* Phones: the four things people reach for most, one tap away. */}
+        <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
+          {[
+            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
+            { to: '/wealth?tab=trades', label: 'Buy', icon: <ArrowUpRight size={20} />, state: undefined },
+            { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
+            { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
+          ].map((a) => (
+            <Link key={a.label} to={a.to} state={a.state} className="tap-scale flex flex-col items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
+              <span className="flex h-[56px] w-full items-center justify-center rounded-[18px] border border-line bg-surface text-ink-2 shadow-sm">{a.icon}</span>
+              {a.label}
+            </Link>
+          ))}
+        </div>
+        {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
+        <div className="col-span-2 lg:hidden">
+          <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
+        </div>
+        <div className={`col-span-2 lg:hidden ${showXirrMobile ? '' : 'hidden'}`}>
+          <StatCard
+            dense
+            medium
+            label={xirrLabelNode}
             loading={!ready}
             tone={
               xirr.percent === null || privacyMode ? 'default' : xirr.percent >= 0 ? 'positive' : 'negative'

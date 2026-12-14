@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, Suspense, type ReactNode } from 'react';
+import { Reorder, useDragControls } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, ArrowLeft, ChevronRight, Database, FileText, KeyRound, LockKeyhole, RefreshCw, Share2, SlidersHorizontal, Sparkles, UserRound, Lock, Smartphone, Users, Check, ShieldCheck, Trash2, AlertTriangle, Plus, Eye, EyeOff, Minus, Type, Maximize, Pencil, Download, Upload, Mail, Bell, Keyboard } from 'lucide-react';
+import { LogOut, ArrowLeft, ChevronRight, Database, FileText, KeyRound, LockKeyhole, RefreshCw, Share2, SlidersHorizontal, Sparkles, UserRound, Lock, Smartphone, Users, Check, ShieldCheck, Trash2, AlertTriangle, Plus, Eye, EyeOff, Minus, Type, Maximize, Pencil, Download, Upload, Mail, Bell, Keyboard, MoreVertical, Camera } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useShareStore } from '../store/shareStore';
 import { useToastStore, toast } from '../store/toastStore';
@@ -14,7 +15,6 @@ import { useAppLockStore } from '../store/appLockStore';
 import { useDisplaySettingsStore, FONT_MIN_SCALE, FONT_MAX_SCALE, SCREEN_MIN_SCALE, SCREEN_MAX_SCALE } from '../store/displaySettingsStore';
 import { useAlertsStore } from '../store/alertsStore';
 import { useGoldSettingsStore } from '../store/goldSettingsStore';
-import { useAtmCardStore, cleanCardDigits, formatCardNumber, isLikelyRealCard, DEFAULT_ATM_CARD_NUMBER } from '../store/atmCardStore';
 import { CLIENT_PROJECT_ID, enablePushNow, pushBlocker, sendTestPush, type PushTestResult } from '../hooks/usePushSubscription';
 import { useNotificationPreferencesStore, HOLDING_MOVE_OPTIONS, type NotificationChannelKey } from '../store/notificationPreferencesStore';
 import InfoTip from '../components/ui/InfoTip';
@@ -27,6 +27,7 @@ import { formatDateTime } from '../utils/date';
 import { sendTestDigest } from '../utils/weeklyDigestApi';
 import { sendResetLink } from '../utils/pinReset';
 import AvatarCropModal from '../components/AvatarCropModal';
+import ProfileAvatar from '../components/ProfileAvatar';
 import BasicDetailsCard from '../components/BasicDetailsCard';
 import { deleteAllUserData, upsertDoc, removeDoc, saveAvatar, assignOrphanDataToProfile, reassignProfileData, setDefaultProfile, bulkUpsertDocs } from '../hooks/useFirestoreSync';
 import { useAssetsStore } from '../store/assetsStore';
@@ -37,7 +38,7 @@ import { useSnapshotsStore } from '../store/snapshotsStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useFinancialProfileStore } from '../store/financialProfileStore';
 import { buildBackup, downloadBackupJson, readBackupFile, countBackupItems, type AurafinBackup } from '../utils/backup';
-import { useHouseholdProfilesStore, PROFILE_COLOURS } from '../store/householdProfilesStore';
+import { useHouseholdProfilesStore, PROFILE_COLOURS, allSlotOf } from '../store/householdProfilesStore';
 import { useInstallPromptStore, triggerInstallPrompt } from '../store/installPromptStore';
 import type { HouseholdProfile } from '../types';
 import Modal from '../components/Modal';
@@ -844,90 +845,6 @@ function GoldRateCard() {
   );
 }
 
-/** Settings > Preferences: the decorative number on the Overview ATM card. */
-function AtmCardNumberCard() {
-  const digits = useAtmCardStore((s) => s.digits);
-  const setDigits = useAtmCardStore((s) => s.setDigits);
-  const reset = useAtmCardStore((s) => s.reset);
-  const [draft, setDraft] = useState(formatCardNumber(digits));
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    setDraft(formatCardNumber(digits));
-  }, [digits]);
-
-  const commit = () => {
-    const clean = cleanCardDigits(draft);
-    if (clean === digits) {
-      setDraft(formatCardNumber(digits));
-      setError('');
-      return;
-    }
-    if (clean.length !== 16) {
-      setError('Enter 16 digits.');
-      return;
-    }
-    if (isLikelyRealCard(clean)) {
-      setError('This looks like a real card number. Please use a made-up number.');
-      return;
-    }
-    setError('');
-    setDigits(clean);
-    toast.success('Card number updated');
-  };
-
-  return (
-    <Card>
-      <h2 className="text-sm font-semibold text-ink mb-4 flex items-center gap-1.5">
-        ATM Card Number
-        <InfoTip>
-          This number is only for decoration on the Overview card (shown when the eye is closed).
-          Never enter your real debit or credit card number here. Use any made-up 16-digit
-          number. Numbers that look like real cards are not accepted.
-        </InfoTip>
-      </h2>
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={19}
-          value={draft}
-          aria-label="ATM card number"
-          aria-invalid={!!error}
-          onChange={(e) => {
-            setDraft(formatCardNumber(cleanCardDigits(e.target.value)));
-            setError('');
-          }}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-          className="min-w-0 flex-1 border border-line bg-white dark:bg-slate-800 text-ink rounded-lg px-3 py-2 text-sm tracking-widest tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500"
-        />
-        {digits !== DEFAULT_ATM_CARD_NUMBER && (
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              setError('');
-            }}
-            className="shrink-0 text-xs font-medium text-brand-600 hover:underline px-2 py-2"
-          >
-            Reset
-          </button>
-        )}
-      </div>
-      {error ? (
-        <p className="mt-2 text-xs text-red-600" role="alert">{error}</p>
-      ) : (
-        <p className="mt-2 text-xs text-muted">Decorative only. Do not use your real card number.</p>
-      )}
-    </Card>
-  );
-}
-
 /** iOS-style pill toggle switch — used by the Notifications card below.
  *  A plain button (not a checkbox) so it's trivially keyboard- and
  *  screen-reader-accessible via role="switch"/aria-checked without extra
@@ -1412,7 +1329,6 @@ function PreferencesTab() {
         <FxVsDollar base={baseCurrency} compare={compareCurrency} />
       </Card>
       <GoldRateCard />
-      <AtmCardNumberCard />
       <DisplaySizeCard />
       {/* Laptop: the eye is pinned bottom-right, so there's nothing to configure. */}
       <div className="md:hidden">
@@ -1445,6 +1361,10 @@ function ProfilesTab() {
   const [editingProfile, setEditingProfile] = useState<HouseholdProfile | null>(null);
   const [editName, setEditName] = useState('');
   const [editColour, setEditColour] = useState(PROFILE_COLOURS[0]);
+  // This profile's own photo (undefined = none). Independent of the account photo in the Settings header.
+  const [editPhoto, setEditPhoto] = useState<string | undefined>(undefined);
+  const [editCropImage, setEditCropImage] = useState<HTMLImageElement | null>(null);
+  const [editPhotoError, setEditPhotoError] = useState('');
 
   // The "default" is whatever the app opens to on a new device: the profile marked as default, or
   // "All profiles" (the combined view) when none is marked.
@@ -1529,11 +1449,24 @@ function ProfilesTab() {
     setEditingProfile(p);
     setEditName(p.name);
     setEditColour(p.colour);
+    setEditPhoto(p.photo);
+    setEditCropImage(null);
+    setEditPhotoError('');
+  };
+
+  const handleEditPhotoFile = async (file: File | null) => {
+    if (!file) return;
+    setEditPhotoError('');
+    try {
+      setEditCropImage(await loadImageFromFile(file));
+    } catch (err) {
+      setEditPhotoError(err instanceof Error ? err.message : 'Could not read that image.');
+    }
   };
 
   const handleSaveEdit = async () => {
     if (!user || !editingProfile || !editName.trim()) return;
-    const updated: HouseholdProfile = { ...editingProfile, name: editName.trim(), colour: editColour };
+    const updated: HouseholdProfile = { ...editingProfile, name: editName.trim(), colour: editColour, photo: editPhoto };
     await upsertDoc(user, 'profiles', updated);
     setEditingProfile(null);
   };
@@ -1544,6 +1477,45 @@ function ProfilesTab() {
     // Persisted account-wide (not just this device), so any other device
     // signing into this account opens straight to this profile too.
     await setDefaultProfile(user, profiles.map((p) => p.id), id);
+  };
+
+  // The list people see: every profile, with "All profiles" (null) at its saved slot.
+  const rowsInOrder: (HouseholdProfile | null)[] = (() => {
+    const rows: (HouseholdProfile | null)[] = [...profiles];
+    if (profiles.length > 1) rows.splice(allSlotOf(profiles), 0, null);
+    return rows;
+  })();
+
+  // Drag-to-reorder: while a row is being dragged the new order lives in `draftIds`; on drop it is saved
+  // (profile `order` + where "All profiles" sits) and drives the avatar stack.
+  const [draftIds, setDraftIds] = useState<string[] | null>(null);
+  const draftRef = useRef<string[] | null>(null);
+  const viewIds = draftIds ?? rowsInOrder.map((r) => (r ? r.id : 'ALL'));
+  const onReorder = (ids: string[]) => {
+    draftRef.current = ids;
+    setDraftIds(ids);
+  };
+  const commitOrder = async () => {
+    const ids = draftRef.current;
+    draftRef.current = null;
+    if (!user || !ids) {
+      setDraftIds(null);
+      return;
+    }
+    const slot = ids.indexOf('ALL');
+    const ordered = ids
+      .filter((id) => id !== 'ALL')
+      .map((id) => profiles.find((p) => p.id === id))
+      .filter((p): p is HouseholdProfile => !!p);
+    try {
+      await Promise.all(
+        ordered.map((prof, idx) =>
+          prof.order === idx && prof.allSlot === slot ? null : upsertDoc(user, 'profiles', { ...prof, order: idx, allSlot: slot })
+        )
+      );
+    } finally {
+      setDraftIds(null);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -1587,116 +1559,141 @@ function ProfilesTab() {
           </div>
         )}
 
-        <div className="space-y-2 mb-4">
-          {profiles.length > 1 && (
-            <div className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-line">
-              <div className="flex items-center gap-3">
-                <Users size={14} className="text-slate-600 shrink-0" />
-                <span className="text-sm font-medium text-ink">All profiles</span>
-                {allIsDefault && (
-                  <span className="text-xs font-medium text-muted bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                    Default
-                  </span>
-                )}
-                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">Everyone combined</span>
-              </div>
-              {!allIsDefault && (
-                <button
-                  onClick={() => handleSetDefault(null)}
-                  className="text-xs font-semibold text-ink-2 hover:text-brand-600 dark:hover:text-brand-300"
-                >
-                  Set default
-                </button>
-              )}
-            </div>
-          )}
-          {profiles.map((p) => {
-            const isDefault = p.id === defaultProfileId;
-            const itemCount = countForProfile(p.id);
-            const otherProfiles = profiles.filter((other) => other.id !== p.id);
-            return (
-              <div
-                key={p.id}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-line"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: p.colour }}
-                  />
-                  <span className="text-sm font-medium text-ink">{p.name}</span>
-                  {isDefault && (
-                    <span className="text-xs font-medium text-muted bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                      Default
-                    </span>
-                  )}
-                  <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                    {itemCount} item{itemCount === 1 ? '' : 's'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 relative">
-                  <button
-                    onClick={() => openEdit(p)}
-                    className="text-slate-300 dark:text-slate-600 hover:text-brand-600"
-                    aria-label={`Edit ${p.name}`}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  {orphanCount > 0 && (
-                    <button
-                      onClick={() => handleClaimOrphanData(p.id)}
-                      disabled={claimingId === p.id}
-                      className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:text-amber-700 disabled:opacity-50"
-                    >
-                      {claimingId === p.id ? 'Claiming…' : 'Claim this data'}
-                    </button>
-                  )}
-                  {itemCount > 0 && otherProfiles.length > 0 && (
-                    <div className="relative">
-                      <button
-                        onClick={() => setMoveMenuFor(moveMenuFor === p.id ? null : p.id)}
-                        disabled={movingId === p.id}
-                        className="text-xs font-semibold text-ink-2 hover:text-brand-600 dark:hover:text-brand-300 disabled:opacity-50"
-                      >
-                        {movingId === p.id ? 'Moving…' : 'Move data to…'}
-                      </button>
-                      {moveMenuFor === p.id && (
-                        <div className="absolute right-0 top-full mt-1 z-10 bg-white dark:bg-slate-800 border border-line rounded-lg shadow-lg py-1 min-w-[140px]">
-                          {otherProfiles.map((target) => (
-                            <button
-                              key={target.id}
-                              onClick={() => handleMoveData(p.id, target.id)}
-                              className="w-full text-left px-3 py-2 text-xs text-ink-2 hover:bg-slate-50 dark:hover:bg-slate-700"
-                            >
-                              {target.name}
-                            </button>
-                          ))}
+        <Reorder.Group as="div" axis="y" values={viewIds} onReorder={onReorder} className="space-y-2.5 mb-5">
+          {viewIds.map((vid) => {
+            const p = vid === 'ALL' ? null : profiles.find((x) => x.id === vid);
+            if (vid !== 'ALL' && !p) return null;
+            const rowCls =
+              'rounded-2xl border border-line bg-surface px-3 py-3 sm:px-4 flex flex-wrap items-center gap-x-3 gap-y-3 transition-colors hover:border-slate-300';
+            const mainCls = 'flex items-center gap-3 min-w-0 flex-1 basis-52';
+            const actionsCls =
+              'flex items-center gap-2 flex-wrap max-sm:w-full max-sm:border-t max-sm:border-line-soft max-sm:pt-3';
+            const pillCls =
+              'h-8 px-3 rounded-full border border-line text-xs font-semibold text-ink-2 hover:border-brand-600 hover:text-brand-700 hover:bg-brand-50/60 dark:hover:text-brand-300 disabled:opacity-50 transition-colors whitespace-nowrap';
+            const iconBtn =
+              'h-8 w-8 rounded-full grid place-items-center text-slate-500 hover:bg-surface-hover transition-colors';
+            const defaultBadge = (
+              <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/15 px-2 py-0.5 rounded-full">
+                Default
+              </span>
+            );
+            if (!p) {
+              return (
+                <DragRow key="ALL" id="ALL" onDrop={commitOrder} draggable={viewIds.length > 1}>
+                  {(handle) => (
+                    <div className={rowCls}>
+                      <div className={mainCls}>
+                        {handle}
+                        <span className="keep-round h-10 w-10 rounded-full bg-slate-400 text-white grid place-items-center shrink-0">
+                          <Users size={18} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-ink">All profiles</span>
+                            {allIsDefault && defaultBadge}
+                          </div>
+                          <p className="text-xs text-muted mt-0.5">Everyone combined</p>
+                        </div>
+                      </div>
+                      {!allIsDefault && (
+                        <div className={actionsCls}>
+                          <button onClick={() => handleSetDefault(null)} className={pillCls}>
+                            Set default
+                          </button>
                         </div>
                       )}
                     </div>
                   )}
-                  {!isDefault && (
-                    <button
-                      onClick={() => handleSetDefault(p.id)}
-                      className="text-xs font-semibold text-ink-2 hover:text-brand-600 dark:hover:text-brand-300"
-                    >
-                      Set default
-                    </button>
-                  )}
-                  {!isDefault && (
-                    <button
-                      onClick={() => setPendingDeleteProfile(p)}
-                      className="text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
-                      aria-label={`Delete ${p.name}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
-                </div>
-              </div>
+                </DragRow>
+              );
+            }
+            const isDefault = p.id === defaultProfileId;
+            const itemCount = countForProfile(p.id);
+            const otherProfiles = profiles.filter((other) => other.id !== p.id);
+            return (
+              <DragRow key={p.id} id={p.id} onDrop={commitOrder} draggable={viewIds.length > 1}>
+                {(handle) => (
+                  <div className={rowCls}>
+                    <div className={mainCls}>
+                      {handle}
+                      <ProfileAvatar profile={p} className="h-10 w-10 rounded-full text-sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-ink truncate">{p.name}</span>
+                          {isDefault && defaultBadge}
+                        </div>
+                        <p className="text-xs text-muted mt-0.5">
+                          {itemCount} item{itemCount === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className={actionsCls}>
+                      {orphanCount > 0 && (
+                        <button
+                          onClick={() => handleClaimOrphanData(p.id)}
+                          disabled={claimingId === p.id}
+                          className="h-8 px-3 rounded-full border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-900/50 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {claimingId === p.id ? 'Claiming…' : 'Claim this data'}
+                        </button>
+                      )}
+                      {itemCount > 0 && otherProfiles.length > 0 && (
+                        <div className="relative">
+                          <button
+                            onClick={() => setMoveMenuFor(moveMenuFor === p.id ? null : p.id)}
+                            disabled={movingId === p.id}
+                            className={pillCls}
+                          >
+                            {movingId === p.id ? 'Moving…' : 'Move data to…'}
+                          </button>
+                          {moveMenuFor === p.id && (
+                            <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-20 bg-surface border border-line rounded-xl shadow-lg py-1 min-w-[160px]">
+                              {otherProfiles.map((target) => (
+                                <button
+                                  key={target.id}
+                                  onClick={() => handleMoveData(p.id, target.id)}
+                                  className="w-full flex items-center gap-2 text-left px-3 py-2 text-sm text-ink-2 hover:bg-surface-hover"
+                                >
+                                  <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: target.colour }} />
+                                  {target.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {!isDefault && (
+                        <button onClick={() => handleSetDefault(p.id)} className={pillCls}>
+                          Set default
+                        </button>
+                      )}
+                      <span className="flex items-center gap-1 ml-auto">
+                        <button
+                          onClick={() => openEdit(p)}
+                          className={`${iconBtn} hover:text-brand-600`}
+                          aria-label={`Edit ${p.name}`}
+                          title="Edit"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        {!isDefault && (
+                          <button
+                            onClick={() => setPendingDeleteProfile(p)}
+                            className={`${iconBtn} text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600`}
+                            aria-label={`Delete ${p.name}`}
+                            title="Delete"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </DragRow>
             );
           })}
-        </div>
+        </Reorder.Group>
 
         {canAddMore ? (
           <button
@@ -1754,6 +1751,56 @@ function ProfilesTab() {
 
       <Modal open={!!editingProfile} onClose={() => setEditingProfile(null)} title="Edit Profile">
         <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <label className="relative cursor-pointer shrink-0" aria-label="Change profile photo">
+              <ProfileAvatar
+                profile={{ name: editName || editingProfile?.name || '?', colour: editColour, photo: editPhoto }}
+                className="h-16 w-16 rounded-full text-xl"
+              />
+              <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-full bg-brand-600 text-white grid place-items-center border-2 border-surface">
+                <Camera size={12} />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  void handleEditPhotoFile(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-ink">Profile photo</p>
+              <p className="text-xs text-muted mt-0.5">Only for this profile.</p>
+              <div className="flex items-center gap-3 mt-1.5">
+                <label className="text-xs font-semibold text-brand-700 dark:text-brand-300 cursor-pointer hover:underline">
+                  {editPhoto ? 'Change' : 'Upload'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      void handleEditPhotoFile(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {editPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => setEditPhoto(undefined)}
+                    className="text-xs font-semibold text-red-500 hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          {editPhotoError && <p className="text-xs text-red-500">{editPhotoError}</p>}
           <label className="block">
             <span className="text-xs font-medium text-muted mb-1.5 block">Name<RequiredMark /></span>
             <input
@@ -1786,6 +1833,16 @@ function ProfilesTab() {
           </button>
         </div>
       </Modal>
+
+      <AvatarCropModal
+        open={!!editCropImage}
+        image={editCropImage}
+        onCancel={() => setEditCropImage(null)}
+        onConfirm={(dataUrl) => {
+          setEditPhoto(dataUrl);
+          setEditCropImage(null);
+        }}
+      />
 
       <ConfirmDeleteModal
         open={!!pendingDeleteProfile}
@@ -2317,5 +2374,49 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+/** One draggable row of the profile list: the ⋮ handle starts the drag, so buttons in the row still tap normally. */
+function DragRow({
+  id,
+  onDrop,
+  draggable,
+  children,
+}: {
+  id: string;
+  onDrop: () => void;
+  draggable: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const controls = useDragControls();
+  const handle = draggable ? (
+    <button
+      type="button"
+      aria-label="Drag to reorder"
+      title="Drag to reorder"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        controls.start(e);
+      }}
+      className="touch-none select-none cursor-grab active:cursor-grabbing -ml-1.5 p-1 rounded text-slate-400 hover:text-brand-600 shrink-0"
+    >
+      <MoreVertical size={16} />
+    </button>
+  ) : null;
+  return (
+    <Reorder.Item
+      as="div"
+      value={id}
+      dragListener={false}
+      dragControls={controls}
+      onDragEnd={onDrop}
+      whileDrag={{ scale: 1.02, boxShadow: '0 10px 28px rgba(0,0,0,0.16)', zIndex: 20 }}
+      transition={{ type: 'spring', stiffness: 600, damping: 45, mass: 0.6 }}
+      className="relative"
+    >
+      {children(handle)}
+    </Reorder.Item>
   );
 }

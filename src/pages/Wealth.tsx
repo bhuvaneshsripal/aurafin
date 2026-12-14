@@ -57,6 +57,7 @@ import {
 import { useAssetsStore } from '../store/assetsStore';
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import SplitAmount from '../components/SplitAmount';
+import ProfileAvatar from '../components/ProfileAvatar';
 import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
 import { formatDate, formatLocaleDate, toIsoDate } from '../utils/date';
 import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter, niceTimeTicks, paddedDomain, DAY_MS } from '../components/ui/chartKit';
@@ -90,7 +91,7 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
-import { findMergeTarget, findDuplicateGroups, mergeHoldings, combineAcrossProfiles } from '../utils/mergeHoldings';
+import { combineAcrossProfiles } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
 import LoadingDots from '../components/LoadingDots';
@@ -189,7 +190,6 @@ import {
   FUND_DETAIL_CLASSES,
   EsopSection,
   PriceLevelsSection,
-  PastePurchases,
   DuplicateWarning,
 } from '../components/assetForm/AssetFormExtras';
 import EpfSection from '../components/assetForm/EpfSection';
@@ -549,36 +549,30 @@ function AddWealthPage({
       // A newly added stock/ETF starts as "Known" so its marker is never empty.
       const withProfile = asset.profileId ? asset : { ...asset, profileId: activeProfileId ?? undefined };
       const toSave = withDefaultKnown(withProfile);
-      // Buying a stock that's already held (e.g. adding more on a dip)
-      // merges into that holding — new buy lot added, average cost
-      // re-weighted — instead of creating a second row, like Zerodha/Groww.
-      const target = findMergeTarget(toSave, existingAssets);
-      if (target) {
-        await upsertDoc(user, 'assets', mergeHoldings(target, [toSave]));
+      // Each add is its own entry. To add to an existing holding (and re-average the
+      // cost), the user opens that holding from the duplicate notice and adds a purchase.
+      // If this asset class is arranged A-Z by hand, slot the new holding in
+      // alphabetically instead of leaving it on top.
+      const scope = toSave.profileId
+        ? existingAssets.filter((a) => a.profileId === toSave.profileId)
+        : existingAssets;
+      const plan = planNewHoldingOrder(toSave, scope);
+      if (plan) {
+        await upsertDoc(user, 'assets', { ...toSave, order: plan.indexOf(toSave) });
+        await Promise.all(
+          plan.map((a, i) =>
+            a !== toSave && a.order !== i ? upsertDoc(user, 'assets', { ...a, order: i }) : null
+          )
+        ).catch((err) => console.error('Failed to reorder assets', err));
       } else {
-        // If this asset class is arranged A-Z by hand, slot the new holding in
-        // alphabetically instead of leaving it on top.
-        const scope = toSave.profileId
-          ? existingAssets.filter((a) => a.profileId === toSave.profileId)
-          : existingAssets;
-        const plan = planNewHoldingOrder(toSave, scope);
-        if (plan) {
-          await upsertDoc(user, 'assets', { ...toSave, order: plan.indexOf(toSave) });
-          await Promise.all(
-            plan.map((a, i) =>
-              a !== toSave && a.order !== i ? upsertDoc(user, 'assets', { ...a, order: i }) : null
-            )
-          ).catch((err) => console.error('Failed to reorder assets', err));
-        } else {
-          // No A-Z arrangement to follow: a new holding no longer jumps to the top of its class.
-          // It takes the next place after the holdings already in that class. (With a Sort option
-          // active, the list orders it by that sort anyway, so it lands where the sort puts it.)
-          const rank = defaultAssetClassRank(toSave);
-          const lastOrder = scope
-            .filter((a) => defaultAssetClassRank(a) === rank && typeof a.order === 'number')
-            .reduce((m, a) => Math.max(m, a.order as number), -1);
-          await upsertDoc(user, 'assets', { ...toSave, order: lastOrder + 1 });
-        }
+        // No A-Z arrangement to follow: a new holding no longer jumps to the top of its class.
+        // It takes the next place after the holdings already in that class. (With a Sort option
+        // active, the list orders it by that sort anyway, so it lands where the sort puts it.)
+        const rank = defaultAssetClassRank(toSave);
+        const lastOrder = scope
+          .filter((a) => defaultAssetClassRank(a) === rank && typeof a.order === 'number')
+          .reduce((m, a) => Math.max(m, a.order as number), -1);
+        await upsertDoc(user, 'assets', { ...toSave, order: lastOrder + 1 });
       }
       onClose();
     } catch (err) {
@@ -1547,31 +1541,6 @@ function AssetsTab({
   };
 
 
-  // Rows that are really the same stock (same symbol/class/currency) are
-  // merged automatically into a single holding with a weighted-average
-  // cost, like a broker's one position per stock. Runs whenever duplicates
-  // show up (new buy, import, older data); each set of duplicates is only
-  // attempted once so a failed write can't loop.
-  const duplicateGroups = useMemo(() => findDuplicateGroups(assets), [assets]);
-  const attemptedMergeRef = useRef<string>('');
-  useEffect(() => {
-    if (!user || duplicateGroups.length === 0) return;
-    const signature = duplicateGroups.map((g) => g.map((a) => a.id).sort().join('+')).sort().join('|');
-    if (attemptedMergeRef.current === signature) return;
-    attemptedMergeRef.current = signature;
-    (async () => {
-      try {
-        for (const group of duplicateGroups) {
-          const [primary, ...rest] = [...group].sort(compareAssetsDefault);
-          await upsertDoc(user, 'assets', mergeHoldings(primary, rest));
-          for (const r of rest) await removeDoc(user, 'assets', r.id);
-        }
-      } catch (err) {
-        console.error('Failed to merge duplicate holdings', err);
-      }
-    })();
-  }, [duplicateGroups, user]);
-
   // Clicking "Wealth" in the sidebar/bottom nav while already on this page
   // re-navigates to the same route — React Router doesn't unmount/remount
   // AssetsTab for that, so any open overlay here (edit modal, asset detail
@@ -2269,6 +2238,27 @@ function AssetsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advancedMeta, filtersLoaded, sectorsLoading]);
 
+  // Header pills (count / value / invested / P&L): always the WHOLE account, every profile together, whichever
+  // profile or filter is active below. Same counting rules as the list's own totals (INR only; a market holding
+  // with no live price is left out so value - invested = P&L still holds).
+  const headerTotals = useMemo(() => {
+    const all = combineAcrossProfiles(allAssets);
+    let count = 0;
+    let invested = 0;
+    let value = 0;
+    for (const a of all) {
+      if (isFullySold(a)) continue;
+      count += 1;
+      const c = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
+      if (a.currency !== 'INR') continue;
+      const marketHolding = !!a.symbol && (a.quantity ?? 0) > 0;
+      if (marketHolding && !c.isLive) continue;
+      invested += c.invested ?? c.value;
+      value += c.value;
+    }
+    const pnl = value - invested;
+    return { count, invested, value, pnl, pnlPercent: invested > 0 ? (pnl / invested) * 100 : 0 };
+  }, [allAssets, livePrices, sipValues, liveGoldPricePerGram]);
   const activeAssetCount = viewAssets.filter((a) => !isFullySold(a)).length;
   // The whole holdings book (filter -> value every holding once -> totals -> sort)
   // is recomputed only when its inputs change. It used to re-run on EVERY render
@@ -2640,16 +2630,17 @@ function AssetsTab({
           <HeaderPills
             singleLine
             pills={[
-              { value: activeAssetCount, label: activeAssetCount === 1 ? 'asset' : 'assets' },
-              { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(totalCurrentValue), label: 'current value', shortLabel: 'value', tone: 'neutral' },
-              ...(totalInvested > 0
+              { value: headerTotals.count, label: headerTotals.count === 1 ? 'asset' : 'assets' },
+              { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.value), label: 'current value', shortLabel: 'value', tone: 'neutral' },
+              ...(headerTotals.invested > 0
                 ? [
+                    { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.invested), label: 'invested', tone: 'neutral' as const },
                     {
-                      value: privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(totalPnl, 'INR', 0)} (${rawPercentMagnitude(totalPnlPercent)})`,
+                      value: privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(headerTotals.pnl, 'INR', 0)} (${rawPercentMagnitude(headerTotals.pnlPercent)})`,
                       label: 'overall P&L',
                       shortLabel: 'P&L',
-                      tone: (totalPnl >= 0 ? 'brand' : 'red') as 'brand' | 'red',
-                      valueTone: (totalPnl >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
+                      tone: (headerTotals.pnl >= 0 ? 'brand' : 'red') as 'brand' | 'red',
+                      valueTone: (headerTotals.pnl >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
                     },
                   ]
                 : []),
@@ -6597,6 +6588,19 @@ function AssetDetailsForm({
   const [avgCost, setAvgCost] = useDraftState(draftKey, 'avgCost', initial?.avgCost?.toString() ?? '');
   const [investedValue, setInvestedValue] = useDraftState(draftKey, 'investedValue', initial?.investedValue?.toString() ?? '');
   const [institution, setInstitution] = useDraftState(draftKey, 'institution', initial?.institution ?? '');
+  // Which household profile (me / amma / …) this holding belongs to. Untouched
+  // = the asset's current profile, else the profile being viewed, else the
+  // account's default profile (so "All profiles" view never saves it ownerless).
+  const navigate = useNavigate();
+  const householdProfiles = useHouseholdProfilesStore((s) => s.profiles);
+  const viewingProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const [profileChoice, setProfileChoice] = useState<string | null>(null);
+  const formProfileId =
+    profileChoice ??
+    initial?.profileId ??
+    viewingProfileId ??
+    (householdProfiles.find((p) => p.isDefault) ?? householdProfiles[0])?.id ??
+    '';
   // "Hide details" / "Show details" — collapses the less-common fields
   // below (Geography, Sub-class, Tags, Notes, and the two flags) out of
   // the way by default. Always starts collapsed on a fresh mount (a new
@@ -7576,6 +7580,7 @@ function AssetDetailsForm({
       // account colour / icon, IPO details…) instead of dropping it on every save.
       ...(initial ?? {}),
       id: initial?.id ?? newId(),
+      profileId: formProfileId || initial?.profileId,
       name: name.trim() || (isUnitTracked ? symbol.trim() : name),
       assetClass,
       value: Number(value),
@@ -7673,15 +7678,20 @@ function AssetDetailsForm({
   // and price are already on the screen.
   const nameCurrencyField = (
     <div className="grid grid-cols-[1fr_128px] gap-3">
-      <Field label="Name" required={!isUnitTracked}>
+      <Field
+        label="Name"
+        required={!isUnitTracked}
+        hint={isUnitTracked ? 'Fills in from ticker — short name is enough' : undefined}
+      >
         <input
           value={name}
           onChange={(e) => {
             nameTouched.current = true;
             setName(e.target.value.toUpperCase());
           }}
-          className={`${inputClass} ${attemptedSubmit && nameMissing ? errorInputClass : ''}`}
-          placeholder={isUnitTracked ? 'Fills in from ticker — short name is enough' : ''}
+          className={`${inputClass} uppercase ${attemptedSubmit && nameMissing ? errorInputClass : ''}`}
+          // Faint hint only (never real text): the ticker it will be saved under, or an example.
+          placeholder={isUnitTracked ? symbol.trim() || 'e.g. Reliance Industries' : 'e.g. Emergency fund'}
         />
         {attemptedSubmit && nameMissing && <p className={errorTextClass}>Name is required.</p>}
       </Field>
@@ -7733,13 +7743,42 @@ function AssetDetailsForm({
         </div>
       )}
       <div className={onClose ? 'bg-surface border border-line rounded-2xl p-4 sm:p-6 space-y-4 max-w-[860px]' : 'space-y-4'}>
-      {!onClose && onBack && (
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600 -mt-1"
-          >
-            <ArrowLeft size={16} /> Back to asset type
-          </button>
+      {((!onClose && onBack) || householdProfiles.length > 1) && (
+        <div className="flex items-center justify-between gap-3 -mt-1">
+          {!onClose && onBack ? (
+            <button
+              onClick={onBack}
+              className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600"
+            >
+              <ArrowLeft size={16} /> Back to asset type
+            </button>
+          ) : (
+            <span />
+          )}
+          {householdProfiles.length > 1 && (
+            <div className="flex items-center pl-2 shrink-0" role="radiogroup" aria-label="Profile">
+              {householdProfiles.map((p) => {
+                const selected = p.id === formProfileId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={p.name}
+                    title={p.name}
+                    onClick={() => setProfileChoice(p.id)}
+                    className={`keep-round tap-scale -ml-2 h-8 w-8 rounded-full border-2 border-surface shrink-0 overflow-hidden transition-[transform,box-shadow] duration-300 ease-out ${
+                      selected ? 'ring-2 ring-brand-600 z-10 scale-110' : 'scale-100 hover:scale-105'
+                    }`}
+                  >
+                    <ProfileAvatar profile={p} className="h-full w-full rounded-full text-[12px]" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
       {isUnitTracked && (
     <Field label="Ticker" required>
@@ -7818,7 +7857,15 @@ function AssetDetailsForm({
     </Field>
       )}
       {isUnitTracked && nameCurrencyField}
-      {!initial && <DuplicateWarning assetClass={assetClass} symbol={isUnitTracked ? symbol : ''} name={name} />}
+      {!initial && (
+        <DuplicateWarning
+          assetClass={assetClass}
+          symbol={isUnitTracked ? symbol : ''}
+          name={name}
+          profileId={formProfileId || null}
+          onOpen={(existing) => navigate(`/wealth?tab=assets&holding=${encodeURIComponent(existing.id)}`)}
+        />
+      )}
       <div className={isMarketSelectable ? 'grid grid-cols-2 gap-3 items-start' : ''}>
         {initial ? (
           <Field label="Asset Type">
@@ -8148,15 +8195,6 @@ function AssetDetailsForm({
                 >
                   <Plus size={16} /> Add another purchase
                 </button>
-                {isMarketSelectable && (
-                  <button
-                    type="button"
-                    onClick={() => setLotMode(shareLots[0].id, 'amount')}
-                    className="text-sm text-brand-600 hover:text-brand-700 underline"
-                  >
-                    Paid in {otherCurrency}? Enter the amount instead
-                  </button>
-                )}
               </div>
             </>
           ) : (
@@ -8355,17 +8393,9 @@ function AssetDetailsForm({
                             : "Add a Quantity for this purchase — it won't count toward the total until both are filled in."}
                       </p>
                     )}
-                    {isMarketSelectable && (
+                    {isMarketSelectable && mode === 'amount' && (
                       <div className="text-xs text-slate-600 flex items-center gap-2 flex-wrap">
-                        {mode === 'qty' ? (
-                          <button
-                            type="button"
-                            onClick={() => setLotMode(lot.id, 'amount')}
-                            className="text-brand-600 hover:text-brand-700 underline"
-                          >
-                            Paid in {otherCurrency}? Enter the amount instead
-                          </button>
-                        ) : (
+                        {(
                           <>
                             <button
                               type="button"
@@ -8434,18 +8464,6 @@ function AssetDetailsForm({
             </button>
           </div>
           )}
-          <PastePurchases
-            onAdd={(parsed) =>
-              setShareLots((rows) => {
-                // Replace a single untouched empty row instead of leaving it dangling.
-                const keep = rows.filter((r) => r.quantity !== '' || r.price !== '');
-                return [
-                  ...keep,
-                  ...parsed.map((l) => ({ id: newId(), date: l.date, quantity: l.quantity, price: l.price })),
-                ];
-              })
-            }
-          />
         </>
       )}
       {isRecurringEligible && (
@@ -8786,7 +8804,7 @@ function AssetDetailsForm({
         />
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field required={!isSip && !isDepositLike && !ppfAuto && !propertyValueAuto} label={isSip || ppfAuto || propertyValueAuto ? 'Current Value (auto)' : (isDepositLike ? 'Maturity Amount (auto)' : 'Current Value')}>
+        <Field required={!isSip && !isDepositLike && !ppfAuto && !propertyValueAuto} label={isSip || ppfAuto || propertyValueAuto ? 'Current Value (auto)' : (isDepositLike ? 'Maturity Amount (auto)' : 'Current Value')} hint={isUnitTracked && !symbol.trim() ? "Add a Symbol above for a live price, or enter today's value here manually." : undefined}>
           {isSip ? (
             <div className="relative">
               <input
@@ -8844,11 +8862,6 @@ function AssetDetailsForm({
           {isWeightTracked && (
             <p className="text-xs text-slate-600 mt-1">
               Defaults to total amount paid ({formatPreciseCurrency(totalPurchaseAmount, currency)}) — edit if today's market value is different.
-            </p>
-          )}
-          {isUnitTracked && !symbol.trim() && (
-            <p className="text-xs text-slate-600 mt-1">
-              Add a Symbol above for a live price, or enter today's value here manually.
             </p>
           )}
           {isSip && fundIsLinked && !liveValueLoading && !liveValueError && (
