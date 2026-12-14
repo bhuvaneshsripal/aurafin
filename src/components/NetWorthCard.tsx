@@ -209,7 +209,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
       </div>
 
       {!loading && !includeSold && shown && (
-        <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">
+        <div className="mt-3 flex items-center gap-2 text-[13px] text-muted">
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold whitespace-nowrap bg-surface-hover ${
               privacyMode ? 'text-muted' : shown.positive ? 'text-positive' : 'text-negative'
@@ -222,7 +222,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line-soft pt-4">
+      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-line-soft pt-5">
         <div className="min-w-0">
           <p className="text-[12px] text-muted">{includeSold ? 'Realized profit / loss' : 'Total invested'}</p>
           <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${includeSold ? pnlTone : 'text-ink'}`}>
@@ -230,7 +230,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
           </p>
         </div>
         {!includeSold && (
-          <div className="min-w-0">
+          <div className="min-w-0 border-l border-line-soft pl-4">
             <p className="text-[12px] text-muted">Profit / loss</p>
             <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${pnlTone}`}>
               {loading ? <LoadingDots /> : pnl}
@@ -240,7 +240,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         )}
       </div>
       {!includeSold && (
-        <p className="mt-3 text-[12.5px] text-muted">
+        <p className="mt-5 border-t border-line-soft pt-4 text-[12.5px] text-muted">
           XIRR <b className="font-semibold text-ink">{loading ? <LoadingDots /> : xirr}</b>
         </p>
       )}

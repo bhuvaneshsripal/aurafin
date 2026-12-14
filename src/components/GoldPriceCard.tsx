@@ -36,7 +36,7 @@ export default function GoldPriceCard() {
   const error = useLivePricesStore((s) => s.goldPriceError);
 
   return (
-    <div className="bg-surface border border-line rounded-2xl shadow-xs overflow-hidden px-4 py-3">
+    <div className="bg-surface border border-line rounded-2xl shadow-xs overflow-hidden px-4 py-4">
       {/* Title row on top */}
       <div className="flex items-center gap-2">
         <span className="text-amber-600 bg-amber-50 dark:bg-amber-900/20 rounded-lg p-1.5 flex items-center justify-center">
@@ -52,7 +52,7 @@ export default function GoldPriceCard() {
       </div>
 
       {/* Two equal boxes filling the card: 22K on the left, 24K on the right. */}
-      <div aria-label="Live gold price" className="mt-3 grid grid-cols-2 gap-3">
+      <div aria-label="Live gold price" className="mt-4 grid grid-cols-2 gap-3">
         {price24k === null && loading && (
           <span className="col-span-2 inline-flex items-center gap-2 text-xs text-muted">
             <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Fetching live gold rate…

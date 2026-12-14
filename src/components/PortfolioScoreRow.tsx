@@ -127,7 +127,7 @@ export default function PortfolioScoreRow({ expanded, onToggle }: { expanded: bo
       }}
       aria-expanded={expanded}
       aria-label={expanded ? 'Hide XIRR' : 'Show XIRR'}
-      className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-3.5 text-left cursor-pointer select-none shadow-sm"
+      className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-4 text-left cursor-pointer select-none shadow-sm"
     >
       <ProgressRing percent={shownScore ?? 0} size={52} stroke={7}>{''}</ProgressRing>
       <span className="min-w-0 flex-1">

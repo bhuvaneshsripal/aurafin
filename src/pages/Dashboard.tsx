@@ -574,7 +574,7 @@ export default function Dashboard() {
   return (
     // Phones: a flex column so sections can be re-ordered (Gold price and Top holdings come before the graph).
     // Desktop (lg+): unchanged block layout.
-    <div className="flex flex-col gap-5 lg:block lg:space-y-5">
+    <div className="flex flex-col gap-6 lg:block lg:space-y-5">
       <div className="-order-3 lg:order-none">
       <PageHeader
         title="Overview"
@@ -589,7 +589,7 @@ export default function Dashboard() {
       </div>
 
       {/* KPI strip */}
-      <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-4">
+      <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-x-3 gap-y-5 sm:gap-4">
         {/* Full-width on phones so Net worth gets its own row; on desktop it
            sits in the four-column strip like the other cards. */}
         <div className="col-span-2 lg:col-span-1">
@@ -691,7 +691,7 @@ export default function Dashboard() {
               history={activeProfileId ? profileHistory?.points : undefined}
             />
           </div>
-          <div className="-order-2 flex flex-col gap-5 lg:contents">
+          <div className="-order-2 flex flex-col gap-6 lg:contents">
             <MoneyAtWorkCard
               loading={!ready}
               todayAmount={hasWealth && dayChange ? dayChange.amount : null}

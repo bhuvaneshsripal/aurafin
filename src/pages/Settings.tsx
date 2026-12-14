@@ -1341,6 +1341,8 @@ function PreferencesTab() {
 
 function ProfilesTab() {
   const user = useAuthStore((s) => s.user);
+  // The common photo shown for "All profiles" (same one the All circle uses elsewhere).
+  const commonPhoto = useAvatarUrl();
   const profiles = useHouseholdProfilesStore((s) => s.profiles);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const setActiveProfileId = useHouseholdProfilesStore((s) => s.setActiveProfileId);
@@ -1584,8 +1586,12 @@ function ProfilesTab() {
                     <div className={rowCls}>
                       <div className={mainCls}>
                         {handle}
-                        <span className="keep-round h-10 w-10 rounded-full bg-slate-400 text-white grid place-items-center shrink-0">
-                          <Users size={18} />
+                        <span className="keep-round h-10 w-10 rounded-full bg-slate-400 text-white grid place-items-center shrink-0 overflow-hidden">
+                          {commonPhoto ? (
+                            <img src={commonPhoto} alt="" className="keep-round h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" />
+                          ) : (
+                            <Users size={18} />
+                          )}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">

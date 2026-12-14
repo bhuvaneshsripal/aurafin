@@ -3,9 +3,10 @@ import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { createPortal } from 'react-dom';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
   Plus,
+  Layers,
   Trash2,
   Pencil,
   Copy,
@@ -83,11 +84,14 @@ import SuggestInput from '../components/SuggestInput';
 import MarketCapCard from '../components/MarketCapCard';
 import PortfolioScoreCard from '../components/PortfolioScoreCard';
 import HeaderPills from '../components/HeaderPills';
+import ProfileSwitcher from '../components/ProfileSwitcher';
+import { motion } from 'framer-motion';
 import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
 import LastUpdated from '../components/ui/LastUpdated';
 import MiniPriceChart from '../components/stock/MiniPriceChart';
 import { showSuccessFlash } from '../utils/successFlash';
-import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
+import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfilesStore';
+import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
@@ -547,7 +551,8 @@ function AddWealthPage({
     if (!user) return;
     try {
       // A newly added stock/ETF starts as "Known" so its marker is never empty.
-      const withProfile = asset.profileId ? asset : { ...asset, profileId: activeProfileId ?? undefined };
+      // The form always sends a profileId key; an empty one means "common" (All profiles) on purpose.
+      const withProfile = asset.profileId || 'profileId' in asset ? asset : { ...asset, profileId: activeProfileId ?? undefined };
       const toSave = withDefaultKnown(withProfile);
       // Each add is its own entry. To add to an existing holding (and re-average the
       // cost), the user opens that holding from the duplicate notice and adds a purchase.
@@ -1412,16 +1417,23 @@ function AssetsTab({
   // reset this ref to 0 and drop the person at the top of the list when they close the holding. So the
   // spot is handed over through a module-level variable, and picked up again only when the page is being
   // restored onto a holding / edit screen (?holding= / ?edit=). A fresh visit to the list starts clean.
-  const listScrollPosRef = useRef(
+  // Only a Back/Forward arrival (POP) may pick the handed-over spot up. Any other way in (sidebar, a link,
+  // opening a holding from another page) starts at the top, and the leftover spot is cleared so a stale
+  // "bottom of the list" from an earlier visit can never carry over.
+  const listNavType = useNavigationType();
+  const [initialListScroll] = useState(() =>
     (() => {
       try {
         const q = new URLSearchParams(window.location.search);
-        return q.has('holding') || q.has('edit') ? handoffListScroll : 0;
+        const carried = (q.has('holding') || q.has('edit')) && listNavType === 'POP' ? handoffListScroll : 0;
+        handoffListScroll = 0;
+        return carried;
       } catch {
         return 0;
       }
     })(),
   );
+  const listScrollPosRef = useRef(initialListScroll);
   useEffect(
     () => () => {
       handoffListScroll = listScrollPosRef.current;
@@ -2626,6 +2638,12 @@ function AssetsTab({
     <div className={`space-y-4${listReturning ? ' animate-list-return' : ''}`}>
       <PageHeader
         title="Assets"
+        titleAccessory={
+          // Phones: same overlapping profile circles as Overview, at the end of the title row.
+          <span className="md:hidden">
+            <ProfileSwitcher stack />
+          </span>
+        }
         description={
           <HeaderPills
             singleLine
@@ -2634,7 +2652,6 @@ function AssetsTab({
               { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.value), label: 'current value', shortLabel: 'value', tone: 'neutral' },
               ...(headerTotals.invested > 0
                 ? [
-                    { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.invested), label: 'invested', tone: 'neutral' as const },
                     {
                       value: privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(headerTotals.pnl, 'INR', 0)} (${rawPercentMagnitude(headerTotals.pnlPercent)})`,
                       label: 'overall P&L',
@@ -6594,13 +6611,21 @@ function AssetDetailsForm({
   const navigate = useNavigate();
   const householdProfiles = useHouseholdProfilesStore((s) => s.profiles);
   const viewingProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  // "common" = the combined "All profiles" circle: the holding belongs to no single person and
+  // shows only in the All profiles view. Chosen explicitly, or kept as-is when editing such a holding.
+  const COMMON_PROFILE = '__common__';
+  const accountPhoto = useAvatarUrl();
   const [profileChoice, setProfileChoice] = useState<string | null>(null);
-  const formProfileId =
-    profileChoice ??
-    initial?.profileId ??
-    viewingProfileId ??
-    (householdProfiles.find((p) => p.isDefault) ?? householdProfiles[0])?.id ??
-    '';
+  const formIsCommon =
+    profileChoice === COMMON_PROFILE ||
+    (profileChoice === null && !!initial && !initial.profileId && householdProfiles.length > 0);
+  const formProfileId = formIsCommon
+    ? ''
+    : (profileChoice ??
+      initial?.profileId ??
+      viewingProfileId ??
+      (householdProfiles.find((p) => p.isDefault) ?? householdProfiles[0])?.id ??
+      '');
   // "Hide details" / "Show details" — collapses the less-common fields
   // below (Geography, Sub-class, Tags, Notes, and the two flags) out of
   // the way by default. Always starts collapsed on a fresh mount (a new
@@ -7135,6 +7160,25 @@ function AssetDetailsForm({
   const isSip = SIP_CLASSES.has(assetClass);
   const fundIsLinked = isSip && /^\d+$/.test(symbol);
 
+  // "Held in account" dropdown (Zerodha, Groww, …) — shared by stock/ETF holdings and mutual fund SIPs.
+  const heldInAccountField = (
+    <Field label="Held in account">
+      <CustomSelect
+        value={institution}
+        onChange={setInstitution}
+        className={`${inputClass} bg-surface text-ink-2`}
+        placeholder="None"
+        options={[
+          { value: '', label: 'None' },
+          ...COMMON_BROKERS.map((b) => ({ value: b, label: b })),
+          ...(institution && !COMMON_BROKERS.includes(institution)
+            ? [{ value: institution, label: institution }]
+            : []),
+        ]}
+      />
+    </Field>
+  );
+
   // Resolve the fund name for an already-linked scheme code (edit mode).
   useEffect(() => {
     if (!initialSymbolIsCode || !initial?.symbol) return;
@@ -7580,7 +7624,7 @@ function AssetDetailsForm({
       // account colour / icon, IPO details…) instead of dropping it on every save.
       ...(initial ?? {}),
       id: initial?.id ?? newId(),
-      profileId: formProfileId || initial?.profileId,
+      profileId: formIsCommon ? undefined : formProfileId || initial?.profileId,
       name: name.trim() || (isUnitTracked ? symbol.trim() : name),
       assetClass,
       value: Number(value),
@@ -7743,7 +7787,7 @@ function AssetDetailsForm({
         </div>
       )}
       <div className={onClose ? 'bg-surface border border-line rounded-2xl p-4 sm:p-6 space-y-4 max-w-[860px]' : 'space-y-4'}>
-      {((!onClose && onBack) || householdProfiles.length > 1) && (
+      {((!onClose && onBack) || householdProfiles.length > 0) && (
         <div className="flex items-center justify-between gap-3 -mt-1">
           {!onClose && onBack ? (
             <button
@@ -7755,28 +7799,52 @@ function AssetDetailsForm({
           ) : (
             <span />
           )}
-          {householdProfiles.length > 1 && (
-            <div className="flex items-center pl-2 shrink-0" role="radiogroup" aria-label="Profile">
-              {householdProfiles.map((p) => {
-                const selected = p.id === formProfileId;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={p.name}
-                    title={p.name}
-                    onClick={() => setProfileChoice(p.id)}
-                    className={`keep-round tap-scale -ml-2 h-8 w-8 rounded-full border-2 border-surface shrink-0 overflow-hidden transition-[transform,box-shadow] duration-300 ease-out ${
-                      selected ? 'ring-2 ring-brand-600 z-10 scale-110' : 'scale-100 hover:scale-105'
-                    }`}
-                  >
-                    <ProfileAvatar profile={p} className="h-full w-full rounded-full text-[12px]" />
-                  </button>
-                );
-              })}
-            </div>
+          {householdProfiles.length > 0 && (
+            // Same overlapping circles as Overview, including the common "All profiles" circle.
+            // The chosen one sits in the middle, ringed and on top.
+            (() => {
+              const items: (typeof householdProfiles[number] | null)[] = [...householdProfiles];
+              items.splice(allSlotOf(householdProfiles), 0, null);
+              const isSel = (p: (typeof items)[number]) => (p === null ? formIsCommon : !formIsCommon && p.id === formProfileId);
+              const chosen = items.find(isSel);
+              const others = items.filter((p) => !isSel(p));
+              const ordered = chosen === undefined
+                ? items
+                : [...others.slice(0, Math.floor(items.length / 2)), chosen, ...others.slice(Math.floor(items.length / 2))];
+              return (
+                <div className="flex items-center pl-2 pr-1 shrink-0" role="radiogroup" aria-label="Profile">
+                  {ordered.map((p) => {
+                    const selected = isSel(p);
+                    return (
+                      <motion.button
+                        key={p ? p.id : 'common'}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={p ? p.name : 'All profiles (common)'}
+                        title={p ? p.name : 'All profiles (common)'}
+                        onClick={() => setProfileChoice(p ? p.id : COMMON_PROFILE)}
+                        layout
+                        initial={false}
+                        animate={{ scale: selected ? 1.12 : 1 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                        className={`keep-round tap-scale -ml-2 h-8 w-8 rounded-full border-2 border-surface shrink-0 overflow-hidden flex items-center justify-center text-white ${
+                          p ? '' : 'bg-slate-400'
+                        } ${selected ? 'ring-2 ring-brand-600 z-10' : ''}`}
+                      >
+                        {p ? (
+                          <ProfileAvatar profile={p} className="h-full w-full rounded-full text-[12px]" />
+                        ) : accountPhoto ? (
+                          <img src={accountPhoto} alt="" className="keep-round h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" />
+                        ) : (
+                          <Layers size={14} />
+                        )}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              );
+            })()
           )}
         </div>
       )}
@@ -8540,23 +8608,7 @@ function AssetDetailsForm({
           )}
         </div>
       )}
-      {isUnitTracked && (
-        <Field label="Held in account">
-          <CustomSelect
-            value={institution}
-            onChange={setInstitution}
-            className={`${inputClass} bg-surface text-ink-2`}
-            placeholder="None"
-            options={[
-              { value: '', label: 'None' },
-              ...COMMON_BROKERS.map((b) => ({ value: b, label: b })),
-              ...(institution && !COMMON_BROKERS.includes(institution)
-                ? [{ value: institution, label: institution }]
-                : []),
-            ]}
-          />
-        </Field>
-      )}
+      {isUnitTracked && heldInAccountField}
       {SIP_CLASSES.has(assetClass) && (
         <div className="space-y-4 border border-line-soft bg-slate-50/60 rounded-xl p-4">
           <Field label="Fund Name / Symbol (for live price)">
@@ -8691,6 +8743,7 @@ function AssetDetailsForm({
           )}
         </div>
       )}
+      {isSip && heldInAccountField}
       {isEpf && (
         <EpfSection
           value={epf}
@@ -8804,7 +8857,13 @@ function AssetDetailsForm({
         />
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field required={!isSip && !isDepositLike && !ppfAuto && !propertyValueAuto} label={isSip || ppfAuto || propertyValueAuto ? 'Current Value (auto)' : (isDepositLike ? 'Maturity Amount (auto)' : 'Current Value')} hint={isUnitTracked && !symbol.trim() ? "Add a Symbol above for a live price, or enter today's value here manually." : undefined}>
+        <Field required={!isSip && !isDepositLike && !ppfAuto && !propertyValueAuto} label={isSip || ppfAuto || propertyValueAuto ? 'Current Value (auto)' : (isDepositLike ? 'Maturity Amount (auto)' : 'Current Value')} hint={
+          isUnitTracked && !symbol.trim()
+            ? "Add a Symbol above for a live price, or enter today's value here manually."
+            : isSip && fundIsLinked && !liveValueLoading && !liveValueError
+              ? "Calculated from the fund's live NAV × units bought each installment."
+              : undefined
+        }>
           {isSip ? (
             <div className="relative">
               <input
@@ -8863,9 +8922,6 @@ function AssetDetailsForm({
             <p className="text-xs text-slate-600 mt-1">
               Defaults to total amount paid ({formatPreciseCurrency(totalPurchaseAmount, currency)}) — edit if today's market value is different.
             </p>
-          )}
-          {isSip && fundIsLinked && !liveValueLoading && !liveValueError && (
-            <p className="text-xs text-slate-600 mt-1">Calculated from the fund's live NAV × units bought each installment.</p>
           )}
           {isSip && !fundIsLinked && !liveValueLoading && (
             <p className="text-xs text-slate-600 mt-1">Link a fund above for a live value — using amount invested so far for now.</p>
@@ -10345,11 +10401,25 @@ function PerformsList({
 
 /** Performs: today's total move for the portfolio, then the six best and six worst holdings by 1D % change, each
  *  expandable to all gainers / losers (same numbers as the Assets table's 1D column). */
+// Where the Performance tab was when a holding was opened from it, so Back lands on the same screen
+// (same scroll spot and All / Stocks / ETFs filter) instead of a fresh page at the top.
+let performsReturn: { scroll: number; filter: PerformFilter } | null = null;
+
 function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const navigate = useNavigate();
+  const navType = useNavigationType();
+  // Only a Back/Forward arrival restores it; a fresh visit to the tab starts clean.
+  const [restoreHolder] = useState(() => {
+    const saved = navType === 'POP' ? performsReturn : null;
+    performsReturn = null;
+    return { current: saved };
+  });
+  const restoreOnMount = restoreHolder;
   // Open the same Holding details page the Assets tab opens (it restores from ?holding=<id>).
-  const openHoldingDetails = (a: Asset) =>
+  const openHoldingDetails = (a: Asset) => {
+    performsReturn = { scroll: window.scrollY, filter: filterRef.current };
     navigate(`/wealth?tab=assets&holding=${encodeURIComponent(a.id)}`);
+  };
   const allAssets = useAssetsStore((s) => s.assets);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const livePrices = useLivePricesStore((s) => s.prices);
@@ -10358,7 +10428,18 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const liveGoldPricePerGram = useLivePricesStore((s) => s.goldPricePerGram);
   const dayChangeResetActive = useDayChangeResetWindow();
   const privacyMode = useUiStore((s) => s.privacyMode);
-  const [filter, setFilter] = useState<PerformFilter>('all');
+  const [filter, setFilter] = useState<PerformFilter>(restoreOnMount.current?.filter ?? 'all');
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
+  useLayoutEffect(() => {
+    const saved = restoreOnMount.current;
+    if (!saved) return;
+    restoreOnMount.current = null;
+    window.scrollTo({ top: saved.scroll, behavior: 'instant' });
+    // The page can finish laying out a frame later; set it once more so the spot sticks.
+    const r = requestAnimationFrame(() => window.scrollTo({ top: saved.scroll, behavior: 'instant' }));
+    return () => cancelAnimationFrame(r);
+  }, []);
 
   // Every holding with a live day change (before the All / Stocks / ETFs / Funds filter).
   const baseRows = useMemo(() => {

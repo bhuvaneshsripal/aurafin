@@ -10,6 +10,8 @@ export interface PageHeaderProps {
   actions?: ReactNode;
   /** Keep actions on the title's row on phones (for one or two small icon buttons). */
   actionsInline?: boolean;
+  /** Sits at the far right end of the title row (e.g. the profile circles), without touching the actions. */
+  titleAccessory?: ReactNode;
   onBack?: () => void;
   backLabel?: string;
   className?: string;
@@ -22,6 +24,7 @@ export default function PageHeader({
   meta,
   actions,
   actionsInline,
+  titleAccessory,
   onBack,
   backLabel = 'Back',
   className,
@@ -44,7 +47,14 @@ export default function PageHeader({
             <ArrowLeft size={14} /> {backLabel}
           </button>
         )}
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        {titleAccessory ? (
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink min-w-0">{title}</h1>
+            <div className="shrink-0">{titleAccessory}</div>
+          </div>
+        ) : (
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        )}
         {description && <p className="text-sm text-muted mt-1">{description}</p>}
         {meta && <div className="mt-1.5">{meta}</div>}
         {/* Short green accent under the title block. */}
