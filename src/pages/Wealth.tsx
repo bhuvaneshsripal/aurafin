@@ -7752,57 +7752,9 @@ function AssetDetailsForm({
     </div>
   );
 
-  return (
-    <div className={onClose ? 'space-y-5' : 'space-y-4'}>
-      {onClose && (
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={closeForm}
-              aria-label="Back to Assets"
-              title="Back to Assets"
-              className="mt-1 h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-line text-slate-500 hover:text-brand-600 hover:border-brand-600 transition-colors"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h2 className="text-2xl font-bold text-ink tracking-tight">Edit Asset</h2>
-              <p className="text-muted text-sm mt-0.5">
-                {ASSET_CLASS_LABELS[assetClass] ?? assetClass}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={submit}
-              aria-label="Save asset"
-              title="Save"
-              className="h-9 w-9 flex items-center justify-center rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
-            >
-              <Save size={16} />
-            </button>
-          </div>
-        </div>
-      )}
-      <div className={onClose ? 'bg-surface border border-line rounded-2xl p-4 sm:p-6 space-y-4 max-w-[860px]' : 'space-y-4'}>
-      {((!onClose && onBack) || householdProfiles.length > 0) && (
-        <div className="flex items-center justify-between gap-3 -mt-1">
-          {!onClose && onBack ? (
-            <button
-              onClick={onBack}
-              className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600"
-            >
-              <ArrowLeft size={16} /> Back to asset type
-            </button>
-          ) : (
-            <span />
-          )}
-          {householdProfiles.length > 0 && (
-            // Same overlapping circles as Overview, including the common "All profiles" circle.
-            // The chosen one sits in the middle, ringed and on top.
-            (() => {
+  // Same overlapping circles as Overview, including the common "All profiles" circle.
+  // The chosen one sits in the middle, ringed and on top.
+  const profileCircles = householdProfiles.length > 0 ? (() => {
               const items: (typeof householdProfiles[number] | null)[] = [...householdProfiles];
               items.splice(allSlotOf(householdProfiles), 0, null);
               const isSel = (p: (typeof items)[number]) => (p === null ? formIsCommon : !formIsCommon && p.id === formProfileId);
@@ -7844,11 +7796,63 @@ function AssetDetailsForm({
                   })}
                 </div>
               );
-            })()
+})() : null;
+
+  return (
+    <div className={onClose ? 'space-y-5' : 'space-y-4'}>
+      {onClose && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={closeForm}
+              aria-label="Back to Assets"
+              title="Back to Assets"
+              className="mt-1 h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-line text-slate-500 hover:text-brand-600 hover:border-brand-600 transition-colors"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div>
+              <h2 className="text-2xl font-bold text-ink tracking-tight">Edit Asset</h2>
+              <p className="text-muted text-sm mt-0.5">
+                {ASSET_CLASS_LABELS[assetClass] ?? assetClass}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={submit}
+              aria-label="Save asset"
+              title="Save"
+              className="h-9 w-9 flex items-center justify-center rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
+            >
+              <Save size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+      <div className={onClose ? 'bg-surface border border-line rounded-2xl p-4 sm:p-6 space-y-4 max-w-[860px]' : 'space-y-4'}>
+      {((!onClose && onBack) || (householdProfiles.length > 0 && !isUnitTracked)) && (
+        <div className="flex items-center justify-between gap-3 -mt-1">
+          {!onClose && onBack ? (
+            <button
+              onClick={onBack}
+              className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600"
+            >
+              <ArrowLeft size={16} /> Back to asset type
+            </button>
+          ) : (
+            <span />
           )}
+          {householdProfiles.length > 0 && !isUnitTracked && profileCircles}
         </div>
       )}
       {isUnitTracked && (
+    <div className="relative">
+    {profileCircles && (
+      <div className="absolute right-0 top-0 z-10 flex h-9 items-center">{profileCircles}</div>
+    )}
     <Field label="Ticker" required>
       <div className="relative">
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -7923,6 +7927,7 @@ function AssetDetailsForm({
       </div>
     {attemptedSubmit && symbolMissing && <p className={errorTextClass}>Ticker is required.</p>}
     </Field>
+    </div>
       )}
       {isUnitTracked && nameCurrencyField}
       {!initial && (
@@ -8199,7 +8204,7 @@ function AssetDetailsForm({
             // so nothing about multi-lot/FX support is actually lost.
             <>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <Field label="Date" required>
+                <Field label={assetClass === 'ipo_pre_ipo' ? 'Allotment date' : 'Date'} required>
                   <DateInput
                     value={shareLots[0].date ?? ''}
                     onChange={(v) => updateShareLot(shareLots[0].id, { date: v })}
@@ -8217,7 +8222,7 @@ function AssetDetailsForm({
                     placeholder="e.g. 10"
                   />
                 </Field>
-                <Field label="Price / Unit" required className="col-span-2 sm:col-span-1">
+                <Field label={assetClass === 'ipo_pre_ipo' ? 'Issue price / Unit' : 'Price / Unit'} required className="col-span-2 sm:col-span-1">
                   {isMarketSelectable ? (
                     <div className="flex gap-1">
                       <input
@@ -8361,7 +8366,7 @@ function AssetDetailsForm({
                     {!collapsed && (
                     <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      <Field label="Date" required>
+                      <Field label={assetClass === 'ipo_pre_ipo' ? 'Allotment date' : 'Date'} required>
                         <DateInput
                           value={lot.date ?? ''}
                           onChange={(v) => updateShareLot(lot.id, { date: v })}
@@ -8406,7 +8411,7 @@ function AssetDetailsForm({
                           </div>
                         </Field>
                       )}
-                      <Field label="Price / Unit" required className="col-span-2 sm:col-span-1">
+                      <Field label={assetClass === 'ipo_pre_ipo' ? 'Issue price / Unit' : 'Price / Unit'} required className="col-span-2 sm:col-span-1">
                         {isMarketSelectable ? (
                           <div className="flex gap-1">
                             <input

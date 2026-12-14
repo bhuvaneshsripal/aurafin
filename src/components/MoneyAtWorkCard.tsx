@@ -1,6 +1,7 @@
 import { Wallet } from 'lucide-react';
 import { useMarketSessionProgress } from '../utils/marketHours';
 import { PRIVACY_DOTS, formatCurrency } from '../utils/currency';
+import LoadingDots from './LoadingDots';
 
 /** Regular NSE/BSE session: 9:15 – 15:30 = 6 h 15 min. */
 const SESSION_SECONDS = 22_500;
@@ -12,16 +13,16 @@ export interface MoneyPeriod {
   positive: boolean;
 }
 
-function Col({ label, data, privacyMode, divider }: { label: string; data: MoneyPeriod | null; privacyMode: boolean; divider?: boolean }) {
+function Col({ label, data, privacyMode, divider, loading }: { label: string; data: MoneyPeriod | null; privacyMode: boolean; divider?: boolean; loading?: boolean }) {
   const tone = !data ? 'text-muted' : data.positive ? 'text-positive' : 'text-negative';
   return (
     <div className={divider ? 'border-l border-line-soft pl-4 min-w-0' : 'min-w-0'}>
       <p className="text-xs text-muted">{label}</p>
       <p className={`font-numeric text-[19px] font-bold mt-0.5 truncate ${tone}`}>
-        {!data ? '—' : privacyMode ? PRIVACY_DOTS : `${data.positive ? '+' : '−'}${data.amount}`}
+        {loading ? <LoadingDots /> : !data ? '—' : privacyMode ? PRIVACY_DOTS : `${data.positive ? '+' : '−'}${data.amount}`}
       </p>
       <p className={`font-numeric text-xs font-medium ${tone}`}>
-        {!data || privacyMode ? ' ' : `${data.positive ? '▲' : '▼'} ${data.percent}`}
+        {loading || !data || privacyMode ? ' ' : `${data.positive ? '▲' : '▼'} ${data.percent}`}
       </p>
     </div>
   );
@@ -62,7 +63,7 @@ export default function MoneyAtWorkCard({
           <Wallet className="w-4 h-4" />
         </span>
         <h3 className="text-sm font-semibold text-ink">Money at work</h3>
-        {live && todayAmount !== null && (
+        {!loading && live && todayAmount !== null && (
           <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-primary-ink">
             <span className="w-1.5 h-1.5 rounded-full bg-brand-500 animate-pulse" />
             Live
@@ -70,26 +71,27 @@ export default function MoneyAtWorkCard({
         )}
       </div>
 
-      {loading ? (
-        <p className="text-xs text-muted mt-3">Loading…</p>
-      ) : (
-        <>
-          <div className="mt-5 grid grid-cols-3 gap-4">
-            <Col label="Today" data={today} privacyMode={privacyMode} />
-            <Col label="This week" data={week} privacyMode={privacyMode} divider />
-            <Col label="This month" data={month} privacyMode={privacyMode} divider />
-          </div>
+      <div className="mt-5 grid grid-cols-3 gap-4">
+        <Col label="Today" data={today} privacyMode={privacyMode} loading={loading} />
+        <Col label="This week" data={week} privacyMode={privacyMode} loading={loading} divider />
+        <Col label="This month" data={month} privacyMode={privacyMode} loading={loading} divider />
+      </div>
 
-          {perSec !== null && (
-            <div className="mt-5 flex items-center justify-between rounded-xl bg-brand-50 dark:bg-brand-900/20 px-4 py-3">
-              <span className="text-[13px] text-brand-800 dark:text-brand-200">Every second</span>
-              <span className={`font-numeric text-base font-bold tabular-nums ${positive ? 'text-positive' : 'text-negative'}`}>
-                {privacyMode ? PRIVACY_DOTS : `${positive ? '+' : '−'}${formatCurrency(Math.abs(perSec), 'INR', { fractionDigits: Math.abs(perSec) < 1 ? 4 : 2 })}`}
-                {!privacyMode && <span className="text-xs font-medium"> / sec</span>}
-              </span>
-            </div>
-          )}
-        </>
+      {loading ? (
+        <div className="mt-5 flex items-center justify-between rounded-xl bg-brand-50 dark:bg-brand-900/20 px-4 py-3">
+          <span className="text-[13px] text-brand-800 dark:text-brand-200">Every second</span>
+          <LoadingDots />
+        </div>
+      ) : (
+        perSec !== null && (
+          <div className="mt-5 flex items-center justify-between rounded-xl bg-brand-50 dark:bg-brand-900/20 px-4 py-3">
+            <span className="text-[13px] text-brand-800 dark:text-brand-200">Every second</span>
+            <span className={`font-numeric text-base font-bold tabular-nums ${positive ? 'text-positive' : 'text-negative'}`}>
+              {privacyMode ? PRIVACY_DOTS : `${positive ? '+' : '−'}${formatCurrency(Math.abs(perSec), 'INR', { fractionDigits: Math.abs(perSec) < 1 ? 4 : 2 })}`}
+              {!privacyMode && <span className="text-xs font-medium"> / sec</span>}
+            </span>
+          </div>
+        )
       )}
     </div>
   );

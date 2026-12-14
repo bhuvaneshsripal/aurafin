@@ -54,6 +54,7 @@ export const ASSET_TAXONOMY: CategoryDef<AssetClass>[] = [
     color: '#247a4d',
     types: [
       { value: 'stock', label: 'Direct Stock', keywords: ['stock', 'share', 'equity'] },
+      { value: 'ipo_pre_ipo', label: 'IPO', keywords: ['ipo', 'allotment', 'allotted', 'new issue', 'listing', 'pre-ipo', 'stock', 'share'] },
       { value: 'etf', label: 'ETF', keywords: ['stock', 'fund'] },
       { value: 'equity_mutual_fund', label: 'Equity Mutual Fund', keywords: ['mf', 'fund', 'stock'] },
       { value: 'index_fund', label: 'Index Fund', keywords: ['stock', 'fund', 'mf'] },
@@ -199,15 +200,6 @@ ASSET_TAXONOMY.forEach((cat) => {
   });
 });
 
-// 'ipo_pre_ipo' is no longer offered in the Add Asset pickers, but assets
-// already saved with it must keep their label, colour and category.
-{
-  const equity = ASSET_TAXONOMY.find((c) => c.key === 'equity')!;
-  ASSET_CLASS_LABELS.ipo_pre_ipo = 'IPO / Pre-IPO';
-  ASSET_CLASS_COLORS.ipo_pre_ipo = equity.color;
-  ASSET_CLASS_TO_CATEGORY.ipo_pre_ipo = equity;
-}
-
 export const LIABILITY_CLASS_LABELS: Record<string, string> = {};
 export const LIABILITY_CLASS_TO_CATEGORY: Record<string, CategoryDef<LiabilityClass>> = {};
 LIABILITY_TAXONOMY.forEach((cat) => {
@@ -290,6 +282,7 @@ export const SYMBOL_ENABLED_CLASSES = new Set<AssetClass>([
   'hybrid_mutual_fund',
   'sip',
   'international_equity',
+  'ipo_pre_ipo',
   'crypto_coin',
 ]);
 
@@ -336,7 +329,7 @@ export const SIP_CLASSES = new Set<AssetClass>(['sip']);
  * (a US ticker like AAPL isn't an NSE symbol) and defaults Currency to
  * match the chosen market.
  */
-export const MARKET_SELECTABLE_CLASSES = new Set<AssetClass>(['stock', 'etf', 'international_equity']);
+export const MARKET_SELECTABLE_CLASSES = new Set<AssetClass>(['stock', 'etf', 'international_equity', 'ipo_pre_ipo']);
 
 /**
  * Equity classes — outside the dedicated Mutual Fund SIP type — that can

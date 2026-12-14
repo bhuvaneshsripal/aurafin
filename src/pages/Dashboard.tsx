@@ -631,7 +631,7 @@ export default function Dashboard() {
         </div>
         {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
         <div className="col-span-2 lg:hidden">
-          <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
+          <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} loading={!ready} />
         </div>
         <div className={`col-span-2 lg:hidden ${showXirrMobile ? '' : 'hidden'}`}>
           <StatCard
