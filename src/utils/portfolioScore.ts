@@ -33,6 +33,8 @@ const OTHER_SECTOR_SCORE_MAX = 45;
 /** Potential stocks: share of your stocks' value lost to holdings below cost that takes the score to zero. */
 const LOSS_DEPTH_FOR_ZERO = 0.25;
 export const WEAK_LOSS_PCT = 50; // a holding this far below cost counts as "weak"
+/** Only holdings at least this far below cost count as "less potential" (small dips cost nothing and are not listed). */
+export const LESS_POTENTIAL_LOSS_PCT = 30;
 export const CAP_TARGETS: Record<'large' | 'mid' | 'small', TargetRange> = {
   large: { min: 20, max: 40 },
   mid: { min: 20, max: 40 },
@@ -269,9 +271,9 @@ export function computePortfolioScore(input: {
       const weakShare = base > 0 ? weak.reduce((s, r) => s + r.value, 0) / base : 0;
       // Money in holdings far below cost costs the most; every loss also costs a little, deeper ones more:
       // each stock's share of your stocks x how far it is below cost.
-      const lossDepth = base > 0 ? rows.reduce((s, r) => s + (r.pnl < 0 ? (r.value / base) * (-r.pnl / 100) : 0), 0) : 0;
+      const lossDepth = base > 0 ? rows.reduce((s, r) => s + (r.pnl <= -LESS_POTENTIAL_LOSS_PCT ? (r.value / base) * (-r.pnl / 100) : 0), 0) : 0;
       const credit = Math.max(0, 1 - weakShare / 0.4 - lossDepth / LOSS_DEPTH_FOR_ZERO);
-      const losers = rows.filter((r) => r.pnl < 0).sort((a, b) => a.pnl - b.pnl);
+      const losers = rows.filter((r) => r.pnl <= -LESS_POTENTIAL_LOSS_PCT).sort((a, b) => a.pnl - b.pnl);
       criteria.push({
         key: 'potential',
         title: 'Potential stocks',
@@ -279,7 +281,9 @@ export function computePortfolioScore(input: {
         score: 30 * credit,
         summary: weak.length
           ? `${weak.length} holding${weak.length === 1 ? ' is' : 's are'} down ${WEAK_LOSS_PCT}%+ from your cost`
-          : `${losers.length} below your cost, none down ${WEAK_LOSS_PCT}%+`,
+          : losers.length
+            ? `${losers.length} holding${losers.length === 1 ? ' is' : 's are'} down ${LESS_POTENTIAL_LOSS_PCT}%+ from your cost`
+            : `None down ${LESS_POTENTIAL_LOSS_PCT}%+ from your cost`,
         listPrefix: 'Less potential stocks:',
         findings: losers.map((r) => ({
           label: r.h.asset.name,
@@ -287,7 +291,7 @@ export function computePortfolioScore(input: {
           tone: r.pnl <= -WEAK_LOSS_PCT ? ('bad' as const) : ('neutral' as const),
           action: { kind: 'review' as const, amount: r.value },
         })),
-        how: `Review stocks trading below your average cost. Score drops as the share of money in holdings more than ${WEAK_LOSS_PCT}% below cost rises (40% of the portfolio = zero), and a little for every other loss, more the deeper it is.`,
+        how: `Review stocks trading ${LESS_POTENTIAL_LOSS_PCT}% or more below your average cost; smaller dips are ignored. Score drops as the share of money in holdings more than ${WEAK_LOSS_PCT}% below cost rises (40% of the portfolio = zero), and a little for each ${LESS_POTENTIAL_LOSS_PCT}%+ loss, more the deeper it is.`,
       });
     }
   }

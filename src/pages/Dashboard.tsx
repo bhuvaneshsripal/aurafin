@@ -40,6 +40,7 @@ import NetWorthCard from '../components/NetWorthCard';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
+import MoneyAtWorkCard from '../components/MoneyAtWorkCard';
 import GoldPriceCard from '../components/GoldPriceCard';
 import { formatDate, formatLocaleDate, toIsoDate, toIsoMonth } from '../utils/date';
 import { DAY_MS, isoToMs, makeTickFormatter, niceTimeTicks } from '../components/ui/chartKit';
@@ -628,20 +629,6 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
-        {/* Phones: the four things people reach for most, one tap away. */}
-        <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
-          {[
-            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
-            { to: '/wealth?tab=trades', label: 'Buy', icon: <ArrowUpRight size={20} />, state: undefined },
-            { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
-            { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
-          ].map((a) => (
-            <Link key={a.label} to={a.to} state={a.state} className="tap-scale flex flex-col items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
-              <span className="flex h-[56px] w-full items-center justify-center rounded-[18px] border border-line bg-surface text-ink-2 shadow-sm">{a.icon}</span>
-              {a.label}
-            </Link>
-          ))}
-        </div>
         {/* Phones: one-line Portfolio score; tapping it reveals XIRR (hidden by default). */}
         <div className="col-span-2 lg:hidden">
           <PortfolioScoreRow expanded={showXirrMobile} onToggle={() => setShowXirrMobile((v) => !v)} />
@@ -676,6 +663,20 @@ export default function Dashboard() {
             }
           />
         </div>
+        {/* Phones: the four things people reach for most, one tap away. */}
+        <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
+          {[
+            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
+            { to: '/wealth?tab=trades', label: 'Buy', icon: <ArrowUpRight size={20} />, state: undefined },
+            { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
+            { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
+          ].map((a) => (
+            <Link key={a.label} to={a.to} state={a.state} className="tap-scale flex flex-col items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
+              <span className="flex h-[56px] w-full items-center justify-center rounded-[18px] border border-line bg-surface text-ink-2 shadow-sm">{a.icon}</span>
+              {a.label}
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* Performance + allocation */}
@@ -690,7 +691,23 @@ export default function Dashboard() {
               history={activeProfileId ? profileHistory?.points : undefined}
             />
           </div>
-          <div className="-order-2 lg:contents">
+          <div className="-order-2 flex flex-col gap-5 lg:contents">
+            <MoneyAtWorkCard
+              loading={!ready}
+              todayAmount={hasWealth && dayChange ? dayChange.amount : null}
+              today={
+                hasWealth && dayChange
+                  ? {
+                      amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
+                      percent: formatPercentMagnitude(Math.abs(dayChange.percent)),
+                      positive: dayChange.amount >= 0,
+                    }
+                  : null
+              }
+              week={hasWealth ? walletPeriods.find((p) => p.key === '1W') ?? null : null}
+              month={hasWealth ? walletPeriods.find((p) => p.key === '1M') ?? null : null}
+              privacyMode={privacyMode}
+            />
             <GoldPriceCard />
           </div>
         </div>

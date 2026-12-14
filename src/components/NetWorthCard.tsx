@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import LoadingDots from './LoadingDots';
 import { useBackState } from '../hooks/useBackState';
 import { TrendArrow } from './ui/DeltaChip';
+import { useUiStore } from '../store/uiStore';
 
 /**
  * Phone Overview hero: one plain card. Net worth up top (with the 1D / 1W / 1M / 1Y switcher and the change
@@ -59,6 +60,8 @@ type Period = '1D' | '1W' | '1M' | '1Y';
 
 export default function NetWorthCard(props: NetWorthCardProps) {
   const { loading, netWorth, dayChange, periods, invested, pnl, pnlPercent, pnlPositive, pnlNeutral, xirr, includeSold, onToggleSold, emptyHint, wide, xirrLabel, xirrSince, xirrPositive } = props;
+  // Eye closed: nothing says whether you are up or down, so no red / green and no arrows.
+  const privacyMode = useUiStore((st) => st.privacyMode);
   const [period, setPeriod] = useBackState<Period>('wallet.period', '1D');
   const periodData = period === '1D' ? null : periods?.find((x) => x.key === period) ?? null;
   const shown: WalletDayChange | null | undefined = periodData ?? (period === '1D' ? dayChange : null);
@@ -67,8 +70,8 @@ export default function NetWorthCard(props: NetWorthCardProps) {
     : 'today';
   const hasPeriod = (k: Period) => (k === '1D' ? !!dayChange : !!periods?.find((x) => x.key === k));
 
-  const pnlTone = loading || pnlNeutral ? 'text-ink' : pnlPositive ? 'text-positive' : 'text-negative';
-  const label = includeSold ? 'Net worth · incl. sold' : 'Net worth';
+  const pnlTone = loading || pnlNeutral || privacyMode ? 'text-ink' : pnlPositive ? 'text-positive' : 'text-negative';
+  const label = 'Net worth';
 
   const periodSwitcher = !loading && !includeSold && (
     <div role="group" aria-label="Change period" className="flex items-center gap-0.5 rounded-full bg-surface-hover p-0.5">
@@ -107,10 +110,10 @@ export default function NetWorthCard(props: NetWorthCardProps) {
     <div className="flex items-center gap-2 text-[13px] text-muted">
       <span
         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold whitespace-nowrap bg-surface-hover ${
-          shown.positive ? 'text-positive' : 'text-negative'
+          privacyMode ? 'text-muted' : shown.positive ? 'text-positive' : 'text-negative'
         }`}
       >
-        <TrendArrow up={shown.positive} />
+        {!privacyMode && <TrendArrow up={shown.positive} />}
         {shown.amount} · {shown.percent}
       </span>
       <span className="whitespace-nowrap">{shownLabel}</span>
@@ -118,7 +121,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
   );
 
   if (wide) {
-    const xirrTone = xirrPositive == null ? 'text-ink' : xirrPositive ? 'text-positive' : 'text-negative';
+    const xirrTone = xirrPositive == null || privacyMode ? 'text-ink' : xirrPositive ? 'text-positive' : 'text-negative';
     return (
       <div className="rounded-[20px] bg-surface border border-line-soft shadow-sm px-7 py-6 flex items-stretch gap-8">
         <div className="min-w-0 flex-1">
@@ -134,22 +137,24 @@ export default function NetWorthCard(props: NetWorthCardProps) {
           </div>
           <div className="mt-2 min-h-[30px]">{changeChip}</div>
         </div>
-        <dl className="grid shrink-0 grid-cols-3 divide-x divide-line-soft self-center">
-          <div className="px-8 first:pl-0">
-            <dt className="text-[13px] text-muted">{includeSold ? 'Total invested · incl. sold' : 'Total invested'}</dt>
-            <dd className="mt-1 font-numeric text-[24px] font-semibold text-ink whitespace-nowrap">{loading ? '—' : invested}</dd>
-          </div>
-          <div className="px-8">
+        <dl className={`grid shrink-0 ${includeSold ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-line-soft self-center`}>
+          {!includeSold && (
+            <div className="px-8 first:pl-0">
+              <dt className="text-[13px] text-muted">Total invested</dt>
+              <dd className="mt-1 font-numeric text-[24px] font-semibold text-ink whitespace-nowrap">{loading ? <LoadingDots /> : invested}</dd>
+            </div>
+          )}
+          <div className={includeSold ? 'px-8 first:pl-0' : 'px-8'}>
             <dt className="text-[13px] text-muted">{includeSold ? 'Realized profit / loss' : 'Profit / loss'}</dt>
             <dd className={`mt-1 font-numeric text-[24px] font-semibold whitespace-nowrap ${pnlTone}`}>
-              {loading ? '—' : pnl}
+              {loading ? <LoadingDots /> : pnl}
               {!loading && !includeSold && pnlPercent && <span className="ml-2 text-[14px] font-medium">{pnlPercent}</span>}
             </dd>
           </div>
           <div className="px-8 pr-0">
             <dt className="text-[13px] text-muted">{xirrLabel ?? 'XIRR'}</dt>
             <dd className={`mt-1 font-numeric text-[24px] font-semibold whitespace-nowrap ${xirrTone}`}>
-              {loading ? '—' : xirr}
+              {loading ? <LoadingDots /> : xirr}
               {!loading && xirrSince && <span className="ml-2 text-[12px] font-medium text-muted">Since {xirrSince}</span>}
             </dd>
           </div>
@@ -207,10 +212,10 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold whitespace-nowrap bg-surface-hover ${
-              shown.positive ? 'text-positive' : 'text-negative'
+              privacyMode ? 'text-muted' : shown.positive ? 'text-positive' : 'text-negative'
             }`}
           >
-            <TrendArrow up={shown.positive} />
+            {!privacyMode && <TrendArrow up={shown.positive} />}
             {shown.amount} · {shown.percent}
           </span>
           <span className="whitespace-nowrap">{shownLabel}</span>
@@ -221,14 +226,14 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         <div className="min-w-0">
           <p className="text-[12px] text-muted">{includeSold ? 'Realized profit / loss' : 'Total invested'}</p>
           <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${includeSold ? pnlTone : 'text-ink'}`}>
-            {loading ? '—' : includeSold ? pnl : invested}
+            {loading ? <LoadingDots /> : includeSold ? pnl : invested}
           </p>
         </div>
         {!includeSold && (
           <div className="min-w-0">
             <p className="text-[12px] text-muted">Profit / loss</p>
             <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${pnlTone}`}>
-              {loading ? '—' : pnl}
+              {loading ? <LoadingDots /> : pnl}
               {!loading && pnlPercent && <span className="ml-1.5 text-[12.5px] font-medium">{pnlPercent}</span>}
             </p>
           </div>
@@ -236,7 +241,7 @@ export default function NetWorthCard(props: NetWorthCardProps) {
       </div>
       {!includeSold && (
         <p className="mt-3 text-[12.5px] text-muted">
-          XIRR <b className="font-semibold text-ink">{loading ? '—' : xirr}</b>
+          XIRR <b className="font-semibold text-ink">{loading ? <LoadingDots /> : xirr}</b>
         </p>
       )}
     </div>
