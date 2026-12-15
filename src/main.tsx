@@ -3,7 +3,7 @@ import './store/priceTrailStore';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './assets/fonts/google-sans-flex/wght.css'
-import './assets/fonts/newsreader/wght.css'
+import './assets/fonts/geist/wght.css'
 import './index.css'
 import App from './App.tsx'
 import BoldDigits from './utils/boldDigits.tsx'

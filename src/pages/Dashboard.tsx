@@ -1250,16 +1250,20 @@ function NetWorthOverTimeCard({
                 stroke={lineColor}
                 strokeWidth={2}
                 fill={fillColor}
-                dot={
-                  data.length <= 6
-                    ? (dp: { cx?: number; cy?: number; index?: number; payload?: { pad?: boolean } }) =>
-                        dp.payload?.pad || dp.cx === undefined || dp.cy === undefined ? (
-                          <g key={`pad-${dp.index}`} />
-                        ) : (
-                          <circle key={`dot-${dp.index}`} cx={dp.cx} cy={dp.cy} r={4} strokeWidth={2} stroke="var(--color-surface)" fill={lineColor} />
-                        )
-                    : false
-                }
+                dot={(dp: { cx?: number; cy?: number; index?: number; payload?: { pad?: boolean } }) => {
+                  if (dp.payload?.pad || dp.cx === undefined || dp.cy === undefined) return <g key={`pad-${dp.index}`} />;
+                  // Last point of the line: a live, blinking dot (pulsing ring + softly blinking core).
+                  if (dp.index === plotSeries.length - 1) {
+                    return (
+                      <g key="nw-live-dot" className="nw-live-dot" pointerEvents="none">
+                        <circle className="nw-live-ring" cx={dp.cx} cy={dp.cy} r={5} fill={lineColor} />
+                        <circle className="nw-live-core" cx={dp.cx} cy={dp.cy} r={4.5} strokeWidth={2} stroke="var(--color-surface)" fill={lineColor} />
+                      </g>
+                    );
+                  }
+                  if (data.length > 6) return <g key={`dot-${dp.index}`} />;
+                  return <circle key={`dot-${dp.index}`} cx={dp.cx} cy={dp.cy} r={4} strokeWidth={2} stroke="var(--color-surface)" fill={lineColor} />;
+                }}
                 activeDot={
                   pin.pinned || isTouchDevice()
                     ? false

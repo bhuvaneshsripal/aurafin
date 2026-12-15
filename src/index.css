@@ -177,7 +177,7 @@
      the .font-numeric utility below (not by a different typeface). */
   --font-sans: "Google Sans Flex Variable", "Google Sans Flex", "Google Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-sans);
-  --font-numeric: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-numeric: "Geist Variable", "Geist", "Google Sans Flex Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-hero-numeric: var(--font-numeric);
   --font-luxury: var(--font-sans);
   /* Net-worth wallet card. Same family as the rest of the app now (see --font-sans). */
@@ -2158,3 +2158,10 @@ select:-webkit-autofill {
   .atm-fade-in, .atm-fade-out, .atm-sheen, .atm-holo { animation: none; -webkit-mask-image: none; mask-image: none; }
   .atm-fade-out { opacity: 0; }
 }
+
+/* Net worth chart: live blinking dot at the end of the line. */
+@keyframes nw-live-ring { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(3.2); opacity: 0; } }
+@keyframes nw-live-core { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.nw-live-ring { transform-box: fill-box; transform-origin: center; animation: nw-live-ring 1.6s ease-out infinite; }
+.nw-live-core { animation: nw-live-core 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .nw-live-ring, .nw-live-core { animation: none; } .nw-live-ring { opacity: 0; } }
