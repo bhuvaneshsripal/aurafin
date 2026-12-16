@@ -3,7 +3,7 @@ import { SHORTCUT_HINT } from '../config/shortcuts';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, Bell, BellOff, BellRing, MoreHorizontal, Moon, Sunrise, Trash2, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, Bell, BellOff, BellRing, FileCheck2, MoreHorizontal, Moon, Sunrise, Trash2, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { IconButton } from './ui';
 import { getIstDateInfo } from '../utils/marketHours';
@@ -13,6 +13,10 @@ import { toast } from '../store/toastStore';
 import { showSystemNotification } from '../hooks/useMarketAlerts';
 import { inToast } from '../utils/toastGuard';
 import { useTopbarMenuFlag } from '../hooks/useTopbarMenuFlag';
+import { useAssetsStore } from '../store/assetsStore';
+import { useAuthStore } from '../store/authStore';
+import { upsertDoc } from '../hooks/useFirestoreSync';
+import IpoAllotmentActions from './IpoAllotmentActions';
 
 const KIND_META: Record<AlertKind, { icon: LucideIcon; tint: string }> = {
   'pre-open': { icon: Sunrise, tint: 'bg-amber-500/15 text-amber-600' },
@@ -22,6 +26,7 @@ const KIND_META: Record<AlertKind, { icon: LucideIcon; tint: string }> = {
   up: { icon: TrendingUp, tint: 'bg-emerald-500/15 text-emerald-600' },
   down: { icon: Activity, tint: 'bg-red-500/15 text-red-500' },
   budget: { icon: Wallet, tint: 'bg-amber-500/15 text-amber-600' },
+  ipo: { icon: FileCheck2, tint: 'bg-emerald-500/15 text-emerald-600' },
 };
 
 /** Instagram-style short time: now, 5m, 2h, 3d, then a date. */
@@ -203,6 +208,8 @@ function SwipeRow({ onDelete, children }: { onDelete: () => void; children: Reac
  *  (and phone/desktop pop-up notifications) on or off. */
 export default function NotificationBell(_props: { align?: 'right' | 'left' } = {}) {
   const privacyMode = useUiStore((s) => s.privacyMode);
+  const bellUser = useAuthStore((s) => s.user);
+  const allAssets = useAssetsStore((s) => s.assets);
   const allItems = useAlertsStore((s) => s.items);
   const items = allItems.filter((i) => LIST_KINDS.includes(i.kind));
   const enabled = useAlertsStore((s) => s.enabled);
@@ -553,6 +560,27 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                                   </span>
                                 </div>
                                 <AlertBody body={privacyMode && i.kind === 'budget' ? maskMoney(i.body) : i.body} />
+                                {i.ipoAssetId && (() => {
+                                  const a = allAssets.find((x) => x.id === i.ipoAssetId);
+                                  if (!a?.ipo) return null;
+                                  if (a.ipo.stage === 'applied') {
+                                    return (
+                                      <IpoAllotmentActions
+                                        asset={a}
+                                        className="mt-2.5"
+                                        onSave={async (next) => {
+                                          if (!bellUser) throw new Error('not signed in');
+                                          await upsertDoc(bellUser, 'assets', next);
+                                        }}
+                                      />
+                                    );
+                                  }
+                                  return (
+                                    <p className="mt-1.5 text-xs font-medium text-emerald-600">
+                                      {a.ipo.stage === 'not_allotted' ? 'Marked as not allotted' : `Allotted${a.ipo.sharesAllotted ? ` · ${a.ipo.sharesAllotted} shares` : ''} · added to Wealth`}
+                                    </p>
+                                  );
+                                })()}
                               </div>
                               <button
                                 type="button"

@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type AlertKind = 'pre-open' | 'open' | 'close' | 'market' | 'up' | 'down' | 'budget';
+export type AlertKind = 'pre-open' | 'open' | 'close' | 'market' | 'up' | 'down' | 'budget' | 'ipo';
 
 /** Kinds shown in the bell list: every alert that also reaches the phone's
  *  notification bar, including each holding's up/down move. */
-export const LIST_KINDS: AlertKind[] = ['pre-open', 'open', 'close', 'market', 'up', 'down', 'budget'];
+export const LIST_KINDS: AlertKind[] = ['pre-open', 'open', 'close', 'market', 'up', 'down', 'budget', 'ipo'];
 
 export interface AlertItem {
   id: string;
@@ -16,6 +16,8 @@ export interface AlertItem {
   read: boolean;
   /** In-app path opened when the alert is tapped (a holding's details, a stock page...). */
   url?: string;
+  /** IPO allotment alerts: the asset whose result is being asked for (shows Allotted / Not allotted buttons). */
+  ipoAssetId?: string;
 }
 
 const MAX_ITEMS = 60;

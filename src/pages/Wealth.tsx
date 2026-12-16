@@ -132,12 +132,19 @@ import {
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import CurrencySelect from '../components/CurrencySelect';
 import CustomSelect from '../components/CustomSelect';
+import IpoAllotmentActions from '../components/IpoAllotmentActions';
+import { searchCurrentIpos, ipoStatusLabel, gmpHint, IPO_CATALOG, type IpoCatalogEntry } from '../utils/ipoCatalog';
+import IpoListPicker from '../components/IpoListPicker';
+import IpoDetailView from '../components/IpoDetailView';
+import IpoBidView from '../components/IpoBidView';
+import { parseBids, topBid, type IpoBid } from '../utils/ipoBid';
+import IpoPanel, { IpoSummary, catalogToIpoForm, emptyIpoForm, formToIpo, ipoToForm, type IpoForm } from '../components/IpoPanel';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { usePauseHoverOnScroll } from '../hooks/usePauseHoverOnScroll';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ACCOUNT_TYPES, resolveAccountIcon, type AccountType } from '../utils/accountVisuals';
-import type { Asset, AssetClass, EpfDetails, PpfDetails, PropertyDetails, EsopDetails, FundDetails, DividendKind, Liability, LiabilityClass, Snapshot, Transaction } from '../types';
+import type { Asset, AssetClass, IpoCategory, EpfDetails, PpfDetails, PropertyDetails, EsopDetails, FundDetails, DividendKind, Liability, LiabilityClass, Snapshot, Transaction } from '../types';
 import { useTransactionsStore } from '../store/transactionsStore';
 import { PRIVACY_DOTS, maskPreciseAmount, maskAmount, formatLocaleNumber, formatSignedCurrency as rawSignedCurrency, formatPercentMagnitude as rawPercentMagnitude } from '../utils/currency';
 import { formatPreciseCurrency, formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, hideNumber } from '../utils/privateFormat';
@@ -183,6 +190,7 @@ import { useUrlTab } from '../hooks/useUrlTab';
 import CompanyLogo from '../components/CompanyLogo';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 const AnalyticsContent = lazyWithRetry(() => import('./Analytics'));
+const IpoContent = lazyWithRetry(() => import('./IpoPage'));
 const Trades = lazyWithRetry(() => import('./Trades'));
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useUrlRestore } from '../hooks/useUrlRestore';
@@ -204,7 +212,7 @@ import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, y
 import { inToast } from '../utils/toastGuard';
 import { confirmAction } from '../store/confirmStore';
 
-type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics';
+type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
 const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'pnlPct', 'alloc', 'dayChange'] as const;
 type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'pnlPct' | 'alloc' | 'dayChange';
 type EntryType = 'asset' | 'liability';
@@ -336,12 +344,12 @@ export default function Wealth() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics'], 'assets');
+  const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
   const [startCategoryKey, setStartCategoryKey] = useState<string | undefined>();
 
   // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
   // page slides in from the side it lives on (same feel as the Watchlist tabs).
-  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics'];
+  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
   const swipeRootRef = useRef<HTMLDivElement>(null);
   const tabSlide = useRef<{ tab: Tab; idx: number; dir: 'next' | 'prev'; animate: boolean }>({
     tab,
@@ -393,6 +401,11 @@ export default function Wealth() {
     next.set('step', 'category');
     next.delete('cat');
     next.delete('type');
+    next.delete('ipo');
+    next.delete('inv');
+    next.delete('ipoStep');
+    next.delete('bid');
+    next.delete('ipoTab');
     setSearchParams(next);
   };
 
@@ -451,6 +464,7 @@ export default function Wealth() {
       {tab === 'networth' && <NetWorthTab tab={tab} setTab={setTab} />}
       {tab === 'allocation' && <AllocationTab tab={tab} setTab={setTab} />}
       {tab === 'analytics' && <AnalyticsTab tab={tab} setTab={setTab} />}
+      {tab === 'ipo' && <IpoTabPage tab={tab} setTab={setTab} />}
     </div>
     </div>
   );
@@ -475,6 +489,16 @@ function AddWealthPage({
     (initialCategoryKey ? 'details' : 'category');
   const categoryKey = searchParams.get('cat') ?? initialCategoryKey ?? undefined;
   const urlPickedType = searchParams.get('type') ?? undefined;
+  // IPO type: the IPO list comes first; picking a row (ipo=<ticker>) or "add manually" (ipo=manual) opens the form.
+  const ipoParam = searchParams.get('ipo');
+  const invParam = searchParams.get('inv');
+  const ipoInvestor: IpoCategory = invParam === 'employee' || invParam === 'shareholder' ? invParam : 'retail';
+  const ipoFormStep = searchParams.get('ipoStep') === 'form';
+  // Apply opens the bid screen first (ipoStep=bid); its slide-to-submit continues to the tracker form.
+  const ipoBidStep = searchParams.get('ipoStep') === 'bid';
+  const ipoBids = parseBids(searchParams.get('bid'));
+  const ipoPreset: IpoCatalogEntry | 'manual' | undefined =
+    ipoParam === 'manual' ? 'manual' : ipoParam ? IPO_CATALOG.find((e) => e.symbol === ipoParam) : undefined;
 
   const taxonomy = entryType === 'asset' ? ASSET_TAXONOMY : LIABILITY_TAXONOMY;
   const category = taxonomy.find((c) => c.key === categoryKey);
@@ -488,6 +512,13 @@ function AddWealthPage({
   // the same state straight from the URL above.
   const pushParams = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams);
+    // Moving to another screen of the add flow drops the IPO list's investor type and form step.
+    if ('step' in patch || 'entry' in patch) {
+      next.delete('inv');
+      next.delete('ipoStep');
+      next.delete('bid');
+      next.delete('ipoTab');
+    }
     Object.entries(patch).forEach(([k, v]) => {
       if (v === undefined) next.delete(k);
       else next.set(k, v);
@@ -495,12 +526,12 @@ function AddWealthPage({
     setSearchParams(next);
   };
 
-  const resetToCategory = () => pushParams({ step: 'category', cat: undefined, type: undefined, via: undefined });
+  const resetToCategory = () => pushParams({ step: 'category', cat: undefined, type: undefined, via: undefined, ipo: undefined });
 
   const switchEntryType = (next: EntryType) => {
     if (next === entryType) return;
     setQuery('');
-    pushParams({ entry: next, step: 'category', cat: undefined, type: undefined, via: undefined });
+    pushParams({ entry: next, step: 'category', cat: undefined, type: undefined, via: undefined, ipo: undefined });
   };
 
   // Step 1 picks a broad category (Equity, Commodities, ...). If it only has
@@ -510,21 +541,21 @@ function AddWealthPage({
   // one tile per raw type) before moving on to Step 2.
   const selectCategory = (cat: CategoryDef<string>) => {
     if (cat.types.length <= 1) {
-      pushParams({ cat: cat.key, type: cat.types[0]?.value, step: 'details', via: undefined });
+      pushParams({ cat: cat.key, type: cat.types[0]?.value, step: 'details', via: undefined, ipo: undefined });
     } else {
-      pushParams({ cat: cat.key, type: undefined, step: 'type', via: undefined });
+      pushParams({ cat: cat.key, type: undefined, step: 'type', via: undefined, ipo: undefined });
     }
   };
 
   const selectType = (value: string) => {
-    pushParams({ type: value, step: 'details', via: undefined });
+    pushParams({ type: value, step: 'details', via: undefined, ipo: undefined });
   };
 
   // Used by the Common section and by search results (both asset and
   // liability): jump straight to Step 2 with a specific type already
   // chosen, regardless of how many sibling types its category has.
   const selectDirectType = (cat: CategoryDef<string>, value: string) => {
-    pushParams({ cat: cat.key, type: value, step: 'details', via: 'direct' });
+    pushParams({ cat: cat.key, type: value, step: 'details', via: 'direct', ipo: undefined });
   };
 
   const [query, setQuery] = useState('');
@@ -539,6 +570,14 @@ function AddWealthPage({
   // Picked from the Common list / search ("via=direct")? Then Back returns
   // to that same first screen, not to the category's type tiles.
   const backFromDetails = () => {
+    // On an IPO's details form, Back returns to the IPO list first.
+    if (ipoPreset) {
+      // Form -> bid screen -> details screen -> IPO list.
+      if (ipoPreset !== 'manual' && ipoFormStep) pushParams({ ipoStep: 'bid' });
+      else if (ipoPreset !== 'manual' && ipoBidStep) pushParams({ ipoStep: undefined, bid: undefined });
+      else pushParams({ ipo: undefined, inv: undefined, ipoStep: undefined, bid: undefined });
+      return;
+    }
     if (searchParams.get('via') !== 'direct' && category && category.types.length > 1) {
       pushParams({ step: 'type', type: undefined });
     } else {
@@ -547,7 +586,7 @@ function AddWealthPage({
   };
 
   const existingAssets = useAssetsStore((s) => s.assets);
-  const handleSaveAsset = async (asset: Asset) => {
+  const handleSaveAsset = async (asset: Asset, afterSave: () => void = onClose) => {
     if (!user) return;
     try {
       // A newly added stock/ETF starts as "Known" so its marker is never empty.
@@ -579,11 +618,37 @@ function AddWealthPage({
           .reduce((m, a) => Math.max(m, a.order as number), -1);
         await upsertDoc(user, 'assets', { ...toSave, order: lastOrder + 1 });
       }
-      onClose();
+      afterSave();
     } catch (err) {
       console.error('Failed to save asset', err);
       toast.error('Could not save this asset. Please check your connection and try again.');
     }
+  };
+
+  /** Bid screen submitted: save the IPO as Applied right away (no tracker form) and show the Applied tab. */
+  const handleBidSubmit = async (bids: IpoBid[]) => {
+    if (!ipoPreset || ipoPreset === 'manual') return;
+    const best = topBid(bids);
+    if (!best) return;
+    const lots = ipoPreset.lotSize ? Math.round(best.qty / ipoPreset.lotSize) : undefined;
+    const form = catalogToIpoForm(ipoPreset, ipoInvestor, { lots, price: best.price });
+    await handleSaveAsset(
+      {
+        id: newId(),
+        name: ipoPreset.name,
+        assetClass: 'ipo_pre_ipo',
+        value: 0, // a pending bid holds nothing until allotment
+        currency: 'INR',
+        symbol: ipoPreset.symbol,
+        market: 'IN',
+        ipo: { ...formToIpo(form), stage: 'applied' },
+        updatedAt: Date.now(),
+      },
+      () => {
+        toast.success(`${ipoPreset.symbol} marked as applied.`);
+        pushParams({ ipo: undefined, inv: undefined, ipoStep: undefined, bid: undefined, ipoTab: 'applied' });
+      },
+    );
   };
 
   const handleSaveLiability = async (liability: Liability) => {
@@ -760,11 +825,41 @@ function AddWealthPage({
               ))}
             </TypeTileGrid>
           </div>
+        ) : entryType === 'asset' && pickedType === 'ipo_pre_ipo' && !ipoPreset ? (
+          <IpoListPicker
+            initialTab={searchParams.get('ipoTab') === 'applied' ? 'applied' : undefined}
+            onPick={(e, investor) => pushParams({ ipo: e.symbol, inv: investor })}
+            onManual={() => pushParams({ ipo: 'manual' })}
+          />
+        ) : entryType === 'asset' && pickedType === 'ipo_pre_ipo' && ipoPreset && ipoPreset !== 'manual' && ipoBidStep ? (
+          <IpoBidView
+            entry={ipoPreset}
+            investor={ipoInvestor}
+            initialBids={ipoBids}
+            onSubmit={handleBidSubmit}
+            onBack={backFromDetails}
+          />
+        ) : entryType === 'asset' && pickedType === 'ipo_pre_ipo' && ipoPreset && ipoPreset !== 'manual' && !ipoFormStep ? (
+          <IpoDetailView
+            entry={ipoPreset}
+            investor={ipoInvestor}
+            onInvestorChange={(c) => pushParams({ inv: c })}
+            onContinue={() => pushParams({ ipoStep: 'bid' })}
+            onBack={backFromDetails}
+          />
         ) : entryType === 'asset' ? (
           <AssetDetailsForm
+            key={ipoParam ?? 'form'}
             category={category as CategoryDef<AssetClass> | undefined}
             initial={null}
             initialType={pickedType as AssetClass}
+            presetIpo={pickedType === 'ipo_pre_ipo' ? ipoPreset : undefined}
+            presetInvestor={ipoInvestor}
+            presetBid={(() => {
+              const t = topBid(ipoBids);
+              const lot = ipoPreset && ipoPreset !== 'manual' ? ipoPreset.lotSize : undefined;
+              return t ? { lots: lot ? Math.round(t.qty / lot) : undefined, price: t.price } : undefined;
+            })()}
             onBack={backFromDetails}
             onSave={handleSaveAsset}
           />
@@ -939,6 +1034,7 @@ function TabNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         { key: 'networth', label: 'Net worth' },
         { key: 'allocation', label: 'Allocation' },
         { key: 'analytics', label: 'Analytics' },
+        { key: 'ipo', label: 'IPO' },
       ]}
       className="-mx-4 px-4 sm:mx-0 sm:px-0"
     />
@@ -4746,6 +4842,9 @@ function HoldingDetailView({
               </>
             );
           })()}
+          {/* IPO tracker: stage, GMP-implied listing, listing gain, upcoming dates, lock-in */}
+          {asset.ipo && <IpoSummary ipo={asset.ipo} currency={asset.currency} />}
+          {asset.ipo?.stage === 'applied' && <IpoAllotmentActions asset={asset} onSave={onQuickUpdate} />}
           {/* Residential property: use, size, growth, rental yield, loan equity and lease */}
           {asset.assetClass === 'residential_property' && asset.property && (() => {
             const pd = asset.property;
@@ -6545,6 +6644,9 @@ function AssetDetailsForm({
   category,
   initial,
   initialType,
+  presetIpo,
+  presetInvestor,
+  presetBid,
   onBack,
   onClose,
   onSave,
@@ -6553,6 +6655,12 @@ function AssetDetailsForm({
   category?: CategoryDef<AssetClass>;
   initial: Asset | null;
   initialType?: AssetClass;
+  /** Add flow, IPO type: the IPO picked from the IPO list (pre-fills the form), or 'manual' for one not in the list. */
+  presetIpo?: IpoCatalogEntry | 'manual';
+  /** With `presetIpo`: the investor type chosen on the IPO details screen. */
+  presetInvestor?: IpoCategory;
+  /** With `presetIpo`: the largest bid entered on the bid screen (lots + price). */
+  presetBid?: { lots?: number; price?: number };
   /** Opened from a holding's "Buy" action: append one blank, dated-today
    *  purchase row and scroll to it so the person can just type qty + price. */
   addPurchaseOnOpen?: boolean;
@@ -6582,7 +6690,8 @@ function AssetDetailsForm({
   // Keep what's typed while editing an existing asset across a refresh.
   const draftKey = initial ? `aurafin-asset-draft:${initial.id}:${initial.updatedAt ?? 0}` : null;
   const closeForm = onClose ? () => { clearDraft(draftKey); onClose(); } : undefined;
-  const [name, setName] = useDraftState(draftKey, 'name', initial?.name ?? '');
+  const presetEntry = !initial && presetIpo && presetIpo !== 'manual' ? presetIpo : undefined;
+  const [name, setName] = useDraftState(draftKey, 'name', initial?.name ?? presetEntry?.name ?? '');
   const [assetClass, setAssetClass] = useDraftState<AssetClass>(draftKey, 'assetClass', startClass);
   // EPF has its own section (passbook balance, contributions, projection) instead of the
   // generic fixed-deposit fields, and its Current Value is the passbook balance.
@@ -6600,7 +6709,13 @@ function AssetDetailsForm({
   const [assetTypeEditing, setAssetTypeEditing] = useState(!initial);
   const [value, setValue] = useDraftState(draftKey, 'value', initial?.value?.toString() ?? '');
   const [currency, setCurrency] = useDraftState(draftKey, 'currency', initial?.currency ?? 'INR');
-  const [symbol, setSymbol] = useDraftState(draftKey, 'symbol', initial?.symbol ?? '');
+  const [symbol, setSymbol] = useDraftState(draftKey, 'symbol', initial?.symbol ?? presetEntry?.symbol ?? '');
+  // IPO tracker (stage, price band, lots, GMP, dates) - optional, IPO asset type only.
+  const [ipoOn, setIpoOn] = useDraftState<boolean>(draftKey, 'ipoOn', !!initial?.ipo || !!presetIpo);
+  const [ipoGmpNote, setIpoGmpNote] = useState<string | undefined>(presetEntry ? gmpHint(presetEntry) : undefined);
+  const [ipoForm, setIpoForm] = useDraftState<IpoForm>(draftKey, 'ipoForm', () =>
+    initial?.ipo ? ipoToForm(initial.ipo) : presetEntry ? catalogToIpoForm(presetEntry, presetInvestor, presetBid) : { ...emptyIpoForm, stage: 'applied' },
+  );
   const [quantity, setQuantity] = useDraftState(draftKey, 'quantity', initial?.quantity?.toString() ?? '');
   const [avgCost, setAvgCost] = useDraftState(draftKey, 'avgCost', initial?.avgCost?.toString() ?? '');
   const [investedValue, setInvestedValue] = useDraftState(draftKey, 'investedValue', initial?.investedValue?.toString() ?? '');
@@ -7342,14 +7457,26 @@ function AssetDetailsForm({
   const [symbolSearchFailed, setSymbolSearchFailed] = useState(false);
   const [symbolSearchedQuery, setSymbolSearchedQuery] = useState('');
   const symbolTouched = useRef(false);
-  const nameTouched = useRef(false); // true once the person types in (or clears) the Name box themselves
+  const nameTouched = useRef(!!presetEntry); // true once the person types in (or clears) the Name box themselves
   const symbolIsSearchable = isUnitTracked;
 
   useEffect(() => {
     if (!symbolIsSearchable || !symbolTouched.current) return;
     const q = symbol.trim();
-    if (q.length < 3) {
+    const ipoOnly = assetClass === 'ipo_pre_ipo';
+    if (q.length < (ipoOnly ? 2 : 3)) {
       setSymbolSuggestions([]);
+      return;
+    }
+    // IPO asset type: only ongoing / upcoming IPOs are suggested (no regular stocks, no network call).
+    if (ipoOnly) {
+      setSymbolSearchLoading(false);
+      setSymbolSearchFailed(false);
+      setSymbolSearchedQuery(q);
+      setSymbolSuggestions(
+        searchCurrentIpos(q).map((e) => ({ symbol: e.symbol, name: e.name, exchDisp: ipoStatusLabel(e), ipo: e })),
+      );
+      setSymbolSearchOpen(true);
       return;
     }
     setSymbolSearchLoading(true);
@@ -7369,13 +7496,38 @@ function AssetDetailsForm({
     }, 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, symbolIsSearchable, market, isMarketSelectable]);
+  }, [symbol, symbolIsSearchable, market, isMarketSelectable, assetClass]);
+
+  // IPO tracker: once the stage is Allotted / Listed / Pre-IPO and shares + price are entered, put them in
+  // Purchases (if nothing is there yet) so the holding is counted and shows up in Wealth.
+  useEffect(() => {
+    if (assetClass !== 'ipo_pre_ipo' || !ipoOn) return;
+    if (!(ipoForm.stage === 'allotted' || ipoForm.stage === 'listed' || ipoForm.stage === 'pre_ipo')) return;
+    const q = Number(ipoForm.sharesAllotted);
+    const pr = Number(ipoForm.issuePrice);
+    if (!(q > 0) || !(pr > 0)) return;
+    if (shareLots.some((l) => Number(l.quantity) > 0 && Number(l.price) > 0)) return;
+    const first = shareLots[0];
+    const lot = { id: first?.id ?? newId(), date: first?.date || ipoForm.allotmentDate || toIsoDate(), quantity: String(q), price: String(pr), heldIn: first?.heldIn };
+    setShareLots([lot, ...shareLots.slice(1)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assetClass, ipoOn, ipoForm.stage, ipoForm.sharesAllotted, ipoForm.issuePrice]);
 
   const selectSymbol = (result: StockSearchResult) => {
     symbolTouched.current = false; // selecting shouldn't immediately re-trigger a search
     setSymbol(result.symbol);
     setSymbolSuggestions([]);
     setSymbolSearchOpen(false);
+    if (result.ipo) {
+      // A not-yet-listed IPO: fill the name and switch the IPO tracker on with its band, lot and dates.
+      const e = result.ipo;
+      nameTouched.current = true;
+      setName(e.name);
+      setIpoOn(true);
+      setIpoForm(catalogToIpoForm(e));
+      setIpoGmpNote(gmpHint(e));
+      return;
+    }
     if (!name.trim() && result.name) setName(shortCompanyName(result.name));
   };
 
@@ -7409,6 +7561,15 @@ function AssetDetailsForm({
   // sits there looking stuck even though the typed value is already the
   // real symbol being saved.
   const useSymbolAsTyped = () => {
+    if (assetClass === 'ipo_pre_ipo') {
+      // An IPO that isn't in the built-in list: keep the typed name and switch the IPO tracker on.
+      const typed = symbol.trim();
+      if (!name.trim() && typed) {
+        nameTouched.current = true;
+        setName(typed.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()));
+      }
+      setIpoOn(true);
+    }
     symbolTouched.current = false;
     setSymbolSuggestions([]);
     setSymbolSearchOpen(false);
@@ -7534,7 +7695,9 @@ function AssetDetailsForm({
   const symbolMissing = isUnitTracked && !symbol.trim();
   // SIP's Current Value is auto-calculated, so it's never a required
   // hand-typed field — everything else still needs a value to save.
-  const valueMissing = !isSip && !value.trim();
+  // A pending IPO bid (applied / not allotted) holds nothing yet, so it needs no value or purchase.
+  const ipoPending = assetClass === 'ipo_pre_ipo' && ipoOn && (ipoForm.stage === 'applied' || ipoForm.stage === 'not_allotted');
+  const valueMissing = !isSip && !value.trim() && !ipoPending;
   // A deposit can't mature on or before the day it starts.
   const maturityBeforeStart = isDepositLike && !!startDate && !!maturityDate && maturityDate <= startDate;
   // Every finished purchase (stocks/ETFs/funds by units, gold-style by grams) needs its buy date:
@@ -7655,6 +7818,7 @@ function AssetDetailsForm({
       epf: isEpf && Object.values(epf).some((v) => v !== undefined && v !== '') ? epf : undefined,
       ppf: isPpf && Object.values(ppf).some((v) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)) ? ppf : undefined,
       property: isProperty && Object.values(property).some((v) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)) ? property : undefined,
+      ipo: assetClass === 'ipo_pre_ipo' ? (ipoOn ? formToIpo(ipoForm) : undefined) : initial?.ipo,
       esop: assetClass === 'esop_rsu' && Object.values(esop).some((v) => v !== undefined && v !== '') ? esop : undefined,
       targetPrice: isUnitTracked && Number(targetPrice) > 0 ? Number(targetPrice) : undefined,
       stopLossPrice: isUnitTracked && Number(stopLossPrice) > 0 ? Number(stopLossPrice) : undefined,
@@ -7840,7 +8004,7 @@ function AssetDetailsForm({
               onClick={onBack}
               className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600"
             >
-              <ArrowLeft size={16} /> Back to asset type
+              <ArrowLeft size={16} /> {presetIpo && !initial ? (presetIpo === 'manual' ? 'Back to IPO list' : 'Back to bid') : 'Back to asset type'}
             </button>
           ) : (
             <span />
@@ -7848,7 +8012,30 @@ function AssetDetailsForm({
           {householdProfiles.length > 0 && !isUnitTracked && profileCircles}
         </div>
       )}
-      {isUnitTracked && (
+      {isUnitTracked && presetEntry && (
+    <div className="relative">
+    {profileCircles && (
+      <div className="absolute right-0 top-0 z-10 flex h-9 items-center">{profileCircles}</div>
+    )}
+    <Field label="IPO">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="text-sm text-slate-500 truncate">{presetEntry.name}</div>
+          <div className="flex items-center gap-2">
+            <span className="text-base font-semibold text-ink truncate">{symbol || presetEntry.symbol}</span>
+            {presetEntry.board === 'sme' && <span className="text-xs text-brand-600 font-medium">SME</span>}
+          </div>
+        </div>
+        {onBack && (
+          <button type="button" onClick={onBack} className="shrink-0 text-sm font-medium text-brand-600 hover:text-brand-700">
+            Change
+          </button>
+        )}
+      </div>
+    </Field>
+    </div>
+      )}
+      {isUnitTracked && !presetEntry && (
     <div className="relative">
     {profileCircles && (
       <div className="absolute right-0 top-0 z-10 flex h-9 items-center">{profileCircles}</div>
@@ -7902,7 +8089,7 @@ function AssetDetailsForm({
           !symbolSearchLoading &&
           symbolSuggestions.length === 0 &&
           symbol.trim() === symbolSearchedQuery &&
-          symbol.trim().length >= 3 && (
+          symbol.trim().length >= (assetClass === 'ipo_pre_ipo' ? 2 : 3) && (
             <div className="absolute z-10 mt-1 w-full bg-surface border border-line rounded-lg shadow-lg px-3 py-2 text-sm space-y-2">
               {symbolSearchFailed ? (
                 <span className="text-red-500 block">
@@ -7910,8 +8097,9 @@ function AssetDetailsForm({
                 </span>
               ) : (
                 <span className="text-slate-600 block">
-                  No matches for "{symbolSearchedQuery}". Try just the company name (e.g. "Google"), or it
-                  may be a very recent listing that hasn't been indexed yet.
+                  {assetClass === 'ipo_pre_ipo'
+                    ? `"${symbolSearchedQuery}" isn't in the current IPO list yet. You can still add it as an IPO and fill in its details.`
+                    : `No matches for "${symbolSearchedQuery}". Try just the company name (e.g. "Google"), or it may be a very recent listing that hasn't been indexed yet.`}
                 </span>
               )}
               <button
@@ -7920,7 +8108,7 @@ function AssetDetailsForm({
                 onClick={useSymbolAsTyped}
                 className="text-brand-600 hover:text-brand-700 font-medium"
               >
-                Use "{symbol.trim().toUpperCase()}" anyway
+                {assetClass === 'ipo_pre_ipo' ? `Add "${symbol.trim().toUpperCase()}" as an IPO` : `Use "${symbol.trim().toUpperCase()}" anyway`}
               </button>
             </div>
           )}
@@ -8538,6 +8726,18 @@ function AssetDetailsForm({
           </div>
           )}
         </>
+      )}
+      {assetClass === 'ipo_pre_ipo' && (
+        <div className="space-y-3">
+          <label className="flex items-center gap-2 text-sm font-medium text-ink-2 cursor-pointer">
+            <input type="checkbox" checked={ipoOn} onChange={(e) => setIpoOn(e.target.checked)} />
+            Track IPO details
+            <InfoTip>Stage (applied / allotted / listed), price band, lots, grey-market premium (GMP), key dates and lock-in. Feeds the IPO tab in Analytics.</InfoTip>
+          </label>
+          {ipoOn && (
+            <IpoPanel form={ipoForm} setForm={setIpoForm} symbol={symbol} setSymbol={setSymbol} currency={currency} embedded gmpHint={ipoGmpNote} />
+          )}
+        </div>
       )}
       {isRecurringEligible && (
         <div className="space-y-4 border border-line-soft bg-slate-50/60 rounded-xl p-4">
@@ -10629,6 +10829,18 @@ function AnalyticsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <TabNav tab={tab} setTab={setTab} />
       <Suspense fallback={<ContentSkeleton />}>
         <AnalyticsContent />
+      </Suspense>
+    </div>
+  );
+}
+
+function IpoTabPage({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  return (
+    <div className="space-y-4">
+      <PageHeader title="IPO" />
+      <TabNav tab={tab} setTab={setTab} />
+      <Suspense fallback={<ContentSkeleton />}>
+        <IpoContent />
       </Suspense>
     </div>
   );

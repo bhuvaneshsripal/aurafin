@@ -5,6 +5,7 @@ import { inputClasses } from './ui/Input';
 import type { IpoCategory, IpoDetails, IpoStage } from '../types';
 import { computeIpo, IPO_CATEGORIES, IPO_STAGES } from '../utils/ipo';
 import { formatPreciseCurrency, formatSignedCurrency } from '../utils/privateFormat';
+import type { IpoCatalogEntry } from '../utils/ipoCatalog';
 
 /** Every field is a string while editing; converted by formToIpo on save. */
 export interface IpoForm {
@@ -15,6 +16,8 @@ export interface IpoForm {
   priceBandHigh: string;
   lotSize: string;
   lotsApplied: string;
+  /** Price of the bid placed; empty = upper band (cut-off). */
+  bidPrice: string;
   issuePrice: string;
   sharesAllotted: string;
   gmp: string;
@@ -28,7 +31,7 @@ export interface IpoForm {
 }
 
 export const emptyIpoForm: IpoForm = {
-  stage: 'applied', board: 'mainboard', category: 'retail', priceBandLow: '', priceBandHigh: '', lotSize: '', lotsApplied: '1',
+  stage: 'applied', board: 'mainboard', category: 'retail', priceBandLow: '', priceBandHigh: '', lotSize: '', lotsApplied: '1', bidPrice: '',
   issuePrice: '', sharesAllotted: '', gmp: '', listingPrice: '', currentPrice: '', openDate: '', closeDate: '', allotmentDate: '', listingDate: '', lockInEnd: '',
 };
 
@@ -37,9 +40,29 @@ export function ipoToForm(d?: IpoDetails, hasHoldings = false): IpoForm {
   if (!d) return { ...emptyIpoForm, stage: hasHoldings ? 'pre_ipo' : 'applied' };
   return {
     stage: d.stage, board: d.board ?? 'mainboard', category: d.category ?? 'retail',
-    priceBandLow: s(d.priceBandLow), priceBandHigh: s(d.priceBandHigh), lotSize: s(d.lotSize), lotsApplied: s(d.lotsApplied),
+    priceBandLow: s(d.priceBandLow), priceBandHigh: s(d.priceBandHigh), lotSize: s(d.lotSize), lotsApplied: s(d.lotsApplied), bidPrice: s(d.bidPrice),
     issuePrice: s(d.issuePrice), sharesAllotted: s(d.sharesAllotted), gmp: s(d.gmp), listingPrice: s(d.listingPrice), currentPrice: s(d.currentPrice),
     openDate: d.openDate ?? '', closeDate: d.closeDate ?? '', allotmentDate: d.allotmentDate ?? '', listingDate: d.listingDate ?? '', lockInEnd: d.lockInEnd ?? '',
+  };
+}
+
+/** Form values for an IPO picked from the built-in IPO list: band, lot, dates and GMP pre-filled, stage Applied. */
+export function catalogToIpoForm(e: IpoCatalogEntry, category: IpoCategory = 'retail', bid?: { lots?: number; price?: number }): IpoForm {
+  return {
+    ...emptyIpoForm,
+    ...(bid?.lots ? { lotsApplied: String(bid.lots) } : {}),
+    ...(bid?.price ? { bidPrice: String(bid.price) } : {}),
+    stage: 'applied',
+    category,
+    board: e.board,
+    priceBandLow: s(e.priceBandLow),
+    priceBandHigh: s(e.priceBandHigh),
+    lotSize: s(e.lotSize),
+    openDate: e.openDate ?? '',
+    closeDate: e.closeDate ?? '',
+    allotmentDate: e.allotmentDate ?? '',
+    listingDate: e.listingDate ?? '',
+    gmp: s(e.gmp),
   };
 }
 
@@ -47,7 +70,7 @@ const num = (v: string): number | undefined => (v.trim() !== '' && Number.isFini
 export function formToIpo(f: IpoForm): IpoDetails {
   return {
     stage: f.stage, board: f.board, category: f.category,
-    priceBandLow: num(f.priceBandLow), priceBandHigh: num(f.priceBandHigh), lotSize: num(f.lotSize), lotsApplied: num(f.lotsApplied),
+    priceBandLow: num(f.priceBandLow), priceBandHigh: num(f.priceBandHigh), lotSize: num(f.lotSize), lotsApplied: num(f.lotsApplied), bidPrice: num(f.bidPrice),
     issuePrice: num(f.issuePrice), sharesAllotted: num(f.sharesAllotted), gmp: num(f.gmp), listingPrice: num(f.listingPrice), currentPrice: num(f.currentPrice),
     openDate: f.openDate || undefined, closeDate: f.closeDate || undefined, allotmentDate: f.allotmentDate || undefined,
     listingDate: f.listingDate || undefined, lockInEnd: f.lockInEnd || undefined,
@@ -72,9 +95,13 @@ interface Props {
   symbol: string;
   setSymbol: (v: string) => void;
   currency: string;
+  /** Inside the Add Asset form: purchases are entered above, so hide the auto-fill note. */
+  embedded?: boolean;
+  /** Note under the GMP box (where a pre-filled value came from). */
+  gmpHint?: string;
 }
 
-export default function IpoPanel({ form, setForm, symbol, setSymbol, currency }: Props) {
+export default function IpoPanel({ form, setForm, symbol, setSymbol, currency, embedded, gmpHint }: Props) {
   const set = <K extends keyof IpoForm>(k: K, v: IpoForm[K]) => setForm({ ...form, [k]: v });
   const c = computeIpo(formToIpo(form));
   const st = form.stage;
@@ -129,7 +156,7 @@ export default function IpoPanel({ form, setForm, symbol, setSymbol, currency }:
           {c.applicationAmount !== undefined && (
             <div className="rounded-lg bg-surface p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-slate-600">Money blocked at cut-off ({c.appliedShares} shares)</span>
+                <span className="text-slate-600">Money blocked at {num(form.bidPrice) !== undefined && num(form.bidPrice) !== num(form.priceBandHigh) ? `your bid price (₹${form.bidPrice})` : 'cut-off'} ({c.appliedShares} shares)</span>
                 <span className="font-semibold text-ink">{money(c.applicationAmount)}</span>
               </div>
               {c.overRetailLimit && (
@@ -151,7 +178,7 @@ export default function IpoPanel({ form, setForm, symbol, setSymbol, currency }:
       )}
 
       {(st === 'applied' || st === 'allotted' || st === 'listed') && (
-        <F label="GMP per share (grey-market premium, your estimate)">
+        <F label="GMP per share (grey-market premium, your estimate)" hint={gmpHint}>
           <NumInput k="gmp" ph="e.g. 45" />
         </F>
       )}
@@ -196,7 +223,11 @@ export default function IpoPanel({ form, setForm, symbol, setSymbol, currency }:
         </div>
       )}
       <p className="text-xs text-slate-500">
-        Current Value and Invested are filled in for you from these details. A bid that is still pending counts as ₹0 (the money is still in your bank until allotment).
+        {embedded
+          ? isPre || st === 'allotted' || st === 'listed'
+            ? 'When you save, your allotted shares and issue price are added to Purchases above, so the holding is counted in Wealth.'
+            : 'A pending bid or a bid that was not allotted counts as ₹0. On allotment day you will get a notification to mark it Allotted or Not allotted.'
+          : 'Current Value and Invested are filled in for you from these details. A bid that is still pending counts as ₹0 (the money is still in your bank until allotment).'}
       </p>
     </div>
   );

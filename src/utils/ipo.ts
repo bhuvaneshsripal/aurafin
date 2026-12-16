@@ -1,5 +1,5 @@
 /** IPO / Pre-IPO lifecycle maths. Pure functions, shared by the form, cards and Analytics. */
-import type { IpoDetails, IpoStage } from '../types';
+import type { IpoCategory, IpoDetails, IpoStage } from '../types';
 
 export const RETAIL_APPLICATION_LIMIT = 200000;
 
@@ -18,6 +18,13 @@ export const IPO_CATEGORIES = [
   { value: 'employee', label: 'Employee' },
   { value: 'shareholder', label: 'Shareholder' },
 ] as const;
+
+/** Investor types offered when applying from the IPO list (the other categories stay in the tracker form). */
+export const IPO_INVESTOR_TYPES: { key: IpoCategory; label: string }[] = [
+  { key: 'retail', label: 'Individual investor' },
+  { key: 'employee', label: 'Employee' },
+  { key: 'shareholder', label: 'Shareholder' },
+];
 
 export interface IpoComputed {
   /** Money ASBA blocks on the cut-off price: lots x lot size x upper band. */
@@ -58,7 +65,8 @@ export function computeIpo(d: IpoDetails): IpoComputed {
   const high = d.priceBandHigh;
   const lots = d.lotsApplied;
   const appliedShares = pos(d.lotSize) && pos(lots) ? d.lotSize * lots : undefined;
-  const applicationAmount = appliedShares !== undefined && pos(high) ? appliedShares * high : undefined;
+  const bidAt = pos(d.bidPrice) ? d.bidPrice : high;
+  const applicationAmount = appliedShares !== undefined && pos(bidAt) ? appliedShares * bidAt : undefined;
   const maxRetailLots = pos(d.lotSize) && pos(high) ? Math.floor(RETAIL_APPLICATION_LIMIT / (d.lotSize * high)) : undefined;
   const overRetailLimit = (d.category ?? 'retail') === 'retail' && applicationAmount !== undefined && applicationAmount > RETAIL_APPLICATION_LIMIT;
 

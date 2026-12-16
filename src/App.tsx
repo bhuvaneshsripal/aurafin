@@ -50,6 +50,7 @@ import { useLiveGoldPrice } from './hooks/useLiveGoldPrice';
 import { useDigestSync } from './hooks/useDigestSync';
 import { useNotificationPrefsSync } from './hooks/useNotificationPrefsSync';
 import { useBudgetAlerts } from './hooks/useBudgetAlerts';
+import { useIpoAllotmentAlerts } from './hooks/useIpoAllotmentAlerts';
 import { useMarketAlerts } from './hooks/useMarketAlerts';
 import { isInAppPath } from './utils/alertLinks';
 import { usePushSubscription } from './hooks/usePushSubscription';
@@ -305,6 +306,8 @@ function WeeklyDigestSync() {
   useDigestSync();
   // In-app budget alerts (80% / 100% of a category's monthly budget).
   useBudgetAlerts();
+  // IPO allotment day: ask whether shares were allotted.
+  useIpoAllotmentAlerts();
   return null;
 }
 

@@ -71,6 +71,8 @@ export interface IpoDetails {
   priceBandHigh?: number;
   lotSize?: number;
   lotsApplied?: number;
+  /** Price per share of the bid placed (inside the band). Blocked money uses this; the upper band when unset. */
+  bidPrice?: number;
   issuePrice?: number;
   sharesAllotted?: number;
   /** Grey-market premium per share (user's estimate). */

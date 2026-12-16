@@ -88,6 +88,8 @@ export interface StockSearchResult {
   name: string;
   /** Display exchange, e.g. "NSE", "NasdaqGS". */
   exchDisp?: string;
+  /** Set when this row is a not-yet-listed IPO from the built-in IPO list (see utils/ipoCatalog.ts). */
+  ipo?: import('./ipoCatalog').IpoCatalogEntry;
 }
 
 /**
