@@ -1,4 +1,3 @@
-import WorkingNotice from '../components/ui/WorkingNotice';
 import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
@@ -63,6 +62,8 @@ import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesSto
 import { formatDate, formatLocaleDate, toIsoDate } from '../utils/date';
 import { AreaGradient, ChartTooltipCard, isoToMs, liveEndDot, makeTickFormatter, niceTimeTicks, paddedDomain, DAY_MS } from '../components/ui/chartKit';
 import { newId } from '../utils/id';
+import LoanInsights from '../components/loan/LoanInsights';
+import { isLoanKind, type LoanDetails } from '../utils/loanMath';
 import { goldPricePerGram22k } from '../utils/goldPrice';
 import { computeHoldingPnl, isFullySold, isInvestmentHolding, previewSaleCost } from '../utils/investmentPnl';
 import { buildSectorAllocation, classifyAsset, customSectorDefs, isSectorAsset, SECTOR_BY_KEY } from '../utils/sectors';
@@ -95,7 +96,7 @@ import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
-import { combineAcrossProfiles } from '../utils/mergeHoldings';
+import { combineAcrossProfiles, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
 import LoadingDots from '../components/LoadingDots';
@@ -1284,6 +1285,7 @@ function AssetsTab({
   onAdd: () => void;
 }) {
   const allAssets = useAssetsStore((s) => s.assets);
+  const householdProfiles = useHouseholdProfilesStore((s) => s.profiles);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const assets = useMemo(
     () => (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets),
@@ -1683,8 +1685,10 @@ function AssetsTab({
     return true;
   };
 
-  const handleDelete = async (id: string) => {
-    if (blockIfCombined(viewAssets.find((x) => x.id === id))) return;
+  // `realHolding`: `id` is one profile's own holding (a combined row reuses its lead holding's id, so the
+  // combined-row guard must be skipped when the person chose a profile's holding to delete).
+  const handleDelete = async (id: string, realHolding = false) => {
+    if (!realHolding && blockIfCombined(viewAssets.find((x) => x.id === id))) return;
     if (!user) {
       toast.error('You need to be logged in to delete an asset. Please reload the app and try again.');
       return;
@@ -2629,7 +2633,6 @@ function AssetsTab({
 
   const openEdit = (a: Asset, fromDetail = false, addPurchase = false) => {
     if (isViewOnly()) return;
-    if (blockIfCombined(a)) return;
     editReturnRef.current = fromDetail ? a : null;
     setEditAddPurchase(addPurchase);
     // Remember the list's scroll spot (unless we came from a detail page,
@@ -2644,13 +2647,28 @@ function AssetsTab({
   if (modalOpen && editing) {
     return (
       <div className="animate-detail-in">
-        <AssetDetailsForm
-          key={editing.id}
-          initial={editing}
-          onSave={handleSave}
-          onClose={closeEdit}
-          addPurchaseOnOpen={editAddPurchase}
-        />
+        {householdProfiles.length >= 2 && (editing.combinedFrom || (editing.profileId && holdingKeys(editing).length > 0)) ? (
+          <ProfileScopedAssetEdit
+            key={editing.id}
+            editing={editing}
+            allAssets={allAssets}
+            onSave={handleSave}
+            onClose={closeEdit}
+            onDeleteHolding={async (id) => {
+              await handleDelete(id, true);
+              closeEdit();
+            }}
+            addPurchaseOnOpen={editAddPurchase}
+          />
+        ) : (
+          <AssetDetailsForm
+            key={editing.id}
+            initial={editing}
+            onSave={handleSave}
+            onClose={closeEdit}
+            addPurchaseOnOpen={editAddPurchase}
+          />
+        )}
       </div>
     );
   }
@@ -2679,7 +2697,7 @@ function AssetsTab({
         openEdit(a, true, true);
       },
       onDelete: async (id: string) => {
-        await handleDelete(id);
+        await handleDelete(id, true);
         setViewingAsset(null);
       },
       onQuickUpdate: handleQuickUpdate,
@@ -4444,6 +4462,11 @@ function HoldingDetailView({
   // Buy / Sell / Dividend buttons sit right under the header card. `txMode` drives which form the
   // modal below shows (Buy opens the edit form with a new purchase row when `onBuy` is given).
   const [txMode, setTxMode] = useState<'buy' | 'sell' | 'dividend' | null>(null);
+  // "All profiles" holding only: which action is waiting for a profile, and which profile's own holding it acts on.
+  const [pickMode, setPickMode] = useState<'delete' | 'sell' | 'dividend' | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
+  const storeAssets = useAssetsStore((s) => s.assets);
+  const actingAsset = actingId ? storeAssets.find((a) => a.id === actingId) : undefined;
   const BREAKDOWN_MODES: { key: 'avg' | 'current' | 'returns'; label: string }[] = [
     { key: 'avg', label: 'Avg price (Invested)' },
     { key: 'current', label: 'Current price (Current value)' },
@@ -4575,9 +4598,9 @@ function HoldingDetailView({
       <BuySellDividendModal
         mode={txMode}
         currentPrice={currentPrice}
-        asset={asset}
+        asset={combinedFrom ? (actingAsset ?? asset) : asset}
         accounts={accounts}
-        onClose={() => setTxMode(null)}
+        onClose={() => { setTxMode(null); setActingId(null); }}
         onQuickUpdate={onQuickUpdate}
         onLogTransaction={onLogTransaction}
       />
@@ -4587,34 +4610,59 @@ function HoldingDetailView({
           <ArrowLeft size={18} />
         </button>
         <h2 className="text-lg font-semibold text-ink flex-1">Holding details</h2>
-        {!combinedFrom && (
-          <>
-            <button
-              onClick={() => onEdit(asset)}
-              title="Edit"
-              className="h-9 w-9 flex items-center justify-center rounded-lg border border-line hover:bg-surface-hover text-slate-600 dark:text-slate-300 shrink-0"
-            >
-              <Pencil size={16} />
-            </button>
-            <button
-              onClick={() => setConfirmDeleteOpen(true)}
-              title="Delete"
-              className="h-9 w-9 flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
-            >
-              <Trash2 size={16} />
-            </button>
-          </>
-        )}
+        <button
+          onClick={() => onEdit(asset)}
+          title="Edit"
+          className="h-9 w-9 flex items-center justify-center rounded-lg border border-line hover:bg-surface-hover text-slate-600 dark:text-slate-300 shrink-0"
+        >
+          <Pencil size={16} />
+        </button>
+        <button
+          onClick={() => (combinedFrom ? setPickMode('delete') : setConfirmDeleteOpen(true))}
+          title="Delete"
+          className="h-9 w-9 flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
+        >
+          <Trash2 size={16} />
+        </button>
       </div>
 
+      {/* "All profiles" holding: Sell / Dividend / Delete act on one profile's own holding, so ask which. */}
+      <Modal
+        open={!!pickMode}
+        onClose={() => setPickMode(null)}
+        title={pickMode === 'delete' ? "Delete which profile's holding?" : pickMode === 'sell' ? 'Sell from which profile?' : 'Dividend for which profile?'}
+      >
+        <div className="space-y-2">
+          {combinedFrom?.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                setActingId(c.id);
+                if (pickMode === 'delete') setConfirmDeleteOpen(true);
+                else if (pickMode) setTxMode(pickMode);
+                setPickMode(null);
+              }}
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-sm hover:bg-surface-hover"
+            >
+              <span className="font-medium text-ink">{householdProfiles.find((p) => p.id === c.profileId)?.name ?? 'No profile'}</span>
+              <span className="text-muted">
+                {privacyMode ? PRIVACY_DOTS : `${formatLocaleNumber(c.quantity, 'en-IN', { maximumFractionDigits: 4 })} × ${formatPreciseCurrency(c.avgCost, asset.currency)}`}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Modal>
 
-      <Modal open={confirmDeleteOpen} onClose={() => setConfirmDeleteOpen(false)} title="Delete this holding?">
+
+      <Modal open={confirmDeleteOpen} onClose={() => { setConfirmDeleteOpen(false); setActingId(null); }} title="Delete this holding?">
         <p className="text-sm text-muted mb-6">
-          This will permanently delete <strong>{asset.name}</strong>. This can't be undone.
+          This will permanently delete <strong>{asset.name}</strong>
+          {combinedFrom && actingId ? <> from <strong>{householdProfiles.find((p) => p.id === combinedFrom.find((c) => c.id === actingId)?.profileId)?.name ?? 'this profile'}</strong></> : null}. This can't be undone.
         </p>
         <div className="flex gap-3">
           <button
-            onClick={() => setConfirmDeleteOpen(false)}
+            onClick={() => { setConfirmDeleteOpen(false); setActingId(null); }}
             className="flex-1 border border-line text-slate-600 dark:text-slate-300 py-2.5 rounded-lg text-sm font-medium hover:bg-surface-hover"
           >
             Cancel
@@ -4622,7 +4670,9 @@ function HoldingDetailView({
           <button
             onClick={() => {
               setConfirmDeleteOpen(false);
-              onDelete(asset.id);
+              const delId = actingId ?? asset.id;
+              setActingId(null);
+              onDelete(delId);
             }}
             className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg text-sm font-medium"
           >
@@ -4696,33 +4746,8 @@ function HoldingDetailView({
         </div>
       )}
 
-      {combinedFrom && (
-        <div className="bg-surface rounded-2xl border border-line p-4">
-          <p className="text-sm font-semibold text-ink">
-            Combined from {combinedFrom.length} profiles
-          </p>
-          <p className="text-xs text-muted mt-0.5">
-            Same stock added together at the weighted-average cost. To buy, sell or edit, switch to a profile.
-          </p>
-          <div className="mt-3 divide-y divide-line-soft">
-            {combinedFrom.map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0 truncate text-ink-2">
-                  {householdProfiles.find((p) => p.id === c.profileId)?.name ?? 'No profile'}
-                </span>
-                <span className="shrink-0 text-right text-ink">
-                  {privacyMode
-                    ? PRIVACY_DOTS
-                    : `${formatLocaleNumber(c.quantity, 'en-IN', { maximumFractionDigits: 4 })} × ${formatPreciseCurrency(c.avgCost, asset.currency)}`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Quick actions: the same Buy / Sell / Dividend that used to sit inside the green "+" menu. */}
-      {!combinedFrom && (
+      {(
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quick actions">
         <button
           type="button"
@@ -4734,7 +4759,7 @@ function HoldingDetailView({
         </button>
         <button
           type="button"
-          onClick={() => setTxMode('sell')}
+          onClick={() => (combinedFrom ? setPickMode('sell') : setTxMode('sell'))}
           disabled={(asset.quantity ?? 0) <= 0}
           className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97] disabled:opacity-40 disabled:shadow-none disabled:hover:bg-surface"
         >
@@ -4743,7 +4768,7 @@ function HoldingDetailView({
         </button>
         <button
           type="button"
-          onClick={() => setTxMode('dividend')}
+          onClick={() => (combinedFrom ? setPickMode('dividend') : setTxMode('dividend'))}
           className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-500 text-white dark:bg-slate-600"><Banknote size={15} aria-hidden /></span>
@@ -6651,6 +6676,7 @@ function AssetDetailsForm({
   onClose,
   onSave,
   addPurchaseOnOpen = false,
+  profileSwitcher,
 }: {
   category?: CategoryDef<AssetClass>;
   initial: Asset | null;
@@ -6664,6 +6690,8 @@ function AssetDetailsForm({
   /** Opened from a holding's "Buy" action: append one blank, dated-today
    *  purchase row and scroll to it so the person can just type qty + price. */
   addPurchaseOnOpen?: boolean;
+  /** Replaces the form's own profile circles (used by the profile-scoped Edit Asset page). */
+  profileSwitcher?: ReactNode;
   onBack?: () => void;
   /** Present only when this form is rendered inside the Edit Asset panel
    *  (see Wealth.tsx) — renders a page-style header ("Edit Asset" + type
@@ -7918,7 +7946,7 @@ function AssetDetailsForm({
 
   // Same overlapping circles as Overview, including the common "All profiles" circle.
   // The chosen one sits in the middle, ringed and on top.
-  const profileCircles = householdProfiles.length > 0 ? (() => {
+  const ownProfileCircles = householdProfiles.length > 0 ? (() => {
               const items: (typeof householdProfiles[number] | null)[] = [...householdProfiles];
               items.splice(allSlotOf(householdProfiles), 0, null);
               const isSel = (p: (typeof items)[number]) => (p === null ? formIsCommon : !formIsCommon && p.id === formProfileId);
@@ -7961,6 +7989,7 @@ function AssetDetailsForm({
                 </div>
               );
 })() : null;
+  const profileCircles = profileSwitcher ?? ownProfileCircles;
 
   return (
     <div className={onClose ? 'space-y-5' : 'space-y-4'}>
@@ -9463,8 +9492,6 @@ function LiabilitiesTab({
 
       <TabNav tab={tab} setTab={setTab} />
 
-      <WorkingNotice id="liabilities" />
-
       <Card padding="none" className="overflow-hidden">
         {liabilities.length === 0 ? (
           <EmptyState
@@ -9539,6 +9566,275 @@ function LiabilitiesTab({
   );
 }
 
+
+/**
+ * Edit Asset for a stock held by several household profiles.
+ * The profile circles pick whose purchases you are looking at:
+ *  - a profile: only that profile's own holding, fully editable (edit, add purchase, delete);
+ *  - All profiles (common): every purchase of the stock, with the weighted average. Read-only.
+ */
+function ProfileScopedAssetEdit({
+  editing,
+  allAssets,
+  onSave,
+  onClose,
+  onDeleteHolding,
+  addPurchaseOnOpen,
+}: {
+  editing: Asset;
+  allAssets: Asset[];
+  onSave: (a: Asset) => void | Promise<void>;
+  onClose: () => void;
+  onDeleteHolding: (id: string) => void | Promise<void>;
+  addPurchaseOnOpen: boolean;
+}) {
+  const profiles = useHouseholdProfilesStore((s) => s.profiles);
+  const accountPhoto = useAvatarUrl();
+  const privacyMode = useUiStore((s) => s.privacyMode);
+  const members = useMemo(
+    () => sameStockHoldings(editing, allAssets).filter((m) => !m.combinedFrom && !!m.profileId),
+    [editing, allAssets]
+  );
+  const byProfile = useMemo(() => new Map(members.map((m) => [m.profileId as string, m])), [members]);
+  const [sel, setSel] = useState<string>(editing.combinedFrom ? 'all' : (editing.profileId ?? 'all'));
+  const [pendingAdd, setPendingAdd] = useState(addPurchaseOnOpen);
+  const [seed, setSeed] = useState<Asset | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const current = sel === 'all' ? undefined : byProfile.get(sel);
+  const selProfile = profiles.find((p) => p.id === sel);
+  const base = members[0] ?? editing;
+  const mask = (v: string) => (privacyMode ? PRIVACY_DOTS : v);
+
+  const choose = (id: string) => {
+    setSeed(null);
+    setSel(id);
+  };
+
+  const circles = (
+    <div className="flex items-center pl-2 pr-1 shrink-0" role="radiogroup" aria-label="Profile">
+      {[null, ...profiles].map((p) => {
+        const selected = p === null ? sel === 'all' : sel === p.id;
+        return (
+          <motion.button
+            key={p ? p.id : 'all'}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={p ? p.name : 'All profiles (common)'}
+            title={p ? p.name : 'All profiles (common)'}
+            onClick={() => choose(p ? p.id : 'all')}
+            layout
+            initial={false}
+            animate={{ scale: selected ? 1.12 : 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+            className={`keep-round tap-scale -ml-2 h-8 w-8 rounded-full border-2 border-surface shrink-0 overflow-hidden flex items-center justify-center text-white ${
+              p ? '' : 'bg-slate-400'
+            } ${selected ? 'ring-2 ring-brand-600 z-10' : ''}`}
+          >
+            {p ? (
+              <ProfileAvatar profile={p} className="h-full w-full rounded-full text-[12px]" />
+            ) : accountPhoto ? (
+              <img src={accountPhoto} alt="" className="keep-round h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" />
+            ) : (
+              <Layers size={14} />
+            )}
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+
+  const header = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Back"
+          title="Back"
+          className="mt-1 h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-line text-slate-500 hover:text-brand-600 hover:border-brand-600 transition-colors"
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="min-w-0">
+          <h2 className="text-2xl font-bold text-ink tracking-tight">Edit Asset</h2>
+          <p className="text-muted text-sm mt-0.5 truncate">{base.name}</p>
+        </div>
+      </div>
+      <div className="flex h-9 items-center shrink-0">{circles}</div>
+    </div>
+  );
+
+  // A profile's own holding, or a fresh one being added for a profile that has none yet.
+  const formInitial = current ?? seed;
+  if (sel !== 'all' && formInitial) {
+    return (
+      <div className="space-y-4">
+        <AssetDetailsForm
+          key={formInitial.id}
+          initial={formInitial}
+          onSave={onSave}
+          onClose={onClose}
+          addPurchaseOnOpen={pendingAdd || !!seed}
+          profileSwitcher={circles}
+        />
+        {current && (
+          <div className="max-w-[860px]">
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 px-3 py-2 text-sm font-medium"
+            >
+              <Trash2 size={15} /> Delete {selProfile?.name ?? 'this'} holding
+            </button>
+          </div>
+        )}
+        <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this holding?">
+          <p className="text-sm text-muted mb-6">
+            This will permanently delete <strong>{current?.name}</strong> from <strong>{selProfile?.name}</strong>. Other profiles are not touched.
+          </p>
+          <div className="flex gap-3">
+            <button onClick={() => setConfirmDelete(false)} className="flex-1 border border-line text-slate-600 dark:text-slate-300 py-2.5 rounded-lg text-sm font-medium hover:bg-surface-hover">
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                setConfirmDelete(false);
+                if (current) void onDeleteHolding(current.id);
+              }}
+              className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg text-sm font-medium"
+            >
+              Delete
+            </button>
+          </div>
+        </Modal>
+      </div>
+    );
+  }
+
+  // A profile that doesn't hold this stock yet.
+  if (sel !== 'all') {
+    return (
+      <div className="space-y-5">
+        {header}
+        <div className="bg-surface border border-line rounded-2xl p-6 max-w-[860px] space-y-3">
+          <p className="text-sm text-ink">
+            <strong>{selProfile?.name}</strong> has no purchases of {base.name}.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              setSeed({
+                ...base,
+                id: newId(),
+                profileId: sel,
+                quantity: undefined,
+                avgCost: undefined,
+                investedValue: undefined,
+                shareLots: [],
+                saleLots: undefined,
+                purchaseLots: undefined,
+                institution: undefined,
+                startDate: undefined,
+                notes: undefined,
+                value: 0,
+                combinedFrom: undefined,
+                updatedAt: Date.now(),
+              })
+            }
+            className="inline-flex items-center gap-2 h-10 px-4 text-sm font-medium rounded-lg bg-brand-600 hover:bg-brand-700 text-white"
+          >
+            <Plus size={15} /> Add purchase for {selProfile?.name}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // All profiles: every purchase, with the weighted average.
+  const rows = members
+    .flatMap((m) =>
+      buildHoldingLots(m).map((l) => ({
+        key: `${m.id}:${l.id}`,
+        profile: profiles.find((p) => p.id === m.profileId)?.name ?? 'No profile',
+        date: l.date,
+        qty: l.qty,
+        price: l.price,
+        amount: l.amount,
+      }))
+    )
+    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+  const totalQty = rows.reduce((t, r) => t + r.qty, 0);
+  const totalAmt = rows.reduce((t, r) => t + r.amount, 0);
+  const avg = totalQty > 0 ? totalAmt / totalQty : 0;
+  const cur = base.currency;
+
+  return (
+    <div className="space-y-5">
+      {header}
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-6 max-w-[860px] space-y-4">
+        {pendingAdd && (
+          <p className="text-sm rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200/70 dark:border-amber-700/40 px-3 py-2 text-ink-2">
+            Pick a profile above to add this purchase to.
+          </p>
+        )}
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <p className="text-xs text-muted">Total quantity</p>
+            <p className="text-base font-semibold text-ink">{mask(formatLocaleNumber(totalQty, 'en-IN', { maximumFractionDigits: 4 }))}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">Average price</p>
+            <p className="text-base font-semibold text-ink">{mask(formatPreciseCurrency(avg, cur))}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">Invested</p>
+            <p className="text-base font-semibold text-ink">{mask(formatPreciseCurrency(totalAmt, cur))}</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                <th className="py-1.5 pr-3 font-medium">Profile</th>
+                <th className="py-1.5 pr-3 font-medium">Date</th>
+                <th className="py-1.5 pr-3 font-medium text-right">Qty</th>
+                <th className="py-1.5 pr-3 font-medium text-right">Price</th>
+                <th className="py-1.5 font-medium text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key} className="border-t border-line-soft">
+                  <td className="py-2 pr-3 text-ink">{r.profile}</td>
+                  <td className="py-2 pr-3 text-muted">{r.date ? formatDate(r.date) : '—'}</td>
+                  <td className="py-2 pr-3 text-right">{mask(formatLocaleNumber(r.qty, 'en-IN', { maximumFractionDigits: 4 }))}</td>
+                  <td className="py-2 pr-3 text-right">{mask(formatPreciseCurrency(r.price, cur))}</td>
+                  <td className="py-2 text-right">{mask(formatPreciseCurrency(r.amount, cur))}</td>
+                </tr>
+              ))}
+              <tr className="border-t-2 border-line font-semibold">
+                <td className="py-2 pr-3 text-ink" colSpan={2}>Total / average</td>
+                <td className="py-2 pr-3 text-right">{mask(formatLocaleNumber(totalQty, 'en-IN', { maximumFractionDigits: 4 }))}</td>
+                <td className="py-2 pr-3 text-right">{mask(formatPreciseCurrency(avg, cur))}</td>
+                <td className="py-2 text-right">{mask(formatPreciseCurrency(totalAmt, cur))}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted">
+          This is every profile together. Tap a profile above to edit, add or delete only that profile's purchases.
+        </p>
+        {pendingAdd && (
+          <button type="button" onClick={() => setPendingAdd(false)} className="text-xs text-brand-600 hover:underline">
+            Dismiss
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Shared liability details form. Used for Step 2 of the Add Liability flow
  * (`category`/`initialType` supplied, `onBack` returns to Step 1) and for the
@@ -9573,10 +9869,12 @@ function LiabilityDetailsForm({
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? '');
   const [currency, setCurrency] = useState(initial?.currency ?? 'INR');
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [loanDetails, setLoanDetails] = useState<LoanDetails>(initial?.loanDetails ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   const isCreditCard = liabilityClass === 'credit_card';
+  const isLoc = liabilityClass === 'line_of_credit';
 
   const submit = () => {
     const nextErrors: Record<string, string> = {};
@@ -9605,6 +9903,7 @@ function LiabilityDetailsForm({
         startDate: startDate || undefined,
         dueDate: dueDate || undefined,
         notes: notes || undefined,
+        loanDetails: isLoanKind(liabilityClass) && Object.keys(loanDetails).length > 0 ? loanDetails : undefined,
         updatedAt: Date.now(),
       });
     } finally {
@@ -9656,7 +9955,7 @@ function LiabilityDetailsForm({
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={isCreditCard ? 'Current Outstanding' : 'Outstanding Amount'} required>
+        <Field label={isCreditCard ? 'Current Outstanding' : isLoc ? 'Amount Drawn' : 'Outstanding Amount'} required>
           <input
             type="number"
             value={outstanding}
@@ -9671,7 +9970,7 @@ function LiabilityDetailsForm({
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={isCreditCard ? 'Minimum Due (optional)' : 'Monthly EMI (optional)'}>
+        <Field label={isCreditCard ? 'Minimum Due (optional)' : isLoc ? 'Monthly Payment (optional)' : 'Monthly EMI (optional)'}>
           <input type="number" value={emi} onChange={(e) => setEmi(e.target.value)} className={inputClass} placeholder="0" />
         </Field>
         <Field label="Interest Rate % (optional)">
@@ -9686,10 +9985,10 @@ function LiabilityDetailsForm({
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Start Date (optional)">
+        <Field label={isLoc ? 'Limit Start Date (optional)' : 'Start Date (optional)'}>
           <DateInput value={startDate} onChange={setStartDate} className={inputClass} />
         </Field>
-        <Field label={isCreditCard ? 'Due Date (optional)' : 'Maturity / Due Date (optional)'}>
+        <Field label={isCreditCard ? 'Due Date (optional)' : isLoc ? 'Limit Expiry / Review Date (optional)' : liabilityClass === 'other_liability' ? 'Due Date (optional)' : 'Maturity / Due Date (optional)'}>
           <DateInput value={dueDate} onChange={setDueDate} className={`${inputClass} ${errors.dueDate ? 'border-red-400' : ''}`} />
           {errors.dueDate && <p className="text-xs text-red-500 mt-1">{errors.dueDate}</p>}
         </Field>
@@ -9702,6 +10001,22 @@ function LiabilityDetailsForm({
           placeholder="Any additional details"
         />
       </Field>
+      {isLoanKind(liabilityClass) && (
+        <LoanInsights
+          kind={liabilityClass}
+          outstanding={Number(outstanding) || 0}
+          rate={Number(interestRate) || 0}
+          emi={Number(emi) || 0}
+          startDate={startDate || undefined}
+          dueDate={dueDate || undefined}
+          currency={currency}
+          details={loanDetails}
+          onChange={setLoanDetails}
+          onUseEmi={(v) => setEmi(String(v))}
+          onUseOutstanding={(v) => setOutstanding(String(v))}
+          onUseRate={(v) => setInterestRate(String(v))}
+        />
+      )}
       {!onClose && (
         <button
           onClick={submit}

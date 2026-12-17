@@ -482,6 +482,8 @@ export interface Asset {
   emergencyFund?: boolean;
 }
 
+import type { LoanDetails } from '../utils/loanMath';
+
 export interface Liability {
   id: string;
   name: string;
@@ -512,6 +514,8 @@ export interface Liability {
   dueDate?: string;
   /** Free-form notes. */
   notes?: string;
+  /** Extra planning details for Home / Vehicle / Personal / Education loans. */
+  loanDetails?: LoanDetails;
 }
 
 export interface FinancialProfile {

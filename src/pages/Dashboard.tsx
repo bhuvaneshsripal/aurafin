@@ -940,6 +940,32 @@ function NetWorthOverTimeCard({
     return allHistory.filter((s) => s.date >= iso);
   }, [allHistory, range]);
 
+  // 52-week and all-time high / low of net worth. They always use the full saved history, so they
+  // stay the same whichever range (3M / 6M / 1Y / All) is selected above.
+  const extremes = useMemo(() => {
+    if (allHistory.length < 2) return null;
+    const pick = (rows: Snapshot[]) => {
+      let hi = rows[0];
+      let lo = rows[0];
+      for (const r of rows) {
+        if (r.netWorth > hi.netWorth) hi = r;
+        if (r.netWorth < lo.netWorth) lo = r;
+      }
+      return { hi, lo };
+    };
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+    const cutoffIso = toIsoDate(cutoff);
+    const lastYear = allHistory.filter((s) => s.date >= cutoffIso);
+    return {
+      all: pick(allHistory),
+      year: lastYear.length > 0 ? pick(lastYear) : null,
+      // When history is shorter than a year the "52-week" range is really "since the first day".
+      yearSince: allHistory[0].date > cutoffIso ? allHistory[0].date : null,
+      current: allHistory[allHistory.length - 1].netWorth,
+    };
+  }, [allHistory]);
+
   // Chart points on a real time axis (x = the day in ms). The axis covers the chosen range
   // (3M / 6M / 1Y back from today), not just the span of the saved history, so each button
   // shows a different timeline; with less history than the range the line starts part-way
@@ -1305,9 +1331,82 @@ function NetWorthOverTimeCard({
           )}
         </div>
       )}
+      {data.length > 0 && extremes && (
+        <div className="mt-4 pt-4 border-t border-line-soft grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+          {extremes.year && (
+            <NetWorthRange
+              title="52-week range"
+              note={extremes.yearSince ? `Since ${formatDate(extremes.yearSince)}` : undefined}
+              low={extremes.year.lo}
+              high={extremes.year.hi}
+              current={extremes.current}
+              privacyMode={privacyMode}
+            />
+          )}
+          <NetWorthRange
+            title="All-time range"
+            low={extremes.all.lo}
+            high={extremes.all.hi}
+            current={extremes.current}
+            privacyMode={privacyMode}
+          />
+        </div>
+      )}
       </div>
       )}
     </Card>
+  );
+}
+
+/** Low ... High bar for the Net worth chart: where today's net worth sits between the lowest and highest saved day. */
+function NetWorthRange({
+  title,
+  note,
+  low,
+  high,
+  current,
+  privacyMode,
+}: {
+  title: string;
+  note?: string;
+  low: Snapshot;
+  high: Snapshot;
+  current: number;
+  privacyMode: boolean;
+}) {
+  const span = high.netWorth - low.netWorth;
+  const pct = span > 0 ? Math.min(100, Math.max(0, ((current - low.netWorth) / span) * 100)) : 50;
+  const atHigh = span > 0 && current >= high.netWorth;
+  const fromHigh = high.netWorth > 0 ? ((current - high.netWorth) / high.netWorth) * 100 : 0;
+  const money = (v: number) => (privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(v).replace(/\.00$/, ''));
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <p className="text-xs font-semibold text-ink">{title}</p>
+        <p className="text-[11px] text-muted truncate">
+          {note ?? (privacyMode ? '' : atHigh ? 'At a new high' : `${Math.abs(fromHigh).toFixed(1)}% below the high`)}
+        </p>
+      </div>
+      <div className="relative h-1.5 rounded-full bg-gradient-to-r from-red-400/70 via-amber-300/70 to-emerald-500/80">
+        <span
+          className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-surface shadow-sm"
+          style={{ left: `${pct}%`, borderColor: 'var(--color-ink, #0f172a)' }}
+          aria-label={`Current net worth is ${pct.toFixed(0)}% of the way from the low to the high`}
+        />
+      </div>
+      <div className="mt-2.5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted">Low</p>
+          <p className="font-numeric text-sm font-semibold text-red-500 truncate">{money(low.netWorth)}</p>
+          <p className="text-[11px] text-muted">{formatDate(low.date)}</p>
+        </div>
+        <div className="min-w-0 text-right">
+          <p className="text-[11px] text-muted">High</p>
+          <p className="font-numeric text-sm font-semibold text-emerald-600 dark:text-emerald-400 truncate">{money(high.netWorth)}</p>
+          <p className="text-[11px] text-muted">{formatDate(high.date)}</p>
+        </div>
+      </div>
+    </div>
   );
 }
 

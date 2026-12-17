@@ -233,12 +233,36 @@ export default function StockQuote() {
     return () => window.removeEventListener('keydown', onKey);
   }, [terminal]);
 
-  // A failed chart load keeps showing the skeleton and quietly retries.
+  // On a slow or dropped connection the page keeps showing its loading skeleton and quietly retries
+  // by itself (no error card, no "Try again" tap needed).
   useEffect(() => {
     if (historyState !== 'failed' || history) return;
     const id = window.setTimeout(() => void loadHistory(false), 5000);
     return () => window.clearTimeout(id);
   }, [historyState, history, loadHistory]);
+
+  useEffect(() => {
+    if (!quoteFailed || quote) return;
+    const id = window.setTimeout(() => void loadQuote(), 4000);
+    return () => window.clearTimeout(id);
+  }, [quoteFailed, quote, loadQuote]);
+
+  useEffect(() => {
+    if (detailState !== 'failed' || detail) return;
+    const id = window.setTimeout(() => void loadDetail(false), 6000);
+    return () => window.clearTimeout(id);
+  }, [detailState, detail, loadDetail]);
+
+  // The moment the network is back, fetch whatever is still missing instead of waiting for the next retry.
+  useEffect(() => {
+    const onOnline = () => {
+      void loadQuote();
+      void loadHistory(false);
+      void loadDetail(false);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [loadQuote, loadHistory, loadDetail]);
 
   const chartHeight = terminal ? Math.max(320, Math.round(window.innerHeight * 0.62)) : 300;
 
@@ -299,7 +323,6 @@ export default function StockQuote() {
   );
 
 
-  const noPriceAtAll = quoteFailed && !quote && historyState === 'failed';
 
   return (
     <div className="mx-auto max-w-[1100px]">
@@ -308,7 +331,7 @@ export default function StockQuote() {
       </button>
 
       {/* Phone: a bare top bar — back on the left; alert, save and search on the right. */}
-      {!noPriceAtAll && (
+      {(
         <div className="relative -mt-1 mb-4 flex items-center justify-between sm:hidden">
           <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="-ml-2 inline-flex h-10 w-10 items-center justify-center text-ink-2">
             <ArrowLeft size={24} />
@@ -333,21 +356,13 @@ export default function StockQuote() {
         </div>
       )}
 
-      {noPriceAtAll ? (
-        <Card>
-          <p className="text-sm font-semibold text-ink">Couldn’t get the price right now</p>
-          <p className="mt-1 text-sm text-muted">Check your connection and try again.</p>
-          <Button className="mt-4" onClick={() => { void loadQuote(); void loadHistory(false); void loadDetail(false); }}>
-            Try again
-          </Button>
-        </Card>
-      ) : (
+      {(
         <Card padding="lg" className="!rounded-none !bg-transparent !p-0 !shadow-none dark:!border-0 sm:!rounded-[20px] sm:!bg-surface sm:!p-8 sm:!shadow-card dark:sm:!border dark:sm:!bg-surface-muted">
           {/* ---------------------------------------------------------- header */}
           <header className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
               <CompanyLogo symbol={bare} name={name} market={market} size={phone ? 48 : 60} />
-              {!noPriceAtAll && (
+              {(
                 <button
                   type="button"
                   onClick={() => navigate(`/valuation?symbol=${encodeURIComponent(bare)}&ex=${market === 'US' ? 'US' : exchange}`)}
@@ -358,7 +373,7 @@ export default function StockQuote() {
                   Valuation
                 </button>
               )}
-              {!noPriceAtAll && <DividendChip symbol={bare} market={market} exchange={exchange} price={price} />}
+              {<DividendChip symbol={bare} market={market} exchange={exchange} price={price} />}
             </div>
             <div className="relative hidden items-center gap-2 sm:flex sm:gap-3">
               <button type="button" onClick={copyLink} aria-label="Copy link" className={circleBtn}>
@@ -498,11 +513,7 @@ export default function StockQuote() {
                 <AboutSection detail={detail} symbol={bare.toUpperCase()} />
               </>
             ) : (
-              <div className="rounded-2xl border border-line p-6 text-sm text-muted">
-                <p className="font-semibold text-ink">Couldn’t load the company details</p>
-                <p className="mt-1">Performance, fundamentals and financials come from a separate source that didn’t answer.</p>
-                <Button className="mt-4" variant="secondary" size="sm" onClick={() => void loadDetail(false)}>Try again</Button>
-              </div>
+              <DetailSkeleton />
             )}
           </div>
         </Card>

@@ -147,6 +147,19 @@ function crossProfileKeys(a: Asset): string[] {
   return holdingKeys(a).map((k) => k.slice(k.indexOf('|') + 1)); // drop the leading profileId
 }
 
+/** Every real (non-combined) holding of the same stock as `target`, across profiles. */
+export function sameStockHoldings(target: Asset, assets: Asset[]): Asset[] {
+  if (target.combinedFrom) {
+    const ids = new Set(target.combinedFrom.map((c) => c.id));
+    return assets.filter((a) => ids.has(a.id));
+  }
+  const keys = new Set(crossProfileKeys(target));
+  if (keys.size === 0) return [target];
+  return assets.filter(
+    (a) => a.id === target.id || (!isFullySold(a) && crossProfileKeys(a).some((k) => keys.has(k)))
+  );
+}
+
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**

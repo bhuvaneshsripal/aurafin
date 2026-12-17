@@ -28,8 +28,10 @@ import CustomSelect from '../components/CustomSelect';
 import { DateInput, inputClasses, inputClassesFit, RequiredMark } from '../components/ui';
 import { PageHeader } from '../components/ui';
 import { confirmAction } from '../store/confirmStore';
+import LoanInsights from '../components/loan/LoanInsights';
+import { emiFor, type LoanDetails, type LoanKind } from '../utils/loanMath';
 
-type CalcKey = 'xirr' | 'sip' | 'lumpsum' | 'phased' | 'cagr' | 'emi' | 'swp' | 'retirement' | 'fd';
+type CalcKey = 'xirr' | 'sip' | 'lumpsum' | 'phased' | 'cagr' | 'emi' | 'loanplanner' | 'swp' | 'retirement' | 'fd';
 
 interface CalcDef {
   key: CalcKey;
@@ -87,6 +89,12 @@ const GROUPS: CalcGroup[] = [
         key: 'emi',
         label: 'EMI Calculator',
         description: 'Monthly instalment, total interest, and principal breakup.',
+        icon: Landmark,
+      },
+      {
+        key: 'loanplanner',
+        label: 'Loan Planner',
+        description: 'Home, vehicle, personal and education loans: payoff date, prepayment savings, tax benefits and more.',
         icon: Landmark,
       },
     ],
@@ -166,6 +174,7 @@ export default function Calculators() {
         {active === 'phased' && <PhasedCalculator />}
         {active === 'cagr' && <CagrCalculator />}
         {active === 'emi' && <EmiCalculator />}
+        {active === 'loanplanner' && <LoanPlannerCalculator />}
         {active === 'swp' && <SwpCalculator />}
         {active === 'retirement' && <RetirementCalculator />}
         {active === 'fd' && <FdCalculator />}
@@ -746,6 +755,84 @@ function EmiCalculator() {
       }
       chartData={chartData}
     />
+  );
+}
+
+const PLANNER_TYPES: { key: LoanKind; label: string; amount: string; rate: string; years: string }[] = [
+  { key: 'home_loan', label: 'Home Loan', amount: '5000000', rate: '8.5', years: '20' },
+  { key: 'car_loan', label: 'Vehicle Loan', amount: '800000', rate: '9', years: '5' },
+  { key: 'personal_loan', label: 'Personal Loan', amount: '300000', rate: '13', years: '3' },
+  { key: 'education_loan', label: 'Education Loan', amount: '1500000', rate: '10', years: '7' },
+  { key: 'gold_loan', label: 'Gold Loan', amount: '300000', rate: '11', years: '1' },
+  { key: 'business_loan', label: 'Business Loan', amount: '1000000', rate: '14', years: '5' },
+  { key: 'friends_family', label: 'Friends / Family', amount: '100000', rate: '12', years: '1' },
+  { key: 'credit_card', label: 'Credit Card', amount: '100000', rate: '42', years: '1' },
+  { key: 'line_of_credit', label: 'Line of Credit', amount: '200000', rate: '12', years: '1' },
+  { key: 'other_liability', label: 'Other Liability', amount: '100000', rate: '0', years: '1' },
+];
+
+function LoanPlannerCalculator() {
+  const [kind, setKind] = useState<LoanKind>('home_loan');
+  const preset = PLANNER_TYPES.find((t) => t.key === kind)!;
+  const [amount, setAmount] = useState(preset.amount);
+  const [rate, setRate] = useState(preset.rate);
+  const [years, setYears] = useState(preset.years);
+  const [details, setDetails] = useState<LoanDetails>({ taxSlab: 30 });
+
+  const pick = (k: LoanKind) => {
+    const t = PLANNER_TYPES.find((x) => x.key === k)!;
+    setKind(k);
+    setAmount(t.amount);
+    setRate(t.rate);
+    setYears(t.years);
+    setDetails(k === 'education_loan' ? { courseMonths: 24, taxSlab: 30 } : { taxSlab: 30 });
+  };
+
+  const months = Math.round((Number(years) || 0) * 12);
+  const emi = emiFor(Number(amount) || 0, Number(rate) || 0, months);
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {PLANNER_TYPES.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => pick(t.key)}
+            className={`rounded-xl border px-3 py-2.5 text-sm font-medium text-left transition-colors ${
+              kind === t.key ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-900/30 text-ink' : 'border-line bg-surface text-muted hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="bg-surface rounded-2xl border border-line p-6 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Loan Amount" required>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Interest Rate (% p.a.)" required>
+            <input type="number" value={rate} onChange={(e) => setRate(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Tenure (Years)" required>
+            <input type="number" value={years} onChange={(e) => setYears(e.target.value)} className={inputClass} />
+          </Field>
+        </div>
+        <p className="text-sm text-muted">
+          {kind === 'credit_card' || kind === 'line_of_credit' ? 'Monthly payment to clear it' : 'Monthly EMI'}: <span className="font-semibold text-brand-600 dark:text-brand-300">{formatCurrency(Math.round(emi))}</span>
+        </p>
+        <LoanInsights
+          kind={kind}
+          outstanding={Number(amount) || 0}
+          rate={Number(rate) || 0}
+          emi={kind === 'credit_card' || kind === 'line_of_credit' ? undefined : emi}
+          currency="INR"
+          details={{ tenureMonths: months, ...details }}
+          onChange={setDetails}
+        />
+      </div>
+    </div>
   );
 }
 
