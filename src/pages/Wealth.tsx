@@ -96,7 +96,7 @@ import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
-import { combineAcrossProfiles, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
+import { combineAcrossProfiles, crossProfileKeys, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
 import LoadingDots from '../components/LoadingDots';
@@ -1569,6 +1569,36 @@ function AssetsTab({
     const live = viewAssets.find((x) => x.id === viewingAsset.id);
     return !!live && isFullySold(live);
   })();
+  // Switching profile (sidebar switcher) while a holding is open: re-point Holding details at that same
+  // stock in the newly selected profile (or the combined row for "All profiles"), so quantity, average,
+  // invested and returns follow the profile. If that profile doesn't hold it, return to the list.
+  const prevProfileRef = useRef(activeProfileId);
+  useEffect(() => {
+    if (prevProfileRef.current === activeProfileId) return;
+    prevProfileRef.current = activeProfileId;
+    if (!viewingAsset) return;
+    const sameId = viewAssets.find((x) => x.id === viewingAsset.id);
+    const sources = viewingAsset.combinedFrom
+      ? allAssets.filter((a) => viewingAsset.combinedFrom!.some((c) => c.id === a.id))
+      : [viewingAsset];
+    const keys = new Set(sources.flatMap((a) => crossProfileKeys(a)));
+    const match =
+      sameId ??
+      (keys.size > 0
+        ? viewAssets.find((x) => !isFullySold(x) && crossProfileKeys(x).some((k) => keys.has(k)))
+        : undefined);
+    if (match) {
+      setViewingAsset(match);
+      return;
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setDetailClosing(false);
+    setListReturning(true);
+    setViewingAsset(null);
+  }, [activeProfileId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!viewingFullySold) return;
     if (closeTimerRef.current) {
@@ -6847,7 +6877,7 @@ function AssetDetailsForm({
         },
       ];
     }
-    return WEIGHT_TRACKED_CLASSES.has(startClass) ? [{ id: newId(), date: initial ? undefined : toIsoDate(), grams: '', amount: '' }] : [];
+    return WEIGHT_TRACKED_CLASSES.has(startClass) ? [{ id: newId(), date: toIsoDate(), grams: '', amount: '' }] : [];
   });
   const isWeightTracked = WEIGHT_TRACKED_CLASSES.has(assetClass);
 
@@ -6883,7 +6913,7 @@ function AssetDetailsForm({
         },
       ];
     }
-    return isUnitTrackedClass(startClass) ? [{ id: newId(), date: initial ? undefined : toIsoDate(), quantity: '', price: '' }] : [];
+    return isUnitTrackedClass(startClass) ? [{ id: newId(), date: toIsoDate(), quantity: '', price: '' }] : [];
   });
   const isUnitTracked = isUnitTrackedClass(assetClass);
   const totalShareQty = Math.round(
@@ -9772,7 +9802,7 @@ function ProfileScopedAssetEdit({
   return (
     <div className="space-y-5">
       {header}
-      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-6 max-w-[860px] space-y-4">
+      <div className="max-w-[860px] space-y-4">
         {pendingAdd && (
           <p className="text-sm rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200/70 dark:border-amber-700/40 px-3 py-2 text-ink-2">
             Pick a profile above to add this purchase to.

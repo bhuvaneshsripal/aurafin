@@ -143,7 +143,7 @@ export function mergeHoldings(primary: Asset, others: Asset[]): Asset {
 }
 
 /** Identity keys of a holding WITHOUT the profile: the same stock in two profiles shares these. */
-function crossProfileKeys(a: Asset): string[] {
+export function crossProfileKeys(a: Asset): string[] {
   return holdingKeys(a).map((k) => k.slice(k.indexOf('|') + 1)); // drop the leading profileId
 }
 
