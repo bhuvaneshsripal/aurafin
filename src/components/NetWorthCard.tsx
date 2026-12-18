@@ -71,7 +71,10 @@ export default function NetWorthCard(props: NetWorthCardProps) {
   const hasPeriod = (k: Period) => (k === '1D' ? !!dayChange : !!periods?.find((x) => x.key === k));
 
   const pnlTone = loading || pnlNeutral || privacyMode ? 'text-ink' : pnlPositive ? 'text-positive' : 'text-negative';
-  const label = 'Net worth';
+  // Arrow open ("include sold"): only the realized profit / loss is shown, as the main figure.
+  const label = includeSold ? 'Realized profit / loss' : 'Net worth';
+  const bigValue = includeSold ? pnl : netWorth;
+  const bigTone = includeSold ? pnlTone : 'text-ink';
 
   const periodSwitcher = !loading && !includeSold && (
     <div role="group" aria-label="Change period" className="flex items-center gap-0.5 rounded-full bg-surface-hover p-0.5">
@@ -132,26 +135,28 @@ export default function NetWorthCard(props: NetWorthCardProps) {
             </span>
             {periodSwitcher}
           </div>
-          <div className="mt-2 font-numeric text-[44px] leading-[50px] font-semibold tracking-[-0.02em] text-ink">
-            {loading ? <LoadingDots /> : emptyHint ?? netWorth}
+          <div className={`mt-2 font-numeric text-[44px] leading-[50px] font-semibold tracking-[-0.02em] ${bigTone}`}>
+            {loading ? <LoadingDots /> : includeSold ? bigValue : emptyHint ?? bigValue}
           </div>
           <div className="mt-2 min-h-[30px]">{changeChip}</div>
         </div>
-        <dl className={`grid shrink-0 ${includeSold ? 'grid-cols-2' : 'grid-cols-3'} divide-x divide-line-soft self-center`}>
+        <dl className={`grid shrink-0 ${includeSold ? 'grid-cols-1' : 'grid-cols-3'} divide-x divide-line-soft self-center`}>
           {!includeSold && (
             <div className="px-8 first:pl-0">
               <dt className="text-[13px] text-muted">Total invested</dt>
               <dd className="mt-1 font-numeric text-[24px] font-semibold text-ink whitespace-nowrap">{loading ? <LoadingDots /> : invested}</dd>
             </div>
           )}
-          <div className={includeSold ? 'px-8 first:pl-0' : 'px-8'}>
-            <dt className="text-[13px] text-muted">{includeSold ? 'Realized profit / loss' : 'Profit / loss'}</dt>
-            <dd className={`mt-1 font-numeric text-[24px] font-semibold whitespace-nowrap ${pnlTone}`}>
-              {loading ? <LoadingDots /> : pnl}
-              {!loading && !includeSold && pnlPercent && <span className="ml-2 text-[14px] font-medium">{pnlPercent}</span>}
-            </dd>
-          </div>
-          <div className="px-8 pr-0">
+          {!includeSold && (
+            <div className="px-8">
+              <dt className="text-[13px] text-muted">Profit / loss</dt>
+              <dd className={`mt-1 font-numeric text-[24px] font-semibold whitespace-nowrap ${pnlTone}`}>
+                {loading ? <LoadingDots /> : pnl}
+                {!loading && pnlPercent && <span className="ml-2 text-[14px] font-medium">{pnlPercent}</span>}
+              </dd>
+            </div>
+          )}
+          <div className={includeSold ? 'px-8 pr-0' : 'px-8 pr-0'}>
             <dt className="text-[13px] text-muted">{xirrLabel ?? 'XIRR'}</dt>
             <dd className={`mt-1 font-numeric text-[24px] font-semibold whitespace-nowrap ${xirrTone}`}>
               {loading ? <LoadingDots /> : xirr}
@@ -204,8 +209,8 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         )}
       </div>
 
-      <div className="mt-2 font-numeric text-[38px] leading-[44px] font-semibold tracking-[-0.02em] text-ink animate-value-in">
-        {loading ? <LoadingDots /> : emptyHint ?? netWorth}
+      <div className={`mt-2 font-numeric text-[38px] leading-[44px] font-semibold tracking-[-0.02em] animate-value-in ${bigTone}`}>
+        {loading ? <LoadingDots /> : includeSold ? bigValue : emptyHint ?? bigValue}
       </div>
 
       {!loading && !includeSold && shown && (
@@ -222,14 +227,14 @@ export default function NetWorthCard(props: NetWorthCardProps) {
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-line-soft pt-5">
-        <div className="min-w-0">
-          <p className="text-[12px] text-muted">{includeSold ? 'Realized profit / loss' : 'Total invested'}</p>
-          <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${includeSold ? pnlTone : 'text-ink'}`}>
-            {loading ? <LoadingDots /> : includeSold ? pnl : invested}
-          </p>
-        </div>
-        {!includeSold && (
+      {!includeSold && (
+        <div className="mt-5 grid grid-cols-2 gap-4 border-t border-line-soft pt-5">
+          <div className="min-w-0">
+            <p className="text-[12px] text-muted">Total invested</p>
+            <p className="mt-0.5 font-numeric text-[17px] font-semibold truncate text-ink">
+              {loading ? <LoadingDots /> : invested}
+            </p>
+          </div>
           <div className="min-w-0 border-l border-line-soft pl-4">
             <p className="text-[12px] text-muted">Profit / loss</p>
             <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${pnlTone}`}>
@@ -237,8 +242,8 @@ export default function NetWorthCard(props: NetWorthCardProps) {
               {!loading && pnlPercent && <span className="ml-1.5 text-[12.5px] font-medium">{pnlPercent}</span>}
             </p>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {!includeSold && (
         <p className="mt-5 border-t border-line-soft pt-4 text-[12.5px] text-muted">
           XIRR <b className="font-semibold text-ink">{loading ? <LoadingDots /> : xirr}</b>

@@ -1390,6 +1390,40 @@ function ProfilesTab() {
     allGoals.filter((g) => !g.profileId).length +
     allTransactions.filter((t) => !t.profileId).length;
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [showOrphans, setShowOrphans] = useState(false);
+
+  // Exactly which records are unassigned, grouped by kind, so the person can see what "Claim this data" will move.
+  const inr = (n: number) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+  const orphanGroups: { label: string; rows: { key: string; title: string; detail: string }[] }[] = [
+    {
+      label: 'Assets',
+      rows: allAssets
+        .filter((a) => !a.profileId)
+        .map((a) => ({ key: a.id, title: a.name || 'Unnamed asset', detail: inr(a.value) })),
+    },
+    {
+      label: 'Liabilities',
+      rows: allLiabilities
+        .filter((l) => !l.profileId)
+        .map((l) => ({ key: l.id, title: l.name || 'Unnamed liability', detail: '' })),
+    },
+    {
+      label: 'Goals',
+      rows: allGoals
+        .filter((g) => !g.profileId)
+        .map((g) => ({ key: g.id, title: g.name || 'Unnamed goal', detail: `Target ${inr(g.targetAmount)}` })),
+    },
+    {
+      label: 'Transactions',
+      rows: allTransactions
+        .filter((t) => !t.profileId)
+        .map((t) => ({
+          key: t.id,
+          title: `${t.category || 'Uncategorised'} (${t.type})`,
+          detail: `${t.date ? t.date + ' · ' : ''}${inr(t.amount)}`,
+        })),
+    },
+  ].filter((g) => g.rows.length > 0);
 
   const handleClaimOrphanData = async (profileId: string) => {
     if (!user) return;
@@ -1551,13 +1585,43 @@ function ProfilesTab() {
         </p>
 
         {orphanCount > 0 && (
-          <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl px-4 py-3 mb-4">
-            <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-            <p className="text-xs text-amber-700 dark:text-amber-300">
-              {orphanCount} item{orphanCount === 1 ? '' : 's'} of your data isn't assigned to any profile yet, so it
-              only shows up in "All Profiles", not under a specific one. Use "Claim this data" on the profile it
-              belongs to below.
-            </p>
+          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl px-4 py-3 mb-4">
+            <div className="flex items-start gap-2">
+              <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  {orphanCount} item{orphanCount === 1 ? '' : 's'} of your data isn't assigned to any profile yet, so it
+                  only shows up in "All Profiles", not under a specific one. Use "Claim this data" on the profile it
+                  belongs to below.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowOrphans((v) => !v)}
+                  className="mt-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 underline underline-offset-2"
+                >
+                  {showOrphans ? 'Hide items' : 'Show which items'}
+                </button>
+                {showOrphans && (
+                  <div className="mt-3 space-y-3">
+                    {orphanGroups.map((g) => (
+                      <div key={g.label}>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200 mb-1">
+                          {g.label} ({g.rows.length})
+                        </p>
+                        <ul className="rounded-lg bg-white/60 dark:bg-black/20 divide-y divide-amber-200/70 dark:divide-amber-900/40">
+                          {g.rows.map((r) => (
+                            <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-100">
+                              <span className="truncate">{r.title}</span>
+                              {r.detail && <span className="shrink-0 tabular-nums opacity-80">{r.detail}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 

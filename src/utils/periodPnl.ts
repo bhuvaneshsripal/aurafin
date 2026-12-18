@@ -138,3 +138,59 @@ export function computePeriodPnl(
   if (!any) return null;
   return { pnl: Math.round(pnl), percent: base > 0 ? (pnl / base) * 100 : 0, trend: [] };
 }
+
+/** One holding's profit / loss over a span, plus how many trading days the span really had. */
+export interface HoldingPeriodResult {
+  pnl: number;
+  /** Return on what was held at the start plus anything bought during the span. */
+  percent: number;
+  startIso: string;
+  startPrice: number;
+  /** Trading sessions after the start day (weekends / holidays are not counted). */
+  tradingDays: number;
+}
+
+/**
+ * Same maths as computePeriodPnl, but for one holding, so a list can show each stock on its own.
+ * Returns null when the history is not loaded yet, there is no live price, or nothing was held in the span.
+ */
+export function holdingPeriodPnl(
+  h: HoldingPnl,
+  r: PeriodKey,
+  priceNow: (h: HoldingPnl) => number | undefined
+): HoldingPeriodResult | null {
+  if (h.kind !== 'lot') return null;
+  const start = cachedStart(h, r);
+  const s = symbolInfo(h);
+  if (!start || !s) return null;
+  const buys = h.buyLots.filter((l) => !!l.date && l.date > start.iso);
+  const sells = h.sales.filter((x) => !!x.date && x.date > start.iso);
+  const boughtQty = buys.reduce((n, l) => n + l.qty, 0);
+  const soldQty = sells.reduce((n, x) => n + x.quantity, 0);
+  const boughtAmt = buys.reduce((n, l) => n + l.amount, 0);
+  const soldAmt = sells.reduce((n, x) => n + x.saleValue, 0);
+  const now = priceNow(h);
+  if (h.remainingQty > 0 && now === undefined) return null;
+  const qtyStart = Math.max(0, h.remainingQty - boughtQty + soldQty);
+  if (qtyStart === 0 && boughtQty === 0) return null;
+  const pnl = h.remainingQty * (now ?? 0) - qtyStart * start.price - boughtAmt + soldAmt;
+  const base = qtyStart * start.price + boughtAmt;
+  const hit = cache.get(keyOf(s.symbol, s.market, s.exchange, RANGE_FOR[r]));
+  const tradingDays = Math.max(1, (hit?.v ?? []).filter((p) => toIsoDate(new Date(p[0])) > start.iso).length);
+  return { pnl, percent: base > 0 ? (pnl / base) * 100 : 0, startIso: start.iso, startPrice: start.price, tradingDays };
+}
+
+/** Daily closes (oldest first) for the 1-week view, with the start-of-week day first. Empty until history loads. */
+export function weekDailySeries(h: HoldingPnl): { iso: string; close: number }[] {
+  const s = symbolInfo(h);
+  const start = cachedStart(h, '1W');
+  if (!s || !start) return [];
+  const hit = cache.get(keyOf(s.symbol, s.market, s.exchange, RANGE_FOR['1W']));
+  if (!hit) return [];
+  const out = [{ iso: start.iso, close: start.price }];
+  for (const p of hit.v) {
+    const iso = toIsoDate(new Date(p[0]));
+    if (iso > start.iso) out.push({ iso, close: p[1] });
+  }
+  return out;
+}

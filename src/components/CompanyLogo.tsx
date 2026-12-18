@@ -65,7 +65,16 @@ export default function CompanyLogo({ symbol, name, market = 'IN', isin, size = 
       setStage(1);
     };
     window.addEventListener('online', restart);
-    return () => window.removeEventListener('online', restart);
+    // A miss is often a busy upstream: ask again when the app is brought back into view (at most every 60s).
+    const gaveUpAt = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - gaveUpAt > 60_000) restart();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', restart);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [stage, onlineBase]);
 
   const onError = () => {
@@ -84,12 +93,12 @@ export default function CompanyLogo({ symbol, name, market = 'IN', isin, size = 
 
   return (
     <span
-      className="relative shrink-0 inline-flex items-center justify-center rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white"
+      className="relative shrink-0 inline-flex items-center justify-center rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
       style={{ width: size, height: size, backgroundColor: fit?.bg }}
     >
       {!loaded && !fit && (
         stage === 2 ? (
-          <Building2 size={Math.round(size * 0.5)} className="text-slate-300 dark:text-slate-600" aria-hidden />
+          <Building2 size={Math.round(size * 0.5)} className="text-slate-400 dark:text-slate-500" aria-hidden />
         ) : (
           <span className="absolute inset-0 animate-pulse bg-slate-100 dark:bg-slate-800" aria-hidden />
         )

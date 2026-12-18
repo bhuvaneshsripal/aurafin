@@ -196,6 +196,8 @@ const Trades = lazyWithRetry(() => import('./Trades'));
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useUrlRestore } from '../hooks/useUrlRestore';
 import { useBackState } from '../hooks/useBackState';
+import WeeklyAvg from './WeeklyAvg';
+import { computeBookDayChange } from '../utils/dayChange';
 import { toast } from '../store/toastStore';
 import {
   LivePreview,
@@ -213,7 +215,7 @@ import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, y
 import { inToast } from '../utils/toastGuard';
 import { confirmAction } from '../store/confirmStore';
 
-type Tab = 'assets' | 'liabilities' | 'performs' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
+type Tab = 'assets' | 'liabilities' | 'performs' | 'weekly' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
 const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'pnlPct', 'alloc', 'dayChange'] as const;
 type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'pnlPct' | 'alloc' | 'dayChange';
 type EntryType = 'asset' | 'liability';
@@ -345,12 +347,12 @@ export default function Wealth() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
+  const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
   const [startCategoryKey, setStartCategoryKey] = useState<string | undefined>();
 
   // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
   // page slides in from the side it lives on (same feel as the Watchlist tabs).
-  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
+  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
   const swipeRootRef = useRef<HTMLDivElement>(null);
   const tabSlide = useRef<{ tab: Tab; idx: number; dir: 'next' | 'prev'; animate: boolean }>({
     tab,
@@ -457,6 +459,7 @@ export default function Wealth() {
         <LiabilitiesTab tab={tab} setTab={setTab} onAdd={() => openAdd('liability')} />
       )}
       {tab === 'performs' && <PerformsTab tab={tab} setTab={setTab} />}
+      {tab === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={tab} setTab={setTab} />} />}
       {tab === 'trades' && (
         <Suspense fallback={<PageSkeleton />}>
           <Trades tabNav={<TabNav tab={tab} setTab={setTab} />} />
@@ -1031,6 +1034,7 @@ function TabNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         { key: 'assets', label: 'Assets' },
         { key: 'liabilities', label: 'Liabilities' },
         { key: 'performs', label: 'Performance' },
+        { key: 'weekly', label: 'Weekly AVG' },
         { key: 'trades', label: 'Trades' },
         { key: 'networth', label: 'Net worth' },
         { key: 'allocation', label: 'Allocation' },
@@ -2523,17 +2527,13 @@ function AssetsTab({
     // holding you bought today at a gain doesn't inflate "how much did my
     // *existing* portfolio move today". Only holdings with a known previous
     // close (i.e. actual live symbol quotes) contribute.
-    const rowsWithDayChange = countedRows.filter((r) => r.dayChangePerUnit !== undefined);
-    const has1dData = rowsWithDayChange.length > 0;
-    const total1dAbs = rowsWithDayChange.reduce(
-      (s, r) => s + r.dayChangePerUnit! * (r.asset.quantity ?? 0),
-      0
+    // Same function the Overview's Net worth card uses, so the two screens always agree.
+    const bookDay = computeBookDayChange(
+      filtered, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive, resolveOnce
     );
-    const prev1dTotalValue = rowsWithDayChange.reduce(
-      (s, r) => s + (r.previousClose ?? 0) * (r.asset.quantity ?? 0),
-      0
-    );
-    const total1dPercent = prev1dTotalValue > 0 ? (total1dAbs / prev1dTotalValue) * 100 : 0;
+    const has1dData = bookDay !== null;
+    const total1dAbs = bookDay?.amount ?? 0;
+    const total1dPercent = bookDay?.percent ?? 0;
 
     const sortedRows =
       sortKey === 'manual'

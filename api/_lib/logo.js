@@ -28,7 +28,7 @@ const AMC_DOMAINS = [
   [/INVESCO/, 'invescomutualfund.com'],
   [/QUANTUM/, 'quantumamc.com'],
   [/EDELWEISS|BHARAT ?22|^EBBETF|^EBANKNIFTY|^BHARATBOND/, 'edelweissmf.com'],
-  [/ZERODHA|^LIQUIDCASE|^GOLDCASE|^SILVERCASE/, 'zerodhafundhouse.com'],
+  [/ZERODHA|[A-Z]CASE$|^LIQUIDCASE|^GOLDCASE|^SILVERCASE/, 'zerodhafundhouse.com'],
   [/GROWW/, 'growwmf.com'],
   [/BANDHAN|IDFC/, 'bandhanmf.com'],
   [/FRANKLIN|TEMPLETON/, 'franklintempletonindia.com'],
@@ -52,6 +52,18 @@ const AMC_DOMAINS = [
   [/\bITI\b/, 'itiamc.com'],
   [/SHRIRAM/, 'shriramamc.in'],
 ];
+// Tried after the fund house's own site when that one has no usable icon.
+const AMC_BACKUP = {
+  'hdfcfund.com': ['hdfcbank.com'],
+  'zerodhafundhouse.com': ['zerodha.com'],
+  'mf.nipponindiaim.com': ['nipponindiaim.com'],
+  'icicipruamc.com': ['icicipruamc.com', 'icicibank.com'],
+  'sbimf.com': ['sbi.co.in'],
+  'kotakmf.com': ['kotak.com'],
+  'axismf.com': ['axisbank.com'],
+  'tatamutualfund.com': ['tata.com'],
+  'licmf.com': ['licindia.in'],
+};
 function amcDomainFor(base, name) {
   const nm = String(name ?? '').toUpperCase();
   const hay = `${base} ${nm}`;
@@ -190,14 +202,22 @@ export async function resolveLogo(rawSymbol, market = 'IN', knownIsin, trace, na
 
   // 2) Fallback: the logo published for the company's own website. An ETF
   //    has none, so its fund house (Kotak, HDFC, Nippon…) is used instead.
-  let domain = domainCache.get(key);
-  if (!domain) {
-    domain = market === 'IN' ? amcDomainFor(base, name) : null;
-    if (!domain) domain = await findDomain(raw, market);
-    if (domain) domainCache.set(key, domain);
+  let domains = domainCache.get(key);
+  if (!domains) {
+    const amc = market === 'IN' ? amcDomainFor(base, name) : null;
+    const found = amc ? [amc, ...(AMC_BACKUP[amc] ?? [])] : [await findDomain(raw, market)].filter(Boolean);
+    domains = [...new Set(found)];
+    if (domains.length) domainCache.set(key, domains);
   }
-  trace?.push({ step: 'website', domain: domain ?? null });
-  if (!domain) return null;
+  trace?.push({ step: 'website', domain: domains.join(',') || null });
+  for (const domain of domains) {
+    const got = await iconForDomain(domain);
+    if (got) return got;
+  }
+  return null;
+}
+
+function iconForDomain(domain) {
   return firstByPriority([
     () => fetchImage(`https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${domain}&size=128`, 200),
     () => fetchImage(`https://www.google.com/s2/favicons?domain=${domain}&sz=128`, 200),

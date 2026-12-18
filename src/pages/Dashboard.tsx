@@ -3,6 +3,7 @@ import { usePinnedTooltip, isTouchDevice } from '../hooks/usePinnedTooltip';
 import PinnedChartTooltip from '../components/PinnedChartTooltip';
 import { isFullySold, computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioXirr, MIN_XIRR_DAYS } from '../utils/portfolioXirr';
+import { computeBookDayChange } from '../utils/dayChange';
 import { PERIOD_KEYS, computePeriodPnl, loadStartPrices, type PeriodKey } from '../utils/periodPnl';
 import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
@@ -34,7 +35,7 @@ import { useGoalsStore } from '../store/goalsStore';
 import LoadingDots from '../components/LoadingDots';
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import { buildProfileHistory } from '../utils/profileHistory';
-import { useLivePricesStore, resolvePreviousClose } from '../store/livePricesStore';
+import { useLivePricesStore } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
 import NetWorthCard from '../components/NetWorthCard';
 import { useUiStore } from '../store/uiStore';
@@ -250,23 +251,11 @@ export default function Dashboard() {
   // (pinned to 0 between 8:00 and market open, like the Wealth page, so yesterday's move never lingers).
   const previousCloses = useLivePricesStore((s) => s.previousCloses);
   const dayChangeResetActive = useDayChangeResetWindow();
-  const dayChange = useMemo(() => {
-    let total = 0;
-    let any = false;
-    for (const a of profileAssets) {
-      if (a.currency !== 'INR' || isFullySold(a) || !a.symbol || !a.quantity) continue;
-      const price = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).currentPrice;
-      const prev = resolvePreviousClose(a.symbol, previousCloses);
-      if (price === undefined || prev === undefined) continue;
-      any = true;
-      total += a.quantity * (price - prev);
-    }
-    if (!any) return null;
-    if (dayChangeResetActive) total = 0;
-    total = Math.round(total);
-    const base = netWorth - total;
-    return { amount: total, percent: base > 0 ? (total / base) * 100 : 0 };
-  }, [profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive, netWorth]);
+  // Same function the Assets tab uses for "1D returns", so both screens always show the same figure.
+  const dayChange = useMemo(
+    () => computeBookDayChange(profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive),
+    [profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive]
+  );
 
   // Line under the Net worth number: last 30 saved days ending at the live value.
   // Snapshots cover the whole household, so the line is hidden when one profile is selected.
