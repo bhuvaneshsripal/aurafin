@@ -146,3 +146,21 @@ extra setup (no SMTP, no new secrets) and works whether or not the digest email 
   the latest close; mutual funds, SIPs, gold and deposits are as of the last visit to the app.
 - Test it now: call `APP_URL/api/push/send?digest=1&force=1` with `Authorization: Bearer <CRON_SECRET>`.
   The JSON reply has a `snapshots` section (`saved`, `skipped`, `errors`).
+
+
+## Make alerts arrive on time (recommended)
+GitHub's free scheduler is often 10 to 30 minutes late (it is not a real clock), and that is the main reason
+alerts "come late". The server itself sends the moment it is called, so use a proper timer to call it:
+
+1. Make a free account at https://cron-job.org and create a cron job.
+2. URL: `APP_URL/api/push/send` (for example `https://aurafin-five.vercel.app/api/push/send`).
+3. Schedule: every 1 minute (or every 2), and set the time zone to Asia/Kolkata.
+4. Advanced > Headers: add `Authorization` = `Bearer <CRON_SECRET>` (the same value as on Vercel).
+5. Save. Keep the GitHub workflow as a backup; alerts are sent once a day each, so two callers never double up.
+
+## Works for a long time after one registration
+Register once with "Register this phone & send a test". After that the phone keeps itself registered:
+it re-checks every time the app opens, and the service worker renews the address by itself if the browser
+rotates it. You only have to register again if you switched Alerts **off** (the toggle at the top), signed out,
+cleared the site data, or revoked the Notifications permission. Android Chrome also removes permissions from
+sites you have not opened for a few weeks, so open Aurafin now and then.

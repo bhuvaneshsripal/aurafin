@@ -30,6 +30,11 @@ function keyToBytes(base64Url: string): Uint8Array<ArrayBuffer> | null {
 
 let VAPID_KEY_BYTES = keyToBytes(VAPID_PUBLIC_KEY);
 let serverKeyLoaded: Promise<void> | null = null;
+/** True only once the key really came from the server. Until then VAPID_KEY_BYTES is just the build-time
+ *  fallback, which can differ from the key the server signs with, so it must never be used to throw away
+ *  a subscription that already works (that was what silently broke alerts after a day: one app open on a
+ *  slow / offline network swapped a good subscription for one the server could not reach). */
+let serverKeyConfirmed = false;
 
 /** Takes the public key from the server (derived there from the private key), so the phone always
  *  subscribes with the key the server signs with. The build-time VITE_VAPID_PUBLIC_KEY is only a fallback. */
@@ -38,7 +43,10 @@ export function loadServerKey(): Promise<void> {
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => {
       const bytes = keyToBytes(String(j?.publicKey ?? ''));
-      if (bytes) VAPID_KEY_BYTES = bytes;
+      if (bytes) {
+        VAPID_KEY_BYTES = bytes;
+        serverKeyConfirmed = true;
+      }
     })
     .catch(() => { serverKeyLoaded = null; /* offline / no API (dev): keep the fallback, retry next time */ });
   return serverKeyLoaded;
@@ -81,6 +89,9 @@ export const pushSupported = () =>
 /** Subscribes, first dropping an old subscription made with a different VAPID key (the push service rejects those). */
 async function freshSubscription(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
   let sub = await reg.pushManager.getSubscription();
+  // Existing subscription + the server's key not known yet: keep it as it is. It is replaced only when we can
+  // be sure (the server's own key) that it was made with a different key.
+  if (sub && !serverKeyConfirmed) return sub;
   if (sub) {
     const cur = sub.options?.applicationServerKey;
     const same = cur && VAPID_KEY_BYTES && cur.byteLength === VAPID_KEY_BYTES.length && new Uint8Array(cur).every((b, i) => b === VAPID_KEY_BYTES![i]);

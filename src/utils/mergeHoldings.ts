@@ -269,6 +269,8 @@ function buildCombined(members: Asset[]): Asset | null {
     isin: lead.isin || members.find((m) => m.isin)?.isin,
     profileId: undefined,
     institution: undefined,
+    // Known / Unknown: if any profile still has it as Unknown, the combined row shows Unknown.
+    boughtWithoutAnalysis: members.some((m) => m.boughtWithoutAnalysis === true) ? true : lead.boughtWithoutAnalysis,
     shareLots,
     saleLots: undefined,
     quantity,

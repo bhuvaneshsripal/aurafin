@@ -349,6 +349,10 @@ export default function Wealth() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
   const [startCategoryKey, setStartCategoryKey] = useState<string | undefined>();
+  // A holding opened from the Performance tab keeps the URL on ?tab=performs. Its details page is drawn by
+  // AssetsTab, and once it is closed (Back / arrow) the Performance tab itself is shown again, not the Assets list.
+  const [perfDismissedKey, setPerfDismissedKey] = useState<string | null>(null);
+  const openedFromPerforms = tab === 'performs' && !!(location.state as { fromPerforms?: boolean } | null)?.fromPerforms && perfDismissedKey !== location.key;
 
   // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
   // page slides in from the side it lives on (same feel as the Watchlist tabs).
@@ -452,13 +456,18 @@ export default function Wealth() {
   return (
     <div ref={swipeRootRef} className="min-h-[calc(100dvh-15rem)]">
     <div key={tab} className={`space-y-4 ${tabSlideCls}`}>
-      {tab === 'assets' && (
-        <AssetsTab tab={tab} setTab={setTab} onAdd={handleAddAsset} />
+      {(tab === 'assets' || openedFromPerforms) && (
+        <AssetsTab
+          tab={tab}
+          setTab={setTab}
+          onAdd={handleAddAsset}
+          onHoldingClosed={openedFromPerforms ? () => setPerfDismissedKey(location.key) : undefined}
+        />
       )}
       {tab === 'liabilities' && (
         <LiabilitiesTab tab={tab} setTab={setTab} onAdd={() => openAdd('liability')} />
       )}
-      {tab === 'performs' && <PerformsTab tab={tab} setTab={setTab} />}
+      {tab === 'performs' && !openedFromPerforms && <PerformsTab tab={tab} setTab={setTab} />}
       {tab === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={tab} setTab={setTab} />} />}
       {tab === 'trades' && (
         <Suspense fallback={<PageSkeleton />}>
@@ -1283,10 +1292,13 @@ function AssetsTab({
   tab,
   setTab,
   onAdd,
+  onHoldingClosed,
 }: {
   tab: Tab;
   setTab: (t: Tab) => void;
   onAdd: () => void;
+  /** Set when this tab is only hosting a holding opened from the Performance tab: called once it is closed. */
+  onHoldingClosed?: () => void;
 }) {
   const allAssets = useAssetsStore((s) => s.assets);
   const householdProfiles = useHouseholdProfilesStore((s) => s.profiles);
@@ -1511,6 +1523,17 @@ function AssetsTab({
   };
   useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); }, []);
   useModalBackClose(!!viewingAsset, closeViewing);
+  // Opened from the Performance tab: when the holding is closed (and no edit screen took over), hand back to Performance.
+  const hostedHoldingSeenRef = useRef(false);
+  useEffect(() => {
+    if (!onHoldingClosed) return;
+    if (viewingAsset || modalOpen) {
+      hostedHoldingSeenRef.current = true;
+      return;
+    }
+    if (hostedHoldingSeenRef.current) onHoldingClosed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewingAsset, modalOpen]);
   // Remembers where the list was scrolled to right before opening a
   // holding, so coming back (via the detail page's Back button or the
   // phone/PWA back gesture) restores that exact spot instead of resetting
@@ -1765,7 +1788,33 @@ function AssetsTab({
   // modalOpen/editing state since it's triggered straight from the detail
   // screen, not the edit modal.
   const handleQuickUpdate = async (asset: Asset) => {
-    if (blockIfCombined(asset)) return;
+    if (asset.combinedFrom) {
+      // "All profiles" row: switching Known / Unknown applies to this stock in EVERY profile it is held in.
+      // Anything else on a combined row is still display-only, so that keeps the "switch profile" notice.
+      const live = viewAssets.find((x) => x.id === asset.id);
+      const flagChanged = !!live && live.boughtWithoutAnalysis !== asset.boughtWithoutAnalysis;
+      if (!flagChanged) {
+        blockIfCombined(asset);
+        return;
+      }
+      if (!user) {
+        toast.error('You need to be logged in to update this holding. Please reload the app and try again.');
+        return;
+      }
+      try {
+        const ids = new Set(asset.combinedFrom.map((c) => c.id));
+        const now = Date.now();
+        await Promise.all(
+          allAssets
+            .filter((a) => ids.has(a.id))
+            .map((a) => upsertDoc(user, 'assets', { ...a, boughtWithoutAnalysis: asset.boughtWithoutAnalysis, updatedAt: now }))
+        );
+      } catch (err) {
+        console.error('Failed to update Known/Unknown', err);
+        toast.error('Could not save this change. Please check your connection and try again.');
+      }
+      return;
+    }
     if (!user) {
       toast.error('You need to be logged in to update this SIP. Please reload the app and try again.');
       return;
@@ -10958,9 +11007,10 @@ let performsReturn: { scroll: number; filter: PerformFilter } | null = null;
 function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const navigate = useNavigate();
   const navType = useNavigationType();
-  // Only a Back/Forward arrival restores it; a fresh visit to the tab starts clean.
+  const fromPerformsState = !!(useLocation().state as { fromPerforms?: boolean } | null)?.fromPerforms;
+  // Only a Back/Forward arrival (or coming back from an opened holding) restores it; a fresh visit starts clean.
   const [restoreHolder] = useState(() => {
-    const saved = navType === 'POP' ? performsReturn : null;
+    const saved = navType === 'POP' || fromPerformsState ? performsReturn : null;
     performsReturn = null;
     return { current: saved };
   });
@@ -10968,7 +11018,8 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   // Open the same Holding details page the Assets tab opens (it restores from ?holding=<id>).
   const openHoldingDetails = (a: Asset) => {
     performsReturn = { scroll: window.scrollY, filter: filterRef.current };
-    navigate(`/wealth?tab=assets&holding=${encodeURIComponent(a.id)}`);
+    // Stay on the Performance tab in the URL so Back / the arrow returns here, not to the Assets list.
+    navigate(`/wealth?tab=performs&holding=${encodeURIComponent(a.id)}`, { state: { fromPerforms: true } });
   };
   const allAssets = useAssetsStore((s) => s.assets);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
