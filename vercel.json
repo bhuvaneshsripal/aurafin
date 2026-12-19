@@ -17,6 +17,18 @@
       "destination": "/api/market/indices?mode=indian"
     },
     {
+      "source": "/api/market/fx",
+      "destination": "/api/market/valuation?mode=fx"
+    },
+    {
+      "source": "/api/market/gold",
+      "destination": "/api/market/valuation?mode=gold"
+    },
+    {
+      "source": "/api/market/logo",
+      "destination": "/api/market/valuation?mode=logo"
+    },
+    {
       "source": "/((?!api/|sw[-.]).*)",
       "destination": "/index.html"
     }

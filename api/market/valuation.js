@@ -3,8 +3,17 @@ import '../_lib/quietDeprecations.js';
 import { fetchFundamentals } from '../_lib/fundamentals.js';
 import { fetchSectors } from '../_lib/sector.js';
 import { handleStockQuery } from '../_lib/stockDetail.js';
+import { fxRoute } from '../_lib/fxRoute.js';
+import { goldRoute } from '../_lib/goldRoute.js';
+import { logoRoute } from '../_lib/logoRoute.js';
 
 export default async function handler(req, res) {
+  // fx / gold / logo share this function so the project stays within Vercel Hobby's
+  // 12-function limit. vercel.json rewrites keep the public URLs unchanged:
+  //   /api/market/fx -> ?mode=fx   /api/market/gold -> ?mode=gold   /api/market/logo -> ?mode=logo
+  if (req.query.mode === 'fx') return fxRoute(req, res);
+  if (req.query.mode === 'gold') return goldRoute(req, res);
+  if (req.query.mode === 'logo') return logoRoute(req, res);
   // ?mode=sector -> company sector lookup (shares this function so the project
   // stays within Vercel Hobby's 12-function limit).
   if (req.query.mode === 'sector') {

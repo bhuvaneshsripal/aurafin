@@ -4,6 +4,30 @@ import '../_lib/quietDeprecations.js';
 import { fetch } from '../_lib/fetchTimeout.js';
 export default async function handler(req, res) {
   const code = String(req.query.code ?? '');
+
+  // /api/mf/search?q=... lands here too (code === 'search') so the project stays within
+  // Vercel Hobby's 12-function limit.
+  if (code === 'search') {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    if (!q.trim()) {
+      res.status(200).json([]);
+      return;
+    }
+    try {
+      const upstream = await fetch(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`);
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ error: 'mfapi.in returned an error' });
+        return;
+      }
+      const data = await upstream.json();
+      res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+      res.status(200).json(data);
+    } catch {
+      res.status(502).json({ error: 'Could not reach mfapi.in' });
+    }
+    return;
+  }
+
   if (!code.trim()) {
     res.status(400).json({ error: 'Missing scheme code' });
     return;
