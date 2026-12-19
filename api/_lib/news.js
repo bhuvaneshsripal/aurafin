@@ -163,8 +163,8 @@ const normTitle = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slic
 
 const marketCache = { at: 0, items: null, status: null };
 const holdingCache = new Map(); // key -> { at, items, status }
-const MARKET_TTL = 2 * 60_000;
-const HOLDING_TTL = 5 * 60_000;
+const MARKET_TTL = 30_000;
+const HOLDING_TTL = 60_000;
 
 // ---------------------------------------------------------------- sources
 

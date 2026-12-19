@@ -9,6 +9,7 @@ import { useSavedNewsStore } from '../store/savedNewsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { fetchAuraNews, holdingsForNews, newsWeek, readCachedNews, type NewsResponse } from '../utils/auraNews';
 import { visibleInterval } from '../utils/visibleInterval';
+import { useDragScroll } from '../hooks/useDragScroll';
 
 type Tab = 'all' | 'holdings' | 'market' | 'saved';
 const TABS: { key: Tab; label: string }[] = [
@@ -116,6 +117,9 @@ export default function AuraToday() {
     for (const i of items) for (const s of i.symbols) set.add(s);
     return holdings.map((h) => h.symbol).filter((s) => set.has(s));
   }, [items, holdings]);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const showChips = symbolsWithNews.length > 0 && tab !== 'market' && tab !== 'saved';
+  useDragScroll(chipsRef, showChips);
 
   const updated = data ? new Date(data.asOf).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : null;
 
@@ -162,8 +166,8 @@ export default function AuraToday() {
         </label>}
       </div>
 
-      {symbolsWithNews.length > 0 && tab !== 'market' && tab !== 'saved' && (
-        <div className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Filter by holding">
+      {showChips && (
+        <div ref={chipsRef} className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Filter by holding">
           <button
             type="button"
             onClick={() => setSymbol(null)}

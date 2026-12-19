@@ -8,9 +8,9 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { fetchAuraNews, holdingsForNews, newsWeek, readCachedNews, type NewsResponse } from '../utils/auraNews';
 import { visibleInterval } from '../utils/visibleInterval';
 
-const TOP_COUNT = 5;
+const TOP_COUNT = 2;
 
-/** Overview: the 4-5 most important headlines of the current news week (same weekly window as Aura Today). */
+/** Overview: the 2 most important headlines of the current news week (same weekly window as Aura Today). */
 export default function TopNewsCard() {
   const assets = useAssetsStore((s) => s.assets);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
@@ -42,7 +42,7 @@ export default function TopNewsCard() {
       }
     };
     void load();
-    const stop = visibleInterval(() => void load(), 2 * 60_000);
+    const stop = visibleInterval(() => void load(), 30_000);
     return () => {
       alive = false;
       stop();
@@ -75,7 +75,6 @@ export default function TopNewsCard() {
       />
       {loading && !data ? (
         <div className="space-y-3">
-          <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
         </div>

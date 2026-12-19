@@ -6,13 +6,27 @@ import { inToast } from '../../utils/toastGuard';
 /**
  * Small "i" button that reveals longer explanatory text.
  * Use it instead of printing helper/description paragraphs under labels and
- * section titles, so forms stay clean and the detail is one click (or hover) away.
+ * section titles, so forms stay clean and the detail is one tap away.
  *
  *   <InfoTip>Sets the 15-year term, loan and withdrawal windows.</InfoTip>
  *
- * Opens only on click/tap; click the "i" again, click anywhere else, or press Esc to hide it. Works with mouse, keyboard (focus, Enter/Space, Esc) and touch (tap).
- * The popover is rendered in a portal, so it is never clipped by overflow containers.
+ * - Opens on click/tap or Enter/Space; click the "i" again, tap anywhere else,
+ *   scroll it out of view, or press Esc to close it.
+ * - Only one tip is open at a time.
+ * - The popover renders in a portal above modals and sheets, so it is never
+ *   clipped by an overflow container or hidden behind another layer.
+ * - It stays inside the screen (flips above/below, shifts sideways, scrolls
+ *   if the text is very long) and points at its "i" with a small arrow.
+ * - The tap target is at least ~28px without changing the layout.
  */
+
+const OPEN_EVENT = 'aurafin:infotip-open';
+const WIDTH = 288;
+const GAP = 10;
+const EDGE = 8;
+
+type Pos = { left: number; top: number; above: boolean; arrow: number; maxH: number };
+
 export default function InfoTip({
   children,
   label = 'More info',
@@ -25,7 +39,7 @@ export default function InfoTip({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number; above: boolean } | null>(null);
+  const [pos, setPos] = useState<Pos | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -33,47 +47,78 @@ export default function InfoTip({
   const place = () => {
     const b = btnRef.current?.getBoundingClientRect();
     if (!b) return;
-    const w = Math.min(288, window.innerWidth - 16);
+    const vw = window.innerWidth;
+    const vh = window.visualViewport?.height ?? window.innerHeight;
+    // the "i" scrolled out of view: close instead of floating in the wrong place
+    if (b.bottom < 0 || b.top > vh || b.right < 0 || b.left > vw) {
+      setOpen(false);
+      return;
+    }
+    const w = Math.min(WIDTH, vw - EDGE * 2);
     const h = tipRef.current?.offsetHeight ?? 0;
-    let left = b.left + b.width / 2 - w / 2;
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    const above = b.bottom + h + 12 > window.innerHeight && b.top - h - 12 > 0;
-    setPos({ left, top: above ? b.top - 8 : b.bottom + 8, above });
+    const cx = b.left + b.width / 2;
+    const left = Math.max(EDGE, Math.min(cx - w / 2, vw - w - EDGE));
+    const spaceBelow = vh - b.bottom - GAP - EDGE;
+    const spaceAbove = b.top - GAP - EDGE;
+    const above = h > spaceBelow && spaceAbove > spaceBelow;
+    const maxH = Math.max(80, above ? spaceAbove : spaceBelow);
+    setPos({
+      left,
+      top: above ? b.top - GAP : b.bottom + GAP,
+      above,
+      arrow: Math.max(12, Math.min(cx - left, w - 12)),
+      maxH,
+    });
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPos(null);
+      return;
+    }
     place();
     // re-measure once the popover has its real height
     const r = requestAnimationFrame(place);
     return () => cancelAnimationFrame(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent | TouchEvent) => {
+    const onDown = (e: Event) => {
       if (inToast(e.target)) return;
       const t = e.target as Node;
-      if (btnRef.current?.contains(t)) return; // the button toggles itself
+      if (btnRef.current?.contains(t) || tipRef.current?.contains(t)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btnRef.current?.focus();
+      }
+    };
+    const onOther = (e: Event) => {
+      if ((e as CustomEvent).detail !== id) setOpen(false);
     };
     const onMove = () => place();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('touchstart', onDown);
+    document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener(OPEN_EVENT, onOther);
     window.addEventListener('scroll', onMove, true);
     window.addEventListener('resize', onMove);
+    window.visualViewport?.addEventListener('resize', onMove);
     return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener(OPEN_EVENT, onOther);
       window.removeEventListener('scroll', onMove, true);
       window.removeEventListener('resize', onMove);
+      window.visualViewport?.removeEventListener('resize', onMove);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const w = typeof window === 'undefined' ? WIDTH : Math.min(WIDTH, window.innerWidth - EDGE * 2);
 
   return (
     <>
@@ -84,14 +129,20 @@ export default function InfoTip({
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
         onClick={(e) => {
-          // inside a <label>, a click would otherwise focus/activate the field
+          // inside a <label>/<button>/link, a click would otherwise activate the parent
           e.preventDefault();
           e.stopPropagation();
-          setOpen((v) => !v);
+          setOpen((v) => {
+            if (!v) window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: id }));
+            return !v;
+          });
         }}
-        className={`inline-flex items-center justify-center align-middle shrink-0 rounded-full text-slate-400 hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 transition-colors ${className}`}
+        // the invisible ::before grows the tap area to ~30px without moving anything around it
+        className={`relative inline-flex items-center justify-center align-middle shrink-0 rounded-full leading-none touch-manipulation before:absolute before:-inset-2 before:content-[''] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
+          open ? 'text-brand-600' : 'text-slate-400 hover:text-brand-600'
+        } ${className}`}
       >
-        <Info size={size} />
+        <Info size={size} strokeWidth={2} />
       </button>
       {open &&
         createPortal(
@@ -101,17 +152,34 @@ export default function InfoTip({
             role="tooltip"
             style={{
               position: 'fixed',
-              zIndex: 1000,
-              width: Math.min(288, window.innerWidth - 16),
+              zIndex: 1100,
+              width: w,
               left: pos?.left ?? 0,
               top: pos?.top ?? 0,
+              maxHeight: pos?.maxH,
               transform: pos?.above ? 'translateY(-100%)' : undefined,
               visibility: pos ? 'visible' : 'hidden',
             }}
-            onClick={() => setOpen(false)}
-            className="rounded-xl border border-line bg-surface text-ink-2 shadow-lg px-3 py-2.5 text-xs font-normal leading-relaxed normal-case tracking-normal text-left"
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a')) return; // let links work
+              if (window.getSelection()?.toString()) return; // let people select text
+              setOpen(false);
+            }}
+            className="rounded-xl border border-line bg-surface text-ink-2 shadow-lg px-3.5 py-3 text-[13px] font-normal leading-relaxed normal-case tracking-normal text-left whitespace-normal overflow-y-auto overscroll-contain"
           >
             {children}
+            {pos && (
+              <span
+                aria-hidden="true"
+                className="absolute h-2.5 w-2.5 rotate-45 bg-surface border-line"
+                style={{
+                  left: pos.arrow - 5,
+                  ...(pos.above
+                    ? { bottom: -6, borderRightWidth: 1, borderBottomWidth: 1 }
+                    : { top: -6, borderLeftWidth: 1, borderTopWidth: 1 }),
+                }}
+              />
+            )}
           </div>,
           document.body,
         )}

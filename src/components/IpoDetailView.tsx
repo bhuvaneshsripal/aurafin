@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Info } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
+import InfoTip from './ui/InfoTip';
 import {
   ipoDateRange, ipoIssueSize, ipoListStatus, ipoPriceBand, ipoTimeline,
   type IpoCatalogEntry, type IpoListStatus,
@@ -32,7 +33,6 @@ const todayIso = () => {
 /** Details screen after the investor-type popup: key terms, the Apply / Pre-apply button and the IPO status timeline. */
 export default function IpoDetailView({ entry, investor, onInvestorChange, onContinue, onBack }: Props) {
   const [typeOpen, setTypeOpen] = useState(false);
-  const [openInfo, setOpenInfo] = useState<string | null>(null);
 
   const status = ipoListStatus(entry) ?? 'closed';
   const investorLabel = IPO_INVESTOR_TYPES.find((t) => t.key === investor)?.label ?? 'Individual investor';
@@ -138,23 +138,12 @@ export default function IpoDetailView({ entry, investor, onInvestorChange, onCon
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-ink">
                     {st.label}
-                    {st.info && (
-                      <button
-                        type="button"
-                        aria-label={`About ${st.label}`}
-                        aria-expanded={openInfo === st.key}
-                        onClick={() => setOpenInfo((k) => (k === st.key ? null : st.key))}
-                        className="text-brand-600"
-                      >
-                        <Info size={16} />
-                      </button>
-                    )}
+                    {st.info && <InfoTip label={`About ${st.label}`} size={16} className="ml-1.5">{st.info}</InfoTip>}
                   </div>
                   <div className="mt-0.5 text-sm text-slate-500">
                     {st.date ?? 'To be announced'}
                     {st.estimated && <span className="ml-1.5 text-xs">(est.)</span>}
                   </div>
-                  {st.info && openInfo === st.key && <p className="mt-1 text-xs text-slate-500 max-w-xs">{st.info}</p>}
                 </div>
               </li>
             );

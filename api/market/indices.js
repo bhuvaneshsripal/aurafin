@@ -22,7 +22,7 @@ export default async function handler(req, res) {
   try {
     if (mode === 'news') {
       const result = await fetchNews(parseHoldings(req.query.h));
-      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
+      res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=30');
       res.status(200).json(result);
       return;
     }

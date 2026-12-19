@@ -56,7 +56,7 @@ function Group({ title, icon, tone, rows, onOpen }: { title: string; icon: React
   );
 }
 
-/** Overview: today's 2 best and 2 worst movers across the whole saved watchlist. */
+/** Overview: today's 3 best and 3 worst movers across the whole saved watchlist. */
 export default function WatchlistMoversCard() {
   const navigate = useNavigate();
   const [stocks, setStocks] = useState<SavedStock[]>(() => readSavedStocks());
@@ -113,8 +113,8 @@ export default function WatchlistMoversCard() {
       if (q?.previousClose && q.price > 0) all.push({ stock, price: q.price, pct: ((q.price - q.previousClose) / q.previousClose) * 100 });
     }
     all.sort((a, b) => b.pct - a.pct);
-    const best = all.slice(0, 2);
-    const worst = all.slice(Math.max(best.length, all.length - 2)).reverse(); // never repeats a stock from "best"
+    const best = all.slice(0, 3);
+    const worst = all.slice(Math.max(best.length, all.length - 3)).reverse(); // never repeats a stock from "best"
     return { best, worst, counted: all.length };
   }, [stocks, quotes]);
 
@@ -129,7 +129,6 @@ export default function WatchlistMoversCard() {
     <Card padding="lg" className="h-full">
       <CardHeader
         title="Watchlist movers"
-        description="Today, across your whole watchlist"
         actions={
           <Link to="/watchlist" className="text-[13px] font-medium text-primary-ink hover:underline">
             Watchlist
@@ -155,7 +154,6 @@ export default function WatchlistMoversCard() {
         <div className="space-y-4">
           <Group title="Best performers" icon={<TrendingUp size={13} aria-hidden />} tone="text-positive" rows={best} onOpen={open} />
           <Group title="Worst performers" icon={<TrendingDown size={13} aria-hidden />} tone="text-negative" rows={worst} onOpen={open} />
-          <p className="px-2 text-[11.5px] text-muted">Change since yesterday's close · {counted} stock{counted === 1 ? '' : 's'} checked</p>
         </div>
       )}
     </Card>
