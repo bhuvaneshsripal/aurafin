@@ -56,6 +56,9 @@
     },
     "api/push/send.js": {
       "maxDuration": 60
+    },
+    "api/budget/ai.js": {
+      "maxDuration": 60
     }
   },
   "crons": [

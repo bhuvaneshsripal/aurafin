@@ -14,11 +14,17 @@ import {
   RotateCcw,
   AlertTriangle,
   Check,
+  Sparkles,
 } from 'lucide-react';
-import WorkingNotice from '../../components/ui/WorkingNotice';
 import { useBudgetStore } from '../../store/budgetStore';
 import { useTransactionsStore } from '../../store/transactionsStore';
 import { useAuthStore } from '../../store/authStore';
+import { useLiabilitiesStore } from '../../store/liabilitiesStore';
+import { useAssetsStore } from '../../store/assetsStore';
+import { useFinancialProfileStore } from '../../store/financialProfileStore';
+import BudgetPlannerModal, { type ApplyMode } from '../../components/budget/BudgetPlannerModal';
+import { categoryKind } from '../../utils/budgetPlanner/engine';
+import type { PlanLine, PlannerContext } from '../../utils/budgetPlanner/types';
 import { useHouseholdProfilesStore } from '../../store/householdProfilesStore';
 import { upsertDoc, removeDoc } from '../../hooks/useFirestoreSync';
 import { BUDGET_CATEGORIES, budgetKey, canonicalCategory } from '../../utils/budgetCategories';
@@ -74,6 +80,10 @@ export default function BudgetTab() {
   const budgetItems = useBudgetStore((s) => s.items);
   const allTransactions = useTransactionsStore((s) => s.transactions);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
+  const allLiabilities = useLiabilitiesStore((s) => s.liabilities);
+  const allAssets = useAssetsStore((s) => s.assets);
+  const financialProfile = useFinancialProfileStore((s) => s.profile);
+  const [plannerOpen, setPlannerOpen] = useState(false);
 
   const [month, setMonth] = useState(() => toIsoMonth());
   const [draft, setDraft] = useState<BudgetItem[]>([]);
@@ -258,6 +268,66 @@ export default function BudgetTab() {
     );
   };
 
+  // ---- AI planner ----------------------------------------------------------
+  // What the app already knows, so the planner opens pre-filled instead of blank.
+  const plannerCtx = useMemo<PlannerContext>(() => {
+    const incomeByMonth = new Map<string, number>();
+    for (const t of allTransactions) {
+      if (t.type !== 'income' || t.dividend || t.assetId) continue;
+      if (activeProfileId && t.profileId !== activeProfileId) continue;
+      const m = t.date.slice(0, 7);
+      incomeByMonth.set(m, (incomeByMonth.get(m) ?? 0) + t.amount);
+    }
+    const recent = [1, 2, 3].map((i) => incomeByMonth.get(shiftMonth(toIsoMonth(), -i)) ?? 0).filter((v) => v > 0);
+    const avgIncome = recent.length
+      ? recent.reduce((a, b) => a + b, 0) / recent.length
+      : incomeByMonth.get(toIsoMonth()) ?? financialProfile?.monthlyIncome ?? 0;
+
+    let homeEmi = 0;
+    let vehicleEmi = 0;
+    let otherEmi = 0;
+    for (const l of allLiabilities) {
+      if (activeProfileId && l.profileId !== activeProfileId) continue;
+      const emi = l.emi ?? 0;
+      if (!(emi > 0)) continue;
+      if (l.liabilityClass === 'home_loan') homeEmi += emi;
+      else if (l.liabilityClass === 'car_loan') vehicleEmi += emi;
+      else if (l.liabilityClass === 'credit_card') continue;
+      else otherEmi += emi;
+    }
+
+    let sipTotal = 0;
+    for (const a of allAssets) {
+      if (a.assetClass !== 'sip' || !(a.sipAmount && a.sipAmount > 0)) continue;
+      if (activeProfileId && a.profileId !== activeProfileId) continue;
+      sipTotal += a.sipFrequency === 'quarterly' ? a.sipAmount / 3 : a.sipAmount;
+    }
+
+    const history: Record<string, number> = {};
+    avg3.forEach((v) => {
+      history[v.name] = v.amount;
+    });
+    return { avgIncome, age: financialProfile?.age, dependents: financialProfile?.dependents, homeEmi, vehicleEmi, otherEmi, sipTotal, history };
+  }, [allTransactions, allLiabilities, allAssets, financialProfile, activeProfileId, avg3]);
+
+  const handlePlannerApply = (lines: PlanLine[], mode: ApplyMode, engine: 'smart' | 'ai') => {
+    const next: BudgetItem[] = mode === 'replace' ? [] : [...draft];
+    let added = 0;
+    let updated = 0;
+    for (const l of lines) {
+      const idx = next.findIndex((i) => budgetKey(i.category) === budgetKey(l.category));
+      if (idx === -1) {
+        next.push(makeItem(month, l.category, l.amount));
+        added++;
+      } else if (mode === 'replace' || !(next[idx].amount > 0)) {
+        next[idx] = { ...next[idx], amount: l.amount };
+        updated++;
+      }
+    }
+    setPlannerOpen(false);
+    commit(next, `${engine === 'ai' ? 'AI planner' : 'Planner'}: ${added} added, ${updated} updated. Review it, then press Save.`);
+  };
+
   // ---- Copy from last month ----------------------------------------------
   // Uses the previous month; if that month has no budget, falls back to the
   // nearest earlier month that does, instead of silently doing nothing.
@@ -362,6 +432,14 @@ export default function BudgetTab() {
   const remaining = total - spentInPlan;
   const usedPct = total > 0 ? (spentInPlan / total) * 100 : 0;
   const unallocated = incomeThisMonth - total;
+  const split = draft.reduce(
+    (t, i) => {
+      const k = categoryKind(i.category);
+      t[k === 'need' ? 'needs' : k === 'want' ? 'wants' : 'savings'] += i.amount || 0;
+      return t;
+    },
+    { needs: 0, wants: 0, savings: 0 }
+  );
 
   const rows = useMemo(() => {
     const list = draft.map((item, idx) => {
@@ -411,7 +489,6 @@ export default function BudgetTab() {
 
   return (
     <div className="space-y-4">
-      <WorkingNotice id="budget" />
       <div className="flex items-center justify-center gap-4">
         <button
           onClick={() => setMonth((m) => shiftMonth(m, -1))}
@@ -460,6 +537,24 @@ export default function BudgetTab() {
             </div>
           </div>
         )}
+        {total > 0 && (
+          <div className="mt-4 pt-4 border-t border-line-soft">
+            <div className="flex h-2 rounded-full overflow-hidden bg-surface-hover">
+              <div className="bg-sky-500" style={{ width: `${(split.needs / total) * 100}%` }} />
+              <div className="bg-amber-400" style={{ width: `${(split.wants / total) * 100}%` }} />
+              <div className="bg-emerald-500" style={{ width: `${(split.savings / total) * 100}%` }} />
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              {([['Needs', split.needs, 'bg-sky-500'], ['Wants', split.wants, 'bg-amber-400'], ['Savings', split.savings, 'bg-emerald-500']] as const).map(([label, v, dot]) => (
+                <span key={label}>
+                  <i className={`inline-block h-2 w-2 rounded-full mr-1 ${dot}`} />
+                  {label} {hideNumber(`${Math.round((v / total) * 100)}%`)}
+                  {incomeThisMonth > 0 && <span className="opacity-70"> · {hideNumber(`${Math.round((v / incomeThisMonth) * 100)}%`)} of income</span>}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="bg-surface rounded-2xl border border-line p-4 sm:p-6">
@@ -474,11 +569,18 @@ export default function BudgetTab() {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setPanel((p) => (p === 'suggest' ? null : 'suggest'))}
-              className={cn(btn, panel === 'suggest' && 'bg-surface-hover')}
+              onClick={() => setPlannerOpen(true)}
+              className={cn(btn, 'border-brand-600/40 text-brand-700 dark:text-brand-300')}
+              title="Answer a few questions and get a personalised budget"
             >
-              <Wand2 size={15} /> Auto-suggest
+              <Sparkles size={15} /> Auto-suggest
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-brand-600/10">AI</span>
             </button>
+            {panel === 'suggest' && (
+              <button onClick={() => setPanel(null)} className={cn(btn, 'bg-surface-hover')}>
+                <Wand2 size={15} /> Quick suggest
+              </button>
+            )}
             <button
               onClick={handleCopyClick}
               className={cn(btn, panel === 'copy' && 'bg-surface-hover')}
@@ -795,6 +897,16 @@ export default function BudgetTab() {
           {saving ? 'Saving...' : 'Save budget'}
         </button>
       </div>
+
+      <BudgetPlannerModal
+        open={plannerOpen}
+        onClose={() => setPlannerOpen(false)}
+        ctx={plannerCtx}
+        storageKey={`aurafin.budgetPlanner.v1.${user?.uid ?? 'guest'}`}
+        hasExisting={draftHasAmounts}
+        onApply={handlePlannerApply}
+        onQuickSuggest={() => setPanel('suggest')}
+      />
     </div>
   );
 }

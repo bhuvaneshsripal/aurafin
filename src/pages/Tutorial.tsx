@@ -275,7 +275,7 @@ const pictures: Record<string, ReactNode> = {
   ),
   trades: (
     <Frame title="Wealth › Trades">
-      <Mark n={1} inline className="p-1"><Chips items={['Today', 'Yesterday', '7 days', '30 days']} /></Mark>
+      <Mark n={1} inline className="p-1"><Chips items={['Today', 'Yesterday', '7 days', '30 days', 'Custom']} /></Mark>
       <div className="grid grid-cols-3 gap-2 mt-5">
         <Tile label="Buys" value="2" tone="up" /><Tile label="Sells" value="1" tone="down" /><Mark n={2} className="bg-surface"><Tile label="Realised" value="+₹1,240" tone="up" /></Mark>
       </div>
@@ -575,7 +575,7 @@ const guides: Guide[] = [
     id: 'trades', group: GROUPS[1], title: 'Wealth › Trades', icon: <TrendingUp size={16} />, path: '/wealth?tab=trades',
     summary: 'Every buy and sell you have recorded, by day.',
     notes: [
-      { title: 'Period', text: 'Today, Yesterday, 7 days or 30 days.' },
+      { title: 'Period', text: 'Today, Yesterday, 7 days, 30 days, or Custom to pick any From and To date.' },
       { title: 'Summary', text: 'How many buys and sells, and the profit or loss you realised in that period.' },
       { title: 'Trade list', text: 'Each trade with quantity, price and result, grouped by date.' },
     ],

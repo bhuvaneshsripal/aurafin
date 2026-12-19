@@ -109,7 +109,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdingsKey]);
 
-  const { stocks, days, dayTotals, missing } = useMemo(() => {
+  const { stocks, days, dayTotals } = useMemo(() => {
     const merged = new Map<string, StockWeek>();
     let miss = 0;
     for (const h of holdings) {
@@ -396,13 +396,6 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
           })}
         </div>
       </div>
-
-      <p className="text-xs text-muted px-1 pb-2">
-        Each day is the profit or loss on the shares you held, from the previous close to that day's close (today uses the live price).
-        Shares bought during the week count from your buy price, and sales from the sale price. Average = week total ÷ trading days
-        (weekends and market holidays are skipped). The same stock in several profiles or demat accounts is shown as one row.
-        {missing > 0 ? ` ${missing} holding${missing === 1 ? '' : 's'} left out (no price history yet).` : ''}
-      </p>
     </div>
   );
 }

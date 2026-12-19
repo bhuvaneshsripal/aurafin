@@ -4,6 +4,7 @@ import PinnedChartTooltip from '../components/PinnedChartTooltip';
 import { isFullySold, computePortfolioPnl } from '../utils/investmentPnl';
 import { computePortfolioXirr, MIN_XIRR_DAYS } from '../utils/portfolioXirr';
 import { computeBookDayChange } from '../utils/dayChange';
+import { combineAcrossProfiles } from '../utils/mergeHoldings';
 import { PERIOD_KEYS, computePeriodPnl, loadStartPrices, type PeriodKey } from '../utils/periodPnl';
 import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
@@ -155,9 +156,13 @@ export default function Dashboard() {
     [allGoals, activeProfileId]
   );
 
+  // Same stock held under several profiles is ONE row on the Wealth page (combineAcrossProfiles).
+  // Value those same rows here, otherwise a member without a symbol is valued from its old saved
+  // number and Overview / Wealth drift apart. A single selected profile is never combined.
+  const valuedAssets = useMemo(() => (activeProfileId ? assets : combineAcrossProfiles(assets)), [assets, activeProfileId]);
   const totalAssets = useMemo(
-    () => assets.reduce((s, a) => s + resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).value, 0),
-    [assets, livePrices, sipValues, liveGoldPricePerGram]
+    () => valuedAssets.reduce((s, a) => s + resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).value, 0),
+    [valuedAssets, livePrices, sipValues, liveGoldPricePerGram]
   );
   const totalLiabilities = useMemo(() => liabilities.reduce((s, l) => s + l.outstanding, 0), [liabilities]);
   const netWorth = totalAssets - totalLiabilities;
@@ -166,8 +171,7 @@ export default function Dashboard() {
   // otherwise it disagrees with the profile-scoped cards above it.
   const householdNetWorth = useMemo(
     () =>
-      allAssets
-        .filter((a) => !isFullySold(a))
+      combineAcrossProfiles(allAssets.filter((a) => !isFullySold(a)))
         .reduce((s, a) => s + resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram).value, 0) -
       allLiabilities.reduce((s, l) => s + l.outstanding, 0),
     [allAssets, allLiabilities, livePrices, sipValues, liveGoldPricePerGram]
@@ -253,8 +257,12 @@ export default function Dashboard() {
   const dayChangeResetActive = useDayChangeResetWindow();
   // Same function the Assets tab uses for "1D returns", so both screens always show the same figure.
   const dayChange = useMemo(
-    () => computeBookDayChange(profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive),
-    [profileAssets, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive]
+    () =>
+      computeBookDayChange(
+        activeProfileId ? profileAssets : combineAcrossProfiles(profileAssets),
+        livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive
+      ),
+    [profileAssets, activeProfileId, livePrices, sipValues, liveGoldPricePerGram, previousCloses, dayChangeResetActive]
   );
 
   // Line under the Net worth number: last 30 saved days ending at the live value.

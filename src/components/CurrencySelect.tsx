@@ -144,7 +144,7 @@ export default function CurrencySelect({ value, onChange, className = '', disabl
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span className="truncate">
+        <span className="min-w-0">
           {value}
           {selectedSymbol && <span className="text-slate-400 dark:text-slate-500 ml-1">{selectedSymbol}</span>}
         </span>
@@ -161,7 +161,7 @@ export default function CurrencySelect({ value, onChange, className = '', disabl
             className={`animate-menu-in fixed z-[1000] max-h-72 overflow-y-auto bg-white dark:bg-slate-800 border border-line rounded-xl shadow-lg py-1.5 ${
               coords.openUp ? '-translate-y-full' : ''
             }`}
-            style={{ top: coords.top, left: coords.left, width: Math.max(coords.width, 128) }}
+            style={{ top: coords.top, left: coords.left, minWidth: Math.max(coords.width, 128), width: 'max-content', maxWidth: 'calc(100vw - 16px)' }}
           >
             {CURRENCIES.map((c, i) => {
               const selected = c === value;
@@ -189,7 +189,7 @@ export default function CurrencySelect({ value, onChange, className = '', disabl
                         : 'text-ink-2'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5 truncate">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
                     <span>{c}</span>
                     <span className="text-slate-400 dark:text-slate-500">{CURRENCY_SYMBOLS[c]}</span>
                   </span>

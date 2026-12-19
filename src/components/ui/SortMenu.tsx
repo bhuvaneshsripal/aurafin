@@ -54,7 +54,7 @@ export default function SortMenu({
         )}
       >
         <ArrowUpDown size={15} />
-        <span className="max-w-[9rem] truncate">{isDefault ? 'Sort' : current?.label}</span>
+        <span className="whitespace-nowrap">{isDefault ? 'Sort' : current?.label}</span>
       </button>
       {open && (
         <div role="listbox" className="absolute right-0 top-11 z-30 w-64 max-h-[60vh] overflow-y-auto rounded-xl border border-line bg-surface shadow-lg p-1">

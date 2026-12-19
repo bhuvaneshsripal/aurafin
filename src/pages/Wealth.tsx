@@ -96,6 +96,7 @@ import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { exportToCsv } from '../utils/exportCsv';
+import { sortAssetsForExport, capLabelForExport, round2 } from '../utils/exportOrder';
 import { combineAcrossProfiles, crossProfileKeys, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
@@ -2352,16 +2353,22 @@ function AssetsTab({
   };
 
   const handleExport = () => {
+    // Market cap comes from a live company lookup; wait for it so no stock is labelled before its size is known.
+    if (sectorsLoading) {
+      toast.info('Still looking up company sizes — try Export again in a few seconds.');
+      return;
+    }
     exportToCsv(
       'assets',
-      viewAssets.map((a) => {
+      sortAssetsForExport(viewAssets).map((a) => {
         const { invested, currentPrice, value, pnl, pnlPercent } = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
         return {
           Name: a.name,
           Symbol: a.symbol ?? '',
           Quantity: a.quantity ?? '',
-          'Avg. Cost': a.avgCost ?? '',
+          'Avg. Cost': round2(a.avgCost),
           'Asset Class': ASSET_CLASS_LABELS[a.assetClass],
+          'Market Cap': capLabelForExport(a, sectorProfiles),
           Invested: invested ?? '',
           'Current Price': currentPrice ?? '',
           'Current Value': value,

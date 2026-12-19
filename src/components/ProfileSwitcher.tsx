@@ -102,7 +102,7 @@ export default function ProfileSwitcher({
           ) : (
             <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: p.colour }} />
           )}
-          <span className="flex-1 text-left truncate">{p.name}</span>
+          <span className="flex-1 text-left break-words">{p.name}</span>
           {activeProfileId === p.id && <Check size={15} className="text-primary-ink shrink-0" />}
         </button>
       ))}

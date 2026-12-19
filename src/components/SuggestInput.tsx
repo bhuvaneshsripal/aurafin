@@ -197,7 +197,7 @@ export default function SuggestInput({
                         : 'text-ink-2'
                   }`}
                 >
-                  <span className="block truncate">{s}</span>
+                  <span className="block break-words">{s}</span>
                 </button>
               );
             })}

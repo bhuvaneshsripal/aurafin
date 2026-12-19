@@ -598,8 +598,19 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
           <div className="space-y-1 mt-3">
             {items.map((h, i) => {
               const sold = h.status === 'sold';
+              // Tapping a row opens that stock's full analysis page (same /stock page search and Wealth open).
+              const a = h.asset;
+              const market = a.market ?? 'IN';
+              const exch = market === 'US' ? 'US market' : /\.BO$/i.test(a.symbol ?? '') ? 'BSE' : 'NSE';
+              const quoteTo =
+                a.symbol && MARKET_SELECTABLE_CLASSES.has(a.assetClass)
+                  ? `/stock?symbol=${encodeURIComponent(a.symbol)}&market=${market}&name=${encodeURIComponent(a.name)}&ex=${encodeURIComponent(exch)}`
+                  : null;
+              const rowClass = 'flex items-center gap-2.5 py-1.5 -mx-2 px-2 rounded-lg';
+              const Row = quoteTo ? Link : 'div';
+              const rowProps = quoteTo ? { to: quoteTo, className: `${rowClass} hover:bg-surface-hover transition-colors`, 'aria-label': `Open ${a.name}` } : { className: rowClass };
               return (
-                <div key={h.asset.id} className="flex items-center gap-2.5 py-1.5">
+                <Row key={h.asset.id} {...(rowProps as { to: string; className: string })}>
                   <span className="w-5 text-[12px] font-semibold text-slate-400 shrink-0">{i + 1}</span>
                   <AssetBadge asset={h.asset} size={26} />
                   <span className="flex-1 min-w-0 text-[13px] font-medium text-slate-800 dark:text-slate-200 truncate">{h.asset.name}</span>
@@ -616,7 +627,7 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
                   <span className={`font-numeric text-[13px] font-semibold shrink-0 ${signClass(h.lifetimeReturnPercent)}`}>
                     {pctLabel(h.lifetimeReturnPercent)}
                   </span>
-                </div>
+                </Row>
               );
             })}
           </div>
@@ -729,15 +740,40 @@ function AssetDetailModal({
     <Modal open={!!h} onClose={onClose} title={h?.asset.name ?? ''} widthClassName="max-w-lg">
       {h && (
         <div className="space-y-5">
-          <div className="flex items-center gap-3">
-            <AssetBadge asset={h.asset} size={44} />
-            <div>
-              <p className="text-[15px] font-semibold text-ink">{h.asset.name}</p>
-              <p className="text-[12.5px] text-slate-500 dark:text-slate-500">
-                {ASSET_CLASS_LABELS[h.asset.assetClass]} {h.asset.symbol ? `· ${h.asset.symbol}` : ''}
-              </p>
-            </div>
-          </div>
+          {(() => {
+            // Tapping the logo / name opens the stock's full analysis page (same /stock page search and Wealth open).
+            const a = h.asset;
+            const market = a.market ?? 'IN';
+            const exch = market === 'US' ? 'US market' : /\.BO$/i.test(a.symbol ?? '') ? 'BSE' : 'NSE';
+            const quoteTo =
+              a.symbol && MARKET_SELECTABLE_CLASSES.has(a.assetClass)
+                ? `/stock?symbol=${encodeURIComponent(a.symbol)}&market=${market}&name=${encodeURIComponent(a.name)}&ex=${encodeURIComponent(exch)}`
+                : null;
+            const head = (
+              <>
+                <AssetBadge asset={a} size={44} />
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-ink">{a.name}</p>
+                  <p className="text-[12.5px] text-slate-500 dark:text-slate-500">
+                    {ASSET_CLASS_LABELS[a.assetClass]} {a.symbol ? `· ${a.symbol}` : ''}
+                  </p>
+                </div>
+              </>
+            );
+            return quoteTo ? (
+              <Link
+                to={quoteTo}
+                onClick={onClose}
+                aria-label={`Open ${a.name} analysis`}
+                className="flex items-center gap-3 -mx-2 px-2 py-1 rounded-xl hover:bg-surface-hover transition-colors"
+              >
+                {head}
+                <ChevronRight size={18} className="ml-auto shrink-0 text-slate-400" />
+              </Link>
+            ) : (
+              <div className="flex items-center gap-3">{head}</div>
+            );
+          })()}
 
           <div className="grid grid-cols-3 gap-3">
             <StatBox

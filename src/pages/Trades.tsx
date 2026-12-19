@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight } from 'lucide-react';
-import { Card, EmptyState, PageHeader, SegmentedControl, StatCard } from '../components/ui';
+import { Card, DateInput, EmptyState, PageHeader, SegmentedControl, StatCard } from '../components/ui';
 import { cn } from '../components/ui/cn';
 import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -11,13 +11,14 @@ import { PRIVACY_DOTS, maskPreciseAmount, formatSignedCurrency } from '../utils/
 import { toIsoDate } from '../utils/date';
 import { buildActivityFeed, computeHoldingPnl, type ActivityEntry } from '../utils/investmentPnl';
 
-type Range = 'today' | 'yesterday' | '7d' | '30d';
+type Range = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 
 const RANGES: { key: Range; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: '7d', label: '7 days' },
   { key: '30d', label: '30 days' },
+  { key: 'custom', label: 'Custom' },
 ];
 
 function daysAgo(n: number) {
@@ -27,7 +28,8 @@ function daysAgo(n: number) {
 }
 
 /** [from, to] inclusive, as YYYY-MM-DD strings (which sort like dates). */
-function rangeBounds(r: Range): [string, string] {
+function rangeBounds(r: Range, custom: [string, string] = ['', '']): [string, string] {
+  if (r === 'custom') return custom;
   if (r === 'today') return [daysAgo(0), daysAgo(0)];
   if (r === 'yesterday') return [daysAgo(1), daysAgo(1)];
   if (r === '7d') return [daysAgo(6), daysAgo(0)];
@@ -43,6 +45,9 @@ function dayLabel(iso: string) {
 /** Every buy and sell in the chosen window, newest day first. Built from the same lot history as Wealth → Performance. */
 export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
   const [range, setRange] = useState<Range>('today');
+  // Custom period: any start and end date (inclusive). An empty side means "no limit" on that side.
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const privacyMode = useUiStore((s) => s.privacyMode);
   const allAssets = useAssetsStore((s) => s.assets);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
@@ -55,8 +60,11 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
     return buildActivityFeed(holdings);
   }, [allAssets, activeProfileId]);
 
-  const [from, to] = rangeBounds(range);
-  const trades = useMemo(() => feed.filter((e) => e.date && e.date >= from && e.date <= to), [feed, from, to]);
+  const [from, to] = rangeBounds(range, [customFrom, customTo]);
+  const trades = useMemo(
+    () => feed.filter((e) => e.date && (!from || e.date >= from) && (!to || e.date <= to)),
+    [feed, from, to]
+  );
 
   const groups = useMemo(() => {
     const m = new Map<string, ActivityEntry[]>();
@@ -93,6 +101,31 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
       />
       {tabNav}
 
+      {range === 'custom' && (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 w-full sm:w-44">
+            <span className="text-xs text-muted">From</span>
+            <DateInput value={customFrom} onChange={setCustomFrom} max={customTo || undefined} aria-label="From date" />
+          </label>
+          <label className="flex flex-col gap-1 w-full sm:w-44">
+            <span className="text-xs text-muted">To</span>
+            <DateInput value={customTo} onChange={setCustomTo} min={customFrom || undefined} aria-label="To date" />
+          </label>
+          {(customFrom || customTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setCustomFrom('');
+                setCustomTo('');
+              }}
+              className="h-10 px-3 text-sm font-medium text-primary-ink hover:underline"
+            >
+              Show all
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard dense label="Trades" value={`${trades.length}`} sublabel={`${buys.length} buy${buys.length === 1 ? '' : 's'} · ${sells.length} sell${sells.length === 1 ? '' : 's'}`} />
         <StatCard dense label="Bought" value={money(bought)} />
@@ -109,7 +142,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
         <Card padding="lg">
           <EmptyState
             icon={<ArrowLeftRight size={22} />}
-            title={range === 'today' ? 'No buys or sells recorded today' : 'No trades in this period'}
+            title={range === 'today' ? 'No buys or sells recorded today' : range === 'custom' && !customFrom && !customTo ? 'No buys or sells recorded yet' : 'No trades in this period'}
             description="Trades appear here when you add a buy or sell on a holding in Wealth, dated within the period."
             action={
               <Link to="/wealth" className="text-sm font-medium text-primary-ink hover:underline">

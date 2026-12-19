@@ -74,6 +74,7 @@ export default function CustomSelect({
     width: 0,
     openUp: false,
   });
+  const [nudge, setNudge] = useState(0);
   const [activeIndex, setActiveIndex] = useState(() => options.findIndex((o) => o.value === value));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -94,6 +95,23 @@ export default function CustomSelect({
       openUp,
     });
   };
+
+  // The menu is at least as wide as the trigger (or `menuWidth`) but grows to
+  // fit its longest label, so option text is never cut off with "...". If that
+  // pushes it past a screen edge, slide it back inside.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const m = menuRef.current;
+    if (!m) return;
+    const r = m.getBoundingClientRect();
+    const pad = 8;
+    const cur = nudge;
+    let next = cur;
+    if (r.right > window.innerWidth - pad) next = cur - (r.right - (window.innerWidth - pad));
+    if (r.left + (next - cur) < pad) next = cur + (pad - r.left);
+    if (Math.abs(next - cur) > 0.5) setNudge(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, coords.left, coords.width, options]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -193,7 +211,7 @@ export default function CustomSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span className={`truncate ${!selected ? 'text-slate-400' : ''}`}>
+        <span className={`min-w-0 break-words ${!selected ? 'text-slate-400' : ''}`}>
           {selected ? selected.label : placeholder ?? ''}
         </span>
         <ChevronDown
@@ -209,7 +227,14 @@ export default function CustomSelect({
             className={`animate-menu-in fixed z-[1000] max-h-72 overflow-y-auto bg-white dark:bg-slate-800 border border-line rounded-xl shadow-lg py-1.5 ${
               coords.openUp ? '-translate-y-full' : ''
             }`}
-            style={{ top: coords.top, left: coords.left, width: coords.width }}
+            style={{
+              top: coords.top,
+              left: coords.left,
+              marginLeft: nudge,
+              minWidth: coords.width,
+              width: 'max-content',
+              maxWidth: 'calc(100vw - 16px)',
+            }}
           >
             {options.length === 0 && (
               <div className="px-3.5 py-2 text-sm text-slate-400 dark:text-slate-500">No options</div>
@@ -252,7 +277,7 @@ export default function CustomSelect({
                           : 'text-ink-2'
                     }`}
                   >
-                    <span className="truncate text-left">{opt.label}</span>
+                    <span className="text-left whitespace-nowrap">{opt.label}</span>
                     {isSelected && <Check size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
                   </button>
                 </div>
