@@ -19,6 +19,7 @@ import {
   Bookmark,
   Eye,
   EyeOff,
+  Newspaper,
 } from 'lucide-react';
 import { handleActiveTabTap } from '../utils/tabTap';
 import { APP_VERSION } from '../config/version';
@@ -45,6 +46,7 @@ interface MoreLink {
 }
 
 const moreLinks: MoreLink[] = [
+  { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
   { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
   { to: '/wealth/performance', label: 'Performance', icon: LineChart },
   { to: '/transactions', label: 'Money', icon: Wallet },

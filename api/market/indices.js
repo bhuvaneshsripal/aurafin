@@ -4,6 +4,7 @@ import { fetchGlobalIndices } from '../_lib/globalIndices.js';
 import { fetchIndianIndices } from '../_lib/indianIndices.js';
 import { fetchVolumeLeaders, fetchVolumeFor } from '../_lib/volumeLeaders.js';
 import { runSwingScan, scanSymbol } from '../_lib/swingScan.js';
+import { fetchNews, parseHoldings } from '../_lib/news.js';
 
 // The swing scan fetches ~200 stocks' history on a cold start.
 export const config = { maxDuration: 30 };
@@ -15,9 +16,16 @@ export const config = { maxDuration: 30 };
 //   /api/market/indian-indices  -> /api/market/indices?mode=indian
 //   /api/market/swing           -> /api/market/indices?mode=swing   (swing-trade scanner, Nifty 200)
 //   /api/market/volume          -> /api/market/indices?mode=volume  (highest-volume NSE stocks)
+//   /api/market/news            -> /api/market/indices?mode=news    (Aura Today headlines)
 export default async function handler(req, res) {
   const mode = String(req.query.mode ?? '');
   try {
+    if (mode === 'news') {
+      const result = await fetchNews(parseHoldings(req.query.h));
+      res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
+      res.status(200).json(result);
+      return;
+    }
     if (mode === 'global') {
       const indices = await fetchGlobalIndices();
       if (!indices) { res.status(502).json({ error: 'Could not fetch global indices' }); return; }

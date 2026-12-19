@@ -95,11 +95,9 @@ import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfiles
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
-import { exportToCsv, safeFilename } from '../utils/exportCsv';
-import { useDisplayName } from '../hooks/useDisplayName';
+import { exportToCsv } from '../utils/exportCsv';
+import { useHoldingsExport } from '../hooks/useHoldingsExport';
 import ExportButton from '../components/ExportButton';
-import { exportHoldingsXlsx } from '../utils/exportHoldingsXlsx';
-import { sortAssetsForExport, capLabelForExport, round2 } from '../utils/exportOrder';
 import { combineAcrossProfiles, crossProfileKeys, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
 import InfoTip from '../components/ui/InfoTip';
@@ -2355,65 +2353,7 @@ function AssetsTab({
     }
   };
 
-  const exportDisplayName = useDisplayName();
-  // File is named Aurafin_<username> (an email falls back to the part before the @).
-  const exportBaseName = `Aurafin_${safeFilename(exportDisplayName.split('@')[0], 'user').replace(/\s+/g, '_')}`;
-  const handleExport = async (): Promise<boolean> => {
-    // Market cap comes from a live company lookup; wait for it so no stock is labelled before its size is known.
-    if (sectorsLoading) {
-      toast.info('Still looking up company sizes — try Export again in a few seconds.');
-      return false;
-    }
-    const sorted = sortAssetsForExport(viewAssets);
-    // Fully sold-out holdings go in their own "Sold stocks" table, apart from what is still held.
-    const active = sorted
-      .filter((a) => !isFullySold(a))
-      .map((a) => {
-        const { invested, currentPrice, value, pnl, pnlPercent } = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
-        return {
-          Name: a.name,
-          Symbol: a.symbol ?? '',
-          Quantity: a.quantity ?? '',
-          'Avg. Cost': round2(a.avgCost),
-          'Asset Class': ASSET_CLASS_LABELS[a.assetClass],
-          'Market Cap': capLabelForExport(a, sectorProfiles),
-          Invested: invested ?? '',
-          'Current Price': currentPrice ?? '',
-          'Current Value': value,
-          'P&L': pnl ?? '',
-          'P&L %': pnlPercent !== undefined ? round2(pnlPercent) : '',
-          Currency: a.currency,
-        };
-      });
-    const sold = sorted
-      .filter((a) => isFullySold(a))
-      .map((a) => {
-        const h = computeHoldingPnl(a, undefined, false);
-        const lastSale = h.sales.map((x) => x.date).filter((d): d is string => !!d).sort().pop() ?? '';
-        return {
-          Name: a.name,
-          Symbol: a.symbol ?? '',
-          'Qty Sold': round2(h.totalSoldQty),
-          'Avg. Buy Price': round2(h.lifetimeAvgBuyCost),
-          'Avg. Sell Price': h.totalSoldQty > 0 ? round2(h.totalSaleProceeds / h.totalSoldQty) : '',
-          'Asset Class': ASSET_CLASS_LABELS[a.assetClass],
-          Invested: round2(h.totalCostOfSold),
-          'Sale Value': round2(h.totalSaleProceeds),
-          'Realised P&L': round2(h.realizedPnl),
-          'P&L %': round2(h.realizedPnlPercent),
-          'Last Sold On': lastSale,
-          Currency: a.currency,
-        };
-      });
-    try {
-      await exportHoldingsXlsx(exportBaseName, active, sold);
-      return true;
-    } catch (err) {
-      console.error('Export failed', err);
-      toast.error('Could not create the Excel file. Please try again.');
-      return false;
-    }
-  };
+  const { exportHoldings: handleExport, fileName: exportBaseName } = useHoldingsExport();
 
   // Per-holding facts the Advanced filters match on, and the options they offer.
   const { profiles: sectorProfiles, loading: sectorsLoading } = useSectorProfiles(useMemo(() => viewAssets.filter(isSectorAsset), [viewAssets]));

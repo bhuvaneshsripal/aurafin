@@ -139,12 +139,12 @@ export async function exportHoldingsXlsx(
     });
     for (const row of rows) {
       const r = ws.addRow(headers.map((k) => row[k] as unknown as Cell));
-      // Name, Symbol and Quantity are what the person scans first — keep them bold.
+      // Name and Symbol are what the person scans first — keep them bold. Quantity stays regular.
       r.getCell(1).font = { bold: true };
       r.getCell(2).font = { bold: true };
-      r.getCell(3).font = { bold: true };
       r.eachCell((cell, col) => {
-        if (typeof cell.value === 'number') cell.numFmt = col === 3 ? '#,##0.####' : '#,##0.00';
+        // Quantity: whole numbers show as "2" (no trailing dot); fractional units keep their decimals.
+        if (typeof cell.value === 'number') cell.numFmt = col === 3 ? (Number.isInteger(cell.value) ? '#,##0' : '#,##0.####') : '#,##0.00';
         cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left' };
       });
       for (const key of ['P&L', 'Realised P&L'] as const) {

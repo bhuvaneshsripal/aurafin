@@ -13,6 +13,7 @@ import {
   Gem,
   Wallet,
   Bookmark,
+  Newspaper,
   Activity,
   TrendingUp,
   PanelLeftClose,
@@ -43,6 +44,7 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/wealth', label: 'Wealth', icon: Gem, end: true },
       { to: '/wealth/performance', label: 'Performance', icon: LineChart },
+      { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
     ],
   },
   {

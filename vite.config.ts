@@ -20,6 +20,8 @@ import { handleStockQuery } from './api/_lib/stockDetail.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { fetchIndices } from './api/_lib/indices.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
+import { fetchNews, parseHoldings } from './api/_lib/news.js'
+// @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { resolveLogo } from './api/_lib/logo.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { fetchGlobalIndices } from './api/_lib/globalIndices.js'
@@ -179,6 +181,16 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
       } catch (err) {
         console.error('[dev/indian-indices] failed:', err instanceof Error ? err.message : err)
         send(502, { error: 'Could not reach the index data source' })
+      }
+      return
+    }
+
+    if (url.pathname === '/api/market/news') {
+      try {
+        send(200, await fetchNews(parseHoldings(url.searchParams.getAll('h'))))
+      } catch (err) {
+        console.error('[dev/news] failed:', err instanceof Error ? err.message : err)
+        send(502, { error: 'Could not reach the news sources' })
       }
       return
     }

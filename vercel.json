@@ -5,6 +5,10 @@
       "destination": "/api/market/indices?mode=global"
     },
     {
+      "source": "/api/market/news",
+      "destination": "/api/market/indices?mode=news"
+    },
+    {
       "source": "/api/market/swing",
       "destination": "/api/market/indices?mode=swing"
     },

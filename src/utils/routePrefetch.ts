@@ -21,6 +21,7 @@ const ROUTES: Record<string, () => Promise<unknown>> = {
   '/stock': () => import('../pages/StockQuote'),
   '/volume': () => import('../pages/HighVolume'),
   '/swing': () => import('../pages/SwingScanner'),
+  '/aura-today': () => import('../pages/AuraToday'),
 };
 
 const done = new Set<string>();
@@ -49,7 +50,7 @@ export function startRoutePrefetch(): () => void {
   document.addEventListener('touchstart', onIntent, { passive: true });
 
   // One chunk per idle slot, so warming never competes with the user's own taps.
-  const queue = ['/wealth', '/transactions', '/wealth/performance', '/essentials', '/watchlist', '/import', '/settings', '/valuation', '/indices', '/volume', '/swing', '/stock', '/calculators'];
+  const queue = ['/wealth', '/transactions', '/wealth/performance', '/essentials', '/watchlist', '/import', '/settings', '/valuation', '/indices', '/volume', '/swing', '/aura-today', '/stock', '/calculators'];
   const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
   let handle = 0;
   let timer = 0;

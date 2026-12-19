@@ -11,6 +11,8 @@ import { SHORTCUT_GROUPS } from '../config/shortcuts';
 import { useAvatarStore } from '../store/avatarStore';
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { useDisplayName } from '../hooks/useDisplayName';
+import { useHoldingsExport } from '../hooks/useHoldingsExport';
+import ExportButton from '../components/ExportButton';
 import { useAppLockStore } from '../store/appLockStore';
 import { useDisplaySettingsStore, FONT_MIN_SCALE, FONT_MAX_SCALE, SCREEN_MIN_SCALE, SCREEN_MAX_SCALE } from '../store/displaySettingsStore';
 import { useAlertsStore } from '../store/alertsStore';
@@ -1151,6 +1153,7 @@ function NotificationsTab() {
 
 /** Reports: pick what goes in the PDF, preview it, then download. */
 function ReportsTab() {
+  const { exportHoldings, fileName, hasAssets } = useHoldingsExport();
   const [sections, setSections] = useState<ReportSectionKey[]>(REPORT_SECTIONS.map((x) => x.key));
   const [preview, setPreview] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -1183,6 +1186,14 @@ function ReportsTab() {
 
   return (
     <>
+      <Card>
+        <h2 className="text-sm font-semibold text-ink">Holdings file</h2>
+        <p className="mt-1 mb-4 text-xs text-muted">
+          Excel file with your active holdings and your sold stocks in separate tables. It is the same file as Wealth → Export.
+        </p>
+        <ExportButton variant="wide" onExport={exportHoldings} fileName={`${fileName}.xlsx`} disabled={!hasAssets} />
+      </Card>
+
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-sm font-semibold text-ink">Portfolio report</h2>
