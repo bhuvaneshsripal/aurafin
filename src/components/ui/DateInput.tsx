@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import { cn } from './cn';
+import { inputClasses } from './Input';
 import { displayToIso, isoToDisplay, maskDateInput } from '../../utils/date';
 
 export interface DateInputProps {
@@ -91,7 +92,11 @@ export default function DateInput({
   // the input down inside it and leave the calendar button misaligned.
   const classTokens = (className ?? '').split(/\s+/).filter(Boolean);
   const wrapperClass = classTokens.filter((t) => /^-?m[trblxy]?-/.test(t));
-  const fieldClass = classTokens.filter((t) => !/^-?m[trblxy]?-/.test(t));
+  const fieldTokens = classTokens.filter((t) => !/^-?m[trblxy]?-/.test(t));
+  // A caller that passes no field styling (no border/background utilities) would get a bare,
+  // browser-default input that overflows its container — fall back to the standard field look.
+  const hasFieldStyle = fieldTokens.some((t) => /(^|:)(border|bg-|rounded)/.test(t));
+  const fieldClass = hasFieldStyle ? fieldTokens : [inputClasses, ...fieldTokens];
 
   const invalid = text !== '' && textToValue(text) === '' && (blurred || text.length === 10);
 

@@ -41,13 +41,13 @@ export function CardHeader({ title, description, actions, divided, padded, class
   return (
     <div
       className={cn(
-        'flex items-start justify-between gap-3 mb-4',
+        'flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5 mb-4',
         padded && 'px-5 pt-5',
         divided && 'pb-4 mb-0 border-b border-line-soft',
         className
       )}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-36">
         <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
         {description && <p className="text-[13px] text-muted mt-0.5">{description}</p>}
       </div>

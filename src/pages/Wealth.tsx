@@ -95,7 +95,10 @@ import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfiles
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
-import { exportToCsv } from '../utils/exportCsv';
+import { exportToCsv, safeFilename } from '../utils/exportCsv';
+import { useDisplayName } from '../hooks/useDisplayName';
+import ExportButton from '../components/ExportButton';
+import { exportHoldingsXlsx } from '../utils/exportHoldingsXlsx';
 import { sortAssetsForExport, capLabelForExport, round2 } from '../utils/exportOrder';
 import { combineAcrossProfiles, crossProfileKeys, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
 import Modal from '../components/Modal';
@@ -2352,15 +2355,20 @@ function AssetsTab({
     }
   };
 
-  const handleExport = () => {
+  const exportDisplayName = useDisplayName();
+  // File is named Aurafin_<username> (an email falls back to the part before the @).
+  const exportBaseName = `Aurafin_${safeFilename(exportDisplayName.split('@')[0], 'user').replace(/\s+/g, '_')}`;
+  const handleExport = async (): Promise<boolean> => {
     // Market cap comes from a live company lookup; wait for it so no stock is labelled before its size is known.
     if (sectorsLoading) {
       toast.info('Still looking up company sizes — try Export again in a few seconds.');
-      return;
+      return false;
     }
-    exportToCsv(
-      'assets',
-      sortAssetsForExport(viewAssets).map((a) => {
+    const sorted = sortAssetsForExport(viewAssets);
+    // Fully sold-out holdings go in their own "Sold stocks" table, apart from what is still held.
+    const active = sorted
+      .filter((a) => !isFullySold(a))
+      .map((a) => {
         const { invested, currentPrice, value, pnl, pnlPercent } = resolveAssetValues(a, livePrices, sipValues, liveGoldPricePerGram);
         return {
           Name: a.name,
@@ -2373,11 +2381,38 @@ function AssetsTab({
           'Current Price': currentPrice ?? '',
           'Current Value': value,
           'P&L': pnl ?? '',
-          'P&L %': pnlPercent !== undefined ? pnlPercent.toFixed(2) : '',
+          'P&L %': pnlPercent !== undefined ? round2(pnlPercent) : '',
           Currency: a.currency,
         };
-      })
-    );
+      });
+    const sold = sorted
+      .filter((a) => isFullySold(a))
+      .map((a) => {
+        const h = computeHoldingPnl(a, undefined, false);
+        const lastSale = h.sales.map((x) => x.date).filter((d): d is string => !!d).sort().pop() ?? '';
+        return {
+          Name: a.name,
+          Symbol: a.symbol ?? '',
+          'Qty Sold': round2(h.totalSoldQty),
+          'Avg. Buy Price': round2(h.lifetimeAvgBuyCost),
+          'Avg. Sell Price': h.totalSoldQty > 0 ? round2(h.totalSaleProceeds / h.totalSoldQty) : '',
+          'Asset Class': ASSET_CLASS_LABELS[a.assetClass],
+          Invested: round2(h.totalCostOfSold),
+          'Sale Value': round2(h.totalSaleProceeds),
+          'Realised P&L': round2(h.realizedPnl),
+          'P&L %': round2(h.realizedPnlPercent),
+          'Last Sold On': lastSale,
+          Currency: a.currency,
+        };
+      });
+    try {
+      await exportHoldingsXlsx(exportBaseName, active, sold);
+      return true;
+    } catch (err) {
+      console.error('Export failed', err);
+      toast.error('Could not create the Excel file. Please try again.');
+      return false;
+    }
   };
 
   // Per-holding facts the Advanced filters match on, and the options they offer.
@@ -2886,15 +2921,7 @@ function AssetsTab({
             >
               Analyse
             </Button>
-            <IconButton
-              label="Export CSV"
-              variant="secondary"
-              onClick={handleExport}
-              disabled={assets.length === 0}
-              className="disabled:opacity-40"
-            >
-              <Download size={16} />
-            </IconButton>
+            <ExportButton onExport={handleExport} fileName={`${exportBaseName}.xlsx`} disabled={assets.length === 0} />
             <Button onClick={onAdd} leftIcon={<Plus size={16} />} className="flex-1 sm:flex-none">
               Add asset
             </Button>
@@ -3143,15 +3170,7 @@ function AssetsTab({
                 >
                   <BarChart2 size={16} strokeWidth={1.75} />
                 </Link>
-                <IconButton
-                  label="Export CSV"
-                  variant="ghost"
-                  className="keep-round h-9 w-9 rounded-full border border-line text-muted hover:text-ink hover:border-slate-300 dark:hover:border-slate-600"
-                  onClick={handleExport}
-                  disabled={assets.length === 0}
-                >
-                  <MoreVertical size={16} strokeWidth={1.75} />
-                </IconButton>
+                <ExportButton variant="round" onExport={handleExport} fileName={`${exportBaseName}.xlsx`} disabled={assets.length === 0} />
               </div>
               {/* lg and up: labelled "Analyse" pill first, then the two
                   circular icon buttons — same actions, laptop layout. */}
@@ -3175,15 +3194,7 @@ function AssetsTab({
                 >
                   {privacyMode ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
                 </button>
-                <IconButton
-                  label="Export CSV"
-                  variant="ghost"
-                  className="keep-round h-9 w-9 rounded-full border border-line text-muted hover:text-ink hover:border-slate-300 dark:hover:border-slate-600"
-                  onClick={handleExport}
-                  disabled={assets.length === 0}
-                >
-                  <MoreVertical size={16} strokeWidth={1.75} />
-                </IconButton>
+                <ExportButton variant="round" onExport={handleExport} fileName={`${exportBaseName}.xlsx`} disabled={assets.length === 0} />
               </div>
             </div>
 
@@ -9592,23 +9603,29 @@ function LiabilitiesTab({
           />
         ) : (
           <TableContainer>
-            <Table className="min-w-[720px]">
+            <Table className="sm:min-w-[720px]">
               <THead>
                 <tr>
                   <Th>Name</Th>
-                  <Th>Type</Th>
+                  <Th className="hidden sm:table-cell">Type</Th>
                   <Th align="right">Outstanding</Th>
-                  <Th align="right">EMI</Th>
-                  <th className="w-24" aria-hidden="true" />
+                  <Th align="right" className="hidden sm:table-cell">EMI</Th>
+                  <th className="w-20 sm:w-24" aria-hidden="true" />
                 </tr>
               </THead>
               <TBody>
                 {liabilities.map((l) => (
                   <tr key={l.id} className="border-b border-line-soft last:border-b-0 transition-colors hover:bg-surface-hover/70">
-                    <Td className="font-medium">{l.name}</Td>
-                    <Td className="text-muted">{l.liabilityClass ? LIABILITY_CLASS_LABELS[l.liabilityClass] : '—'}</Td>
+                    <Td className="font-medium">
+                      {l.name}
+                      <span className="mt-0.5 block text-xs font-normal text-muted sm:hidden">
+                        {l.liabilityClass ? LIABILITY_CLASS_LABELS[l.liabilityClass] : '—'}
+                        {l.emi ? ` · EMI ${formatPreciseCurrency(l.emi, l.currency)}` : ''}
+                      </span>
+                    </Td>
+                    <Td className="hidden text-muted sm:table-cell">{l.liabilityClass ? LIABILITY_CLASS_LABELS[l.liabilityClass] : '—'}</Td>
                     <Td numeric>{formatPreciseCurrency(l.outstanding, l.currency)}</Td>
-                    <Td numeric className="text-muted font-normal">
+                    <Td numeric className="hidden text-muted font-normal sm:table-cell">
                       {l.emi ? formatPreciseCurrency(l.emi, l.currency) : '—'}
                     </Td>
                     <td className="px-3 py-2">
@@ -10584,7 +10601,7 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           )}
         </Card>
 
-        <div className="grid grid-cols-3 lg:grid-cols-1 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 min-[500px]:grid-cols-3 lg:grid-cols-1 gap-3 sm:gap-4">
           <StatCard
             dense
             label="Growth"

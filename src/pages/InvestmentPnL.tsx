@@ -1446,7 +1446,7 @@ export default function InvestmentPnL() {
                   <p className="text-[13px] text-slate-400 py-6 text-center">Nothing sold yet — realized gains and losses will show up here once you sell an investment down to zero.</p>
                 ) : (
                   <div className="overflow-x-auto mt-2">
-                    <table className="w-full">
+                    <table className="w-full min-w-[760px] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap">
                       <thead>
                         <tr className="text-left text-xs font-medium text-slate-400 dark:text-slate-500 border-b border-line-soft">
                           <th className="py-2 pr-3 font-semibold">Asset</th>

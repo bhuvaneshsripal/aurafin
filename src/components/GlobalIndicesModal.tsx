@@ -119,10 +119,12 @@ export default function GlobalIndicesModal({ open, onClose }: { open: boolean; o
             {rows === null && (
               <tr>
                 <td colSpan={7} className="px-4 py-12 text-center text-sm text-muted">
-                  Couldn't load global indices.{' '}
-                  <button onClick={load} className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">
-                    Try again
-                  </button>
+                  <div className="sticky left-0 w-[calc(100vw-5rem)] max-w-full sm:w-auto">
+                    Couldn't load global indices.{' '}
+                    <button onClick={load} className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">
+                      Try again
+                    </button>
+                  </div>
                 </td>
               </tr>
             )}

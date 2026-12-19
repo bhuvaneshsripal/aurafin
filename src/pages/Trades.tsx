@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight } from 'lucide-react';
-import { Card, DateInput, EmptyState, PageHeader, SegmentedControl, StatCard } from '../components/ui';
+import { Button, Card, DateInput, EmptyState, PageHeader, SegmentedControl, StatCard, inputClasses } from '../components/ui';
 import { cn } from '../components/ui/cn';
 import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -102,28 +102,28 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
       {tabNav}
 
       {range === 'custom' && (
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 w-full sm:w-44">
-            <span className="text-xs text-muted">From</span>
-            <DateInput value={customFrom} onChange={setCustomFrom} max={customTo || undefined} aria-label="From date" />
-          </label>
-          <label className="flex flex-col gap-1 w-full sm:w-44">
-            <span className="text-xs text-muted">To</span>
-            <DateInput value={customTo} onChange={setCustomTo} min={customFrom || undefined} aria-label="To date" />
-          </label>
+        <Card padding="sm" className="flex flex-wrap items-end gap-3 sm:gap-4">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 sm:max-w-[220px]">
+            <span className="text-xs font-medium text-muted">From</span>
+            <DateInput value={customFrom} onChange={setCustomFrom} max={customTo || undefined} className={inputClasses} aria-label="From date" />
+          </div>
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 sm:max-w-[220px]">
+            <span className="text-xs font-medium text-muted">To</span>
+            <DateInput value={customTo} onChange={setCustomTo} min={customFrom || undefined} className={inputClasses} aria-label="To date" />
+          </div>
           {(customFrom || customTo) && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="md"
               onClick={() => {
                 setCustomFrom('');
                 setCustomTo('');
               }}
-              className="h-10 px-3 text-sm font-medium text-primary-ink hover:underline"
             >
               Show all
-            </button>
+            </Button>
           )}
-        </div>
+        </Card>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
