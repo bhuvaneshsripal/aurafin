@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import {
   Activity, Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, EyeOff, FileUp, Gem, Globe, LayoutDashboard,
-  LineChart, Lock, LogOut, Moon, PieChart, Plus, Search, Settings as SettingsIcon, Share2, ShieldCheck, Smartphone, Target, TrendingUp, Users, Wallet,
+  LineChart, Lock, Newspaper, X, LogOut, Moon, PieChart, Plus, Search, Settings as SettingsIcon, Share2, ShieldCheck, Smartphone, Target, TrendingUp, Users, Wallet,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Card, PageHeader } from '../components/ui';
 import ValuationIcon from '../components/icons/ValuationIcon';
 import { SHORTCUT_GROUPS } from '../config/shortcuts';
@@ -334,6 +334,20 @@ const pictures: Record<string, ReactNode> = {
       <div className="mt-5"><Mark n={3} className="p-2 bg-surface"><p className="text-[10px] text-muted">Note: wait for results in January</p></Mark></div>
     </Frame>
   ),
+  auratoday: (
+    <Frame title="Aura Today">
+      <Mark n={1} inline className="p-1"><Chips items={['All', 'My holdings', 'Market', 'Saved 2']} /></Mark>
+      <div className="mt-5">
+        <Mark n={2} className="p-2.5 bg-surface">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1"><p className="text-[11px] font-semibold text-ink">TCS announces Q3 results date</p><div className="mt-1.5"><Line w="w-2/3" /></div></div>
+            <Bookmark size={15} className="shrink-0 text-primary-ink" fill="currentColor" />
+          </div>
+        </Mark>
+      </div>
+      <div className="mt-5"><Mark n={3} className="p-2 bg-surface"><p className="text-[10px] text-muted">Sunday 6 pm: the weekly list clears. Saved news stays.</p></Mark></div>
+    </Frame>
+  ),
   valuation: (
     <Frame title="X/2 · X/3 valuation">
       <Mark n={1} className="px-3 py-2 bg-surface flex items-center justify-between text-[11px] text-muted"><span>Search a stock, e.g. TCS</span><span className="font-semibold text-brand-600 dark:text-brand-400">Get valuation</span></Mark>
@@ -499,6 +513,7 @@ const guides: Guide[] = [
     advanced: [
       'The Default profile is the one Aurafin opens to each time you start the app fresh. A simple refresh keeps the profile you were on.',
       'If some of your older data is not assigned to anyone, Settings shows a notice. Use Claim this data on the profile it belongs to.',
+      'Joint or family items that should stay shared: tap Keep in common on the item (or Keep all in common). They show only in All profiles, the notice stops counting them, and Claim this data never moves them. Undo them any time from the Common data box.',
       'Net worth over time is kept per profile, so each person gets their own history chart.',
       'To let someone look without giving them control, use Shared access instead of a profile.',
     ],
@@ -657,6 +672,22 @@ const guides: Guide[] = [
     advanced: ['Use the search box at the top to add any stock.', 'There is a cap on how many stocks you can save.', 'Your lists, order and notes sync to your account, so they appear on every device.'],
   },
   {
+    id: 'auratoday', group: GROUPS[3], title: 'Aura Today (news)', icon: <Newspaper size={16} />, path: '/aura-today',
+    summary: 'This week\u2019s important market headlines and news about the stocks you hold, with links to the original source. Save the ones you want to keep.',
+    notes: [
+      { title: 'Tabs', text: 'All, My holdings (news about stocks you own), Market (general news) and Saved (your bookmarked stories).' },
+      { title: 'Save a story', text: 'Tap the bookmark at the top right of any headline. It turns filled. Tap it again to remove it from Saved.' },
+      { title: 'Weekly clear', text: 'The list shows Monday to Sunday. On Sunday from 6 pm it is cleared, and fresh news starts early Monday. Saved stories are NOT cleared.' },
+    ],
+    advanced: [
+      'A saved story stays until you un-save it yourself, even after the weekly clear. It is kept on the device you saved it on.',
+      'Keyboard: Alt+A opens Aura Today and Alt+B opens your Saved tab. They are listed in Settings under Shortcuts.',
+      'Important only keeps the headlines marked with a star. Tap a stock chip to see news for one holding.',
+      'Only headlines are shown, with a link to the publisher or exchange page. Check the source before you act. This is information, not advice.',
+      'The top five stories of the week also appear on Overview under Top news, with the same bookmark.',
+    ],
+  },
+  {
     id: 'valuation', group: GROUPS[3], title: 'Valuation (X/2 · X/3)', icon: <ValuationIcon size={16} />, path: '/valuation',
     summary: 'A quick check of whether a stock looks cheap or expensive.',
     notes: [
@@ -743,10 +774,10 @@ const guides: Guide[] = [
       { title: 'Create the link', text: 'In Settings under Shared access, tap Create view-only link. You need to be logged in with an account, not guest mode.' },
       { title: 'Copy link', text: 'Send it by message or email. Anyone who has the link can view.' },
       { title: 'Manage it', text: 'Preview shows exactly what they will see. Create a new link replaces the old one right away. Stop sharing makes the link stop working for everyone.' },
-      { title: 'What they see', text: 'Overview, Wealth with its tabs, Performance, Money and All indices, with a View only bar and a Refresh button. Buttons that need editing show a short "not available in view mode" message.' },
+      { title: 'What they see', text: 'Overview, Wealth with its tabs, Performance, Money, Essentials, Aura Today, Valuation, High volume, Swing scan, Calculators and All indices, with a View only bar and a Refresh button. Settings, Import, Watchlist and anything that edits show a short "not available in view mode" message.' },
     ],
     advanced: [
-      'Private details such as notes, card last-4 digits, folio and UAN numbers, PPF account numbers, property registration details and transaction notes are removed before sharing. Your PIN, security answers and watchlist are never shared.',
+      'Private details such as notes, card last-4 digits, folio and UAN numbers, PPF account numbers, property registration details and transaction notes are removed before sharing. Your PIN, security answers and watchlist are never shared. Your age, monthly income and expenses are shared so Essentials can show your financial health.',
       'The shared page refreshes by itself while you use Aurafin, and the viewer can tap Refresh.',
       'Opening your own link never changes your saved data or session.',
     ],
@@ -772,11 +803,13 @@ const QUICK_START = [
   { t: 'Add your assets', d: 'Tap the green + and choose Asset, or use Import to bring in a broker export.' },
   { t: 'Add your loans', d: 'Choose Liability in the same menu so net worth is honest.' },
   { t: 'Log your money', d: 'Add accounts and a few transactions in Money so Overview and Essentials can use them.' },
+  { t: 'Follow the news', d: 'Open Aura Today for this week\u2019s headlines. Tap the bookmark on a story to keep it after the Sunday clear.' },
   { t: 'Check your score', d: 'Open Wealth › Allocation to see your Portfolio score and what to fix.' },
   { t: 'Protect and share', d: 'Set an App Lock PIN, and create a view-only link if someone needs to see your numbers.' },
 ];
 
 const NEW_IN_V2 = [
+  'Save news with the bookmark on any story, and find it in the Saved tab. Saved news is not cleared on Sunday',
   'Family profiles with an All profiles view and a default profile',
   'Portfolio score with trim and add suggestions',
   'Money at work: today, this week and this month, plus rupees per second',
@@ -795,6 +828,17 @@ const NEW_IN_V2 = [
 
 export default function Tutorial() {
   const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(
+    () =>
+      !q
+        ? guides
+        : guides.filter((g) =>
+            [g.title, g.summary, ...g.notes.flatMap((n) => [n.title, n.text]), ...g.advanced].join(' ').toLowerCase().includes(q)
+          ),
+    [q]
+  );
 
   return (
     <div className="space-y-8">
@@ -829,11 +873,27 @@ export default function Tutorial() {
         </Card>
       </section>
 
-      <section aria-labelledby="jump">
-        <h2 id="jump" className="text-sm font-semibold text-ink mb-2">Jump to a screen</h2>
-        <div className="flex flex-wrap gap-1.5">
-          {guides.map((g) => (
-            <a key={g.id} href={`#${g.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-2 hover:bg-surface-hover">
+      <section aria-labelledby="jump" className="space-y-0">
+        <h2 id="jump" className="sr-only">Find a screen</h2>
+        <div className="relative mb-2">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="What do you want to do? e.g. news, sell, PIN, share"
+            aria-label="Search the tutorial"
+            className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-9 text-[14px] text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted hover:text-ink">
+              <X size={15} />
+            </button>
+          )}
+        </div>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {shown.map((g) => (
+            <a key={g.id} href={`#${g.id}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-2 hover:bg-surface-hover">
               <span className="text-brand-600 dark:text-brand-400">{g.icon}</span>{g.title.split(' (')[0]}
             </a>
           ))}
@@ -843,10 +903,11 @@ export default function Tutorial() {
       <section aria-labelledby="pages">
         <div className="space-y-5 min-w-0">
           <h2 id="pages" className="text-lg font-semibold tracking-tight text-ink">Every screen, explained</h2>
-          {GROUPS.map((group) => (
+          {q && <p className="text-[13px] text-muted">{shown.length ? `${shown.length} ${shown.length === 1 ? 'screen matches' : 'screens match'} \u201c${query.trim()}\u201d` : `Nothing matches \u201c${query.trim()}\u201d. Try a simpler word like news, sell or PIN.`}</p>}
+          {GROUPS.filter((group) => shown.some((g) => g.group === group)).map((group) => (
             <div key={group} className="space-y-5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted pt-2">{group}</h3>
-              {guides.filter((g) => g.group === group).map((g) => (
+              {shown.filter((g) => g.group === group).map((g) => (
                 <Card key={g.id} id={g.id} className="scroll-mt-20">
                   <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
                     <div className="min-w-0">{pictures[g.id]}</div>
@@ -864,15 +925,18 @@ export default function Tutorial() {
                           </li>
                         ))}
                       </ol>
-                      <div className="mt-4 rounded-xl bg-brand-50 dark:bg-brand-500/10 p-3.5">
-                        <p className="text-[13px] font-semibold text-brand-800 dark:text-brand-300">Advanced</p>
+                      <details className="group mt-4 rounded-xl bg-brand-50 dark:bg-brand-500/10 p-3.5" open={!!q}>
+                        <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-semibold text-brand-800 dark:text-brand-300 [&::-webkit-details-marker]:hidden">
+                          Tips and details ({g.advanced.length})
+                          <ChevronUp size={15} className="transition-transform group-[:not([open])]:rotate-180" aria-hidden />
+                        </summary>
                         <ul className="mt-1.5 space-y-1.5">
                           {g.advanced.map((a) => (
                             <li key={a} className="text-[13px] text-ink-2 leading-relaxed pl-3.5 relative before:absolute before:left-0 before:top-[0.6em] before:h-1 before:w-1 before:rounded-full before:bg-brand-600">{a}</li>
                           ))}
                         </ul>
-                      </div>
-                      {g.path && <div className="mt-4"><Button variant="secondary" size="sm" onClick={() => navigate(g.path!)}>Open {g.title.split(' (')[0].split(':')[0]}</Button></div>}
+                      </details>
+                      {g.path && <div className="mt-4"><Button variant="secondary" size="sm" onClick={() => navigate(g.path!)}>Try it: open {g.title.split(' (')[0].split(':')[0]}</Button></div>}
                     </div>
                   </div>
                 </Card>

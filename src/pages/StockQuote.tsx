@@ -437,7 +437,7 @@ export default function StockQuote() {
           <div
             className={cn(
               terminal
-                ? 'fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-surface px-4 pb-6 pt-4 sm:px-8'
+                ? 'fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] max-md:z-[39] z-[90] flex flex-col overflow-y-auto bg-surface px-4 pb-6 pt-4 sm:px-8'
                 : 'mt-6'
             )}
           >

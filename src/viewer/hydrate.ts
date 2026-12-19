@@ -4,6 +4,8 @@ import { useGoalsStore } from '../store/goalsStore';
 import { useTransactionsStore } from '../store/transactionsStore';
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import { useBudgetStore } from '../store/budgetStore';
+import { useFinancialProfileStore } from '../store/financialProfileStore';
+import { useAvatarStore } from '../store/avatarStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
@@ -28,6 +30,8 @@ export function parseSharePayload(json: string): SharePayloadV2 | null {
         snapshots: p.snapshots ?? [],
         transactions: p.transactions ?? [],
         budgets: p.budgets ?? [],
+        financialProfile: p.financialProfile ?? null,
+        avatar: p.avatar ?? null,
         live: p.live ?? {
           prices: {},
           previousCloses: {},
@@ -66,6 +70,8 @@ export function hydrateViewerStores(p: SharePayloadV2, ownerName: string) {
   useSnapshotsStore.getState().setSnapshots(p.snapshots);
   useBudgetStore.getState().setItems(p.budgets);
   useHouseholdProfilesStore.getState().setProfiles(p.profiles);
+  useFinancialProfileStore.getState().setItems(p.financialProfile ? [p.financialProfile] : []);
+  useAvatarStore.getState().setDataUrl(p.avatar ?? null);
 
   // The owner's market numbers, frozen at the moment the copy was made.
   useLivePricesStore.setState({

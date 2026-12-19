@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Coins, RefreshCw } from 'lucide-react';
 import { useLivePricesStore } from '../store/livePricesStore';
-import { goldPricePerGram22k } from '../utils/goldPrice';
+import { fetchLiveGoldPrice, goldPricePerGram22k } from '../utils/goldPrice';
+import { applyGoldPremium, useGoldSettingsStore } from '../store/goldSettingsStore';
 import { formatCurrency } from '../utils/currency';
 
 /** One purity in its own box: the 1 g price, with the 10 g price right under it. */
@@ -34,6 +36,18 @@ export default function GoldPriceCard() {
   const price24k = useLivePricesStore((s) => s.goldPricePerGram);
   const loading = useLivePricesStore((s) => s.goldPriceLoading);
   const error = useLivePricesStore((s) => s.goldPriceError);
+  const setGoldPrice = useLivePricesStore((s) => s.setGoldPrice);
+  const premiumPercent = useGoldSettingsStore((s) => s.premiumPercent);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Manual refresh: ask for the newest rate now (skipping the 60-second cache) and apply the same calibration %.
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const [result] = await Promise.all([fetchLiveGoldPrice(true), new Promise((r) => setTimeout(r, 600))]);
+    if (result) setGoldPrice(applyGoldPremium(result.pricePerGram24k, premiumPercent), result.asOf);
+    setRefreshing(false);
+  };
 
   return (
     <div className="bg-surface border border-line rounded-2xl shadow-xs overflow-hidden px-4 py-4">
@@ -49,6 +63,16 @@ export default function GoldPriceCard() {
             Live
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          disabled={refreshing}
+          aria-label="Refresh gold price"
+          title="Refresh gold price"
+          className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted transition-colors hover:border-slate-300 hover:text-ink disabled:opacity-60 dark:hover:border-slate-600"
+        >
+          <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+        </button>
       </div>
 
       {/* Two equal boxes filling the card: 22K on the left, 24K on the right. */}

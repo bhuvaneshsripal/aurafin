@@ -187,8 +187,8 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
   };
 
   // ── footer ──────────────────────────────────────────────────────────────
-  const primary = 'inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium';
-  const ghost = 'inline-flex items-center gap-1.5 border border-line hover:bg-surface-hover text-ink-2 px-3 py-2 rounded-lg text-sm font-medium';
+  const primary = 'tap-scale inline-flex h-11 items-center justify-center gap-1.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white px-5 rounded-xl text-[15px] font-semibold shadow-sm';
+  const ghost = 'tap-scale inline-flex h-11 items-center justify-center gap-1.5 border border-line bg-surface hover:bg-surface-hover text-ink-2 px-4 rounded-xl text-[15px] font-medium';
 
   let footer: React.ReactNode = null;
   if (stage === 'intro') {
@@ -256,17 +256,17 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
         {stage === 'questions' && section && (
           <>
             <div>
-              <div className="flex items-center justify-between text-xs text-muted mb-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted mb-2">
                 <span>Step {safeIdx + 1} of {sections.length} · {section.title}</span>
                 <span>{answeredCount} of {totalQuestions} answered</span>
               </div>
-              <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden">
-                <div className="h-full bg-brand-600 transition-all" style={{ width: `${((safeIdx + 1) / sections.length) * 100}%` }} />
+              <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
+                <div className="h-full rounded-full bg-brand-600 transition-all duration-300" style={{ width: `${((safeIdx + 1) / sections.length) * 100}%` }} />
               </div>
             </div>
-            <p className="text-sm text-muted">{section.blurb}</p>
+            <p className="text-[15px] leading-snug text-ink-2">{section.blurb}</p>
             {notice && <p className="text-sm text-negative flex items-center gap-1.5"><AlertTriangle size={14} /> {notice}</p>}
-            <div className="space-y-5">
+            <div className="space-y-3">
               {sectionQuestions.map((q) => (
                 <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} hist={q.hist ? ctx.history[q.hist] : undefined} />
               ))}
@@ -280,7 +280,7 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
               <Sparkles size={16} className="mt-0.5 text-brand-700 shrink-0" />
               <p className="text-sm text-muted">I looked at your answers and have a few more questions that would make the plan more accurate. All optional.</p>
             </div>
-            <div className="space-y-5">
+            <div className="space-y-3">
               {aiQuestions.map((q) => (
                 <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} />
               ))}
@@ -308,21 +308,27 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
 
 function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue | undefined; onChange: (v: AnswerValue | undefined) => void; hist?: number }) {
   const chip = (on: boolean) =>
-    cn('px-3 py-1.5 rounded-full border text-sm transition-colors', on ? 'border-brand-600 bg-brand-600/10 text-brand-700 dark:text-brand-300 font-medium' : 'border-line text-ink-2 hover:bg-surface-hover');
-  const input = 'border border-line bg-surface text-ink rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
+    cn(
+      'tap-scale min-h-10 px-4 py-2 rounded-xl border text-[14px] leading-tight transition-colors',
+      on
+        ? 'border-brand-600 bg-brand-600 text-white font-semibold shadow-sm'
+        : 'border-line bg-surface text-ink-2 hover:bg-surface-hover'
+    );
+  const input =
+    'h-11 border border-line bg-surface text-ink rounded-xl px-3 text-[16px] font-numeric focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-500/30';
 
   return (
-    <div>
-      <p className="text-sm font-medium text-ink">
-        {q.ai && <Sparkles size={12} className="inline mr-1 text-brand-700" />}
+    <div className="rounded-2xl border border-line-soft bg-surface p-4 shadow-sm">
+      <p className="text-[15px] font-semibold leading-snug text-ink">
+        {q.ai && <Sparkles size={13} className="inline mr-1 -mt-0.5 text-brand-700" />}
         {q.text}
       </p>
-      {q.help && <p className="text-xs text-muted mt-0.5">{q.help}</p>}
-      <div className="mt-2">
+      {q.help && <p className="text-[13px] leading-snug text-muted mt-1">{q.help}</p>}
+      <div className="mt-3">
         {q.type === 'amount' && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <span className="text-sm text-muted">₹</span>
+            <div className="relative w-44">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] text-muted">₹</span>
               <input
                 type="number"
                 min={0}
@@ -331,23 +337,23 @@ function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue |
                 onChange={(e) => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)))}
                 placeholder="0"
                 aria-label={q.text}
-                className={cn(input, 'w-36 text-right')}
+                className={cn(input, 'w-full pl-7 text-right')}
               />
             </div>
-            {q.suffix && <span className="text-xs text-muted">{q.suffix}</span>}
+            {q.suffix && <span className="text-[13px] text-muted">{q.suffix}</span>}
             {hist !== undefined && hist > 0 && value === undefined && (
-              <button onClick={() => onChange(Math.round(hist / 100) * 100)} className="text-xs text-brand-700 dark:text-brand-300 border border-line rounded-full px-2 py-0.5 hover:bg-surface-hover">
+              <button onClick={() => onChange(Math.round(hist / 100) * 100)} className="tap-scale text-[13px] font-medium text-brand-700 dark:text-brand-300 border border-line rounded-full px-3 py-1.5 hover:bg-surface-hover">
                 Use {money(Math.round(hist / 100) * 100)} (your 3-month average)
               </button>
             )}
-            {value !== undefined && <button onClick={() => onChange(undefined)} className="text-xs text-muted hover:text-ink flex items-center gap-1"><RotateCcw size={11} /> Not sure</button>}
+            {value !== undefined && <button onClick={() => onChange(undefined)} className="tap-scale text-[13px] text-muted hover:text-ink flex items-center gap-1 px-2 py-1.5"><RotateCcw size={12} /> Not sure</button>}
           </div>
         )}
         {q.type === 'number' && (
           <div className="flex items-center gap-2">
-            <button type="button" className={cn(chip(false), 'w-9 px-0')} onClick={() => onChange(Math.max(0, (typeof value === 'number' ? value : 0) - 1))} aria-label="Less">−</button>
-            <input type="number" min={0} value={typeof value === 'number' ? value : ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)))} placeholder="0" aria-label={q.text} className={cn(input, 'w-16 text-center')} />
-            <button type="button" className={cn(chip(false), 'w-9 px-0')} onClick={() => onChange((typeof value === 'number' ? value : 0) + 1)} aria-label="More">+</button>
+            <button type="button" className={cn(chip(false), 'w-11 px-0 text-lg')} onClick={() => onChange(Math.max(0, (typeof value === 'number' ? value : 0) - 1))} aria-label="Less">−</button>
+            <input type="number" min={0} value={typeof value === 'number' ? value : ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)))} placeholder="0" aria-label={q.text} className={cn(input, 'w-20 text-center')} />
+            <button type="button" className={cn(chip(false), 'w-11 px-0 text-lg')} onClick={() => onChange((typeof value === 'number' ? value : 0) + 1)} aria-label="More">+</button>
           </div>
         )}
         {q.type === 'single' && (
@@ -374,12 +380,12 @@ function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue |
         )}
         {q.type === 'yesno' && (
           <div className="flex gap-2">
-            <button type="button" onClick={() => onChange(value === true ? undefined : true)} className={chip(value === true)}>Yes</button>
-            <button type="button" onClick={() => onChange(value === false ? undefined : false)} className={chip(value === false)}>No</button>
+            <button type="button" onClick={() => onChange(value === true ? undefined : true)} className={cn(chip(value === true), 'min-w-20')}>Yes</button>
+            <button type="button" onClick={() => onChange(value === false ? undefined : false)} className={cn(chip(value === false), 'min-w-20')}>No</button>
           </div>
         )}
         {q.type === 'text' && (
-          <textarea value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value.slice(0, 400))} rows={3} className={cn(input, 'w-full')} aria-label={q.text} />
+          <textarea value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value.slice(0, 400))} rows={3} className={cn(input, 'h-auto w-full py-2.5 text-[15px] font-sans')} aria-label={q.text} />
         )}
       </div>
     </div>

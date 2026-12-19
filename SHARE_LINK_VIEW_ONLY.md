@@ -37,3 +37,7 @@ is needed.
 - The "View only" bar has a **Refresh** button: it reloads the shared copy from the server and fetches the
   index levels right away.
 - "Not available in view mode" notices appear at the **bottom** of the screen (above the nav bar).
+
+
+## Pages open on a share link
+Overview, Wealth (all tabs), Performance, Money, **Essentials, Aura Today, Valuation, stock pages, High volume, Swing scan, Calculators**, All indices. Settings, Import, Watchlist, Feedback, Tutorial and What's new stay closed (they show "not available in view mode"). Essentials needs the owner's age / income / expenses, so the shared copy now includes the financial profile (`financialProfile` in the v2 payload). Old links pick it up once the owner's app is opened and refreshes the copy.

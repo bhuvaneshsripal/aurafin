@@ -83,3 +83,30 @@ export function timeAgo(ms: number, now = Date.now()): string {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return `${Math.floor(s / 86400)} d ago`;
 }
+
+// ── Weekly news window (India time) ──────────────────────────────────────────
+// Aura Today shows one week of news at a time: Monday 12:00 am → Sunday night.
+// From Sunday SUNDAY_CLEAR_HOUR (6 pm) the list is emptied, and at Monday 12:00 am it starts fresh.
+export const SUNDAY_CLEAR_HOUR = 18;
+const IST_OFFSET = 5.5 * 3_600_000;
+const DAY = 86_400_000;
+
+export interface NewsWeek {
+  /** Only stories published at or after this time belong to the current week. */
+  start: number;
+  /** Sunday night → Monday 12:00 am: nothing is shown. */
+  paused: boolean;
+  /** When the new week's news starts showing (Monday 12:00 am IST). */
+  resumesAt: number;
+}
+
+export function newsWeek(now = Date.now()): NewsWeek {
+  const ist = now + IST_OFFSET;
+  const day = Math.floor(ist / DAY);
+  const dow = (day + 4) % 7; // 0 = Sunday (1 Jan 1970 was a Thursday)
+  const sinceMonday = (dow + 6) % 7;
+  const start = (day - sinceMonday) * DAY - IST_OFFSET;
+  const resumesAt = (day + 1) * DAY - IST_OFFSET;
+  const paused = dow === 0 && ist - day * DAY >= SUNDAY_CLEAR_HOUR * 3_600_000;
+  return { start, paused, resumesAt };
+}

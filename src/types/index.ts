@@ -430,6 +430,8 @@ export interface Asset {
   /** Which household profile (see HouseholdProfile) this asset belongs to.
    *  Undefined means it isn't assigned to any specific member yet. */
   profileId?: string;
+  /** True = the user chose to keep this in the common (All profiles) view only, so it is never claimed by a member. */
+  commonOnly?: boolean;
   /**
    * DISPLAY ONLY — never saved. Set on the virtual row the "All profiles" Wealth list builds when the
    * same stock is held in more than one profile (see combineAcrossProfiles in utils/mergeHoldings.ts).
@@ -504,6 +506,8 @@ export interface Liability {
   isDefaultAccount?: boolean;
   /** Which household profile this liability belongs to. */
   profileId?: string;
+  /** True = the user chose to keep this in the common (All profiles) view only, so it is never claimed by a member. */
+  commonOnly?: boolean;
   /** Bank / NBFC / person this liability is owed to. */
   lender?: string;
   /** Annual interest rate (%). */
@@ -543,6 +547,8 @@ export interface Goal {
   linkedToNetWorth?: boolean;
   /** Which household profile this goal belongs to. */
   profileId?: string;
+  /** True = the user chose to keep this in the common (All profiles) view only, so it is never claimed by a member. */
+  commonOnly?: boolean;
 }
 
 export type TransactionType = 'income' | 'expense';
@@ -557,6 +563,8 @@ export interface Transaction {
   note?: string;
   /** Which household profile this transaction belongs to. */
   profileId?: string;
+  /** True = the user chose to keep this in the common (All profiles) view only, so it is never claimed by a member. */
+  commonOnly?: boolean;
   /** Holding this income came from (set for dividends logged from a holding). */
   assetId?: string;
   /** Extra detail for dividend income. `amount` above is the NET credited. */

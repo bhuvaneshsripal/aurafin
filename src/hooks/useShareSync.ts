@@ -11,6 +11,8 @@ import { useShareStore } from '../store/shareStore';
 import { useDisplayName } from './useDisplayName';
 import { isAnonymousUser } from './useFirestoreSync';
 import { pushShareUpdate } from '../utils/shareLink';
+import { useFinancialProfileStore } from '../store/financialProfileStore';
+import { useAvatarStore } from '../store/avatarStore';
 
 /** Live prices tick every second; the shared copy is refreshed at most this often. */
 const MIN_GAP_MS = 60_000;
@@ -49,6 +51,8 @@ export function useShareSync() {
   const prices = useLivePricesStore((s) => s.prices);
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const gold = useLivePricesStore((s) => s.goldPricePerGram);
+  const financialProfile = useFinancialProfileStore((s) => s.profile);
+  const avatar = useAvatarStore((s) => s.dataUrl);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSentAt = useRef(0);
@@ -81,5 +85,5 @@ export function useShareSync() {
           /* offline or link removed: try again on the next change */
         });
     }, wait);
-  }, [token, assets, liabilities, goals, profiles, prices, sipValues, gold]);
+  }, [token, assets, liabilities, goals, profiles, prices, sipValues, gold, financialProfile, avatar]);
 }

@@ -11,7 +11,7 @@ export default function InstallPromptModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 px-4 pb-6 sm:pb-4"
+      className="fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 flex items-end sm:items-center justify-center bg-slate-900/40 px-4 pb-6 sm:pb-4"
       onClick={() => setShowManualPrompt(false)}
     >
       <div

@@ -102,10 +102,7 @@ function tapFeedback() {
 export default function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [typing, setTyping] = useState(false);
-  // While the on-screen keyboard is up over a focused text field it covers the
-  // bottom of the screen. Native apps hide their tab bar in that state; do the same
-  // so it never sits on top of the field being typed into (see the effect below).
+  // The bar is never hidden (not while typing, not under any dialog).
   const location = useLocation();
   // Index of the tab the sliding indicator sits behind (-1 = none, e.g. on
   // pages that only live in the More sheet).
@@ -135,9 +132,8 @@ export default function BottomNav() {
   const barRef = useRef<HTMLDivElement | null>(null); // the visible pill
   const shrinkTarget = useRef(0);
   const shrinkNow = useRef(0);
-  // The centre eye never hides on its own: it follows the bar, and the bar hides only
-  // while typing (keyboard open), including inside the search.
-  const hideFab = typing;
+  // The centre eye and the bar are always shown.
+  const hideFab = false;
   const { mounted: moreMounted, closing: moreClosing } = useExitPresence(moreOpen, 180);
   useBodyScrollLock(moreOpen);
   useModalBackClose(moreOpen, () => setMoreOpen(false));
@@ -270,7 +266,7 @@ export default function BottomNav() {
   // Swipe up anywhere along the bottom bar area (the pill, the centre eye, or the strip
   // beside them) to open the More sheet, on every page. Listens on the document so it
   // does not depend on where inside the bar the finger lands.
-  const barHidden = typing;
+  const barHidden = false;
   useEffect(() => {
     if (barHidden || moreOpen) return;
     const PAD = 10; // forgiving margin around the visible bar
@@ -318,86 +314,6 @@ export default function BottomNav() {
       document.removeEventListener('touchcancel', onEnd);
     };
   }, [barHidden, moreOpen]);
-
-  // Hide the bar only while a text field is focused AND the on-screen keyboard is
-  // really covering the screen. Focus alone is not enough: a field can keep focus
-  // after the keyboard is dismissed (back button / swipe), be auto-focused without
-  // a keyboard, or be used with a hardware keyboard. In those cases the bar used to
-  // vanish and never come back, leaving the user without navigation.
-  useEffect(() => {
-    const NON_TEXT = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image'];
-    const isTextField = (el: Element | null) => {
-      if (!el) return false;
-      if (el instanceof HTMLTextAreaElement) return !el.readOnly;
-      if (el instanceof HTMLInputElement) return !el.readOnly && !NON_TEXT.includes(el.type);
-      return (el as HTMLElement).isContentEditable === true;
-    };
-    const vv = window.visualViewport;
-    // Keyboard counts as open when the visible height drops this far below the
-    // tallest height seen at the current width (the layout resizes with the keyboard).
-    const KEYBOARD_MIN = 140;
-    let baseline = Math.max(window.innerHeight, vv?.height ?? 0);
-    let baselineWidth = window.innerWidth;
-    const keyboardOpen = () => {
-      if (!vv) return true; // can't measure: fall back to "focused = typing"
-      if (window.innerWidth !== baselineWidth) {
-        // Rotation / window resize: start measuring again.
-        baselineWidth = window.innerWidth;
-        baseline = 0;
-      }
-      const h = Math.min(vv.height, window.innerHeight);
-      baseline = Math.max(baseline, vv.height, window.innerHeight);
-      return baseline - h > KEYBOARD_MIN;
-    };
-    const compute = () => setTyping(isTextField(document.activeElement) && keyboardOpen());
-
-    let t: number | undefined;
-    const onIn = () => {
-      window.clearTimeout(t);
-      compute();
-    };
-    const onOut = () => {
-      window.clearTimeout(t);
-      // Delay so hopping between two fields doesn't flash the bar.
-      t = window.setTimeout(compute, 120);
-    };
-    // The keyboard opens/closes after focus changes; re-check whenever the viewport moves.
-    const onViewport = () => compute();
-    // A tap outside any field, or Enter in one, dismisses the keyboard on most phones
-    // without a blur on the field; resize covers it, this is the safety net.
-    const onPointerDown = (e: Event) => {
-      const el = e.target as Element | null;
-      if (!isTextField(el) && isTextField(document.activeElement)) {
-        window.clearTimeout(t);
-        t = window.setTimeout(compute, 350);
-      }
-    };
-    document.addEventListener('focusin', onIn);
-    document.addEventListener('focusout', onOut);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    vv?.addEventListener('resize', onViewport);
-    window.addEventListener('resize', onViewport);
-    window.addEventListener('orientationchange', onViewport);
-    compute();
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener('focusin', onIn);
-      document.removeEventListener('focusout', onOut);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      vv?.removeEventListener('resize', onViewport);
-      window.removeEventListener('resize', onViewport);
-      window.removeEventListener('orientationchange', onViewport);
-    };
-  }, []);
-
-  // Tell the page layout the bar is hidden so it can stop reserving room for it
-  // (see `html[data-typing] #main-content` in index.css).
-  useEffect(() => {
-    const root = document.documentElement;
-    if (typing) root.setAttribute('data-typing', '');
-    else root.removeAttribute('data-typing');
-    return () => root.removeAttribute('data-typing');
-  }, [typing]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -532,7 +448,7 @@ export default function BottomNav() {
           </div>
 
           {/* Eye centred horizontally and raised so it sits on the bar's top edge. Lives beside the pill, not inside it,
-              so the pill's styling doesn't clip it. Hidden while typing. */}
+              so the pill's styling doesn't clip it. */}
           {!hideFab && (
             <div
               className="pointer-events-none absolute inset-x-0 flex justify-center"

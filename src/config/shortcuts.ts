@@ -24,6 +24,7 @@ export const PAGE_SHORTCUT_BY_PATH: Record<string, string> = {
   '/': 'Ctrl+O',
   '/wealth': 'Alt+W',
   '/wealth/performance': 'Ctrl+P',
+  '/aura-today': 'Alt+A',
   '/settings': 'Ctrl+Q',
 };
 
@@ -34,6 +35,8 @@ export const SHORTCUT_GROUPS: { title: string; items: ShortcutItem[] }[] = [
       { label: 'Overview', description: 'Your net worth dashboard.', keys: ['Ctrl', 'O'] },
       { label: 'Wealth', description: 'Your assets and liabilities.', keys: ['Alt', 'W'] },
       { label: 'Performance', description: 'Profit & loss of your investments.', keys: ['Ctrl', 'P'] },
+      { label: 'Aura Today', description: 'This week\u2019s market and holdings news.', keys: ['Alt', 'A'] },
+      { label: 'Saved news', description: 'Aura Today, straight to your bookmarked stories.', keys: ['Alt', 'B'] },
       { label: 'Settings', description: 'Your account and preferences.', keys: ['Ctrl', 'Q'] },
     ],
   },

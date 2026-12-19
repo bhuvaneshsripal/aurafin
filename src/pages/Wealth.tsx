@@ -144,7 +144,6 @@ import { parseBids, topBid, type IpoBid } from '../utils/ipoBid';
 import IpoPanel, { IpoSummary, catalogToIpoForm, emptyIpoForm, formToIpo, ipoToForm, type IpoForm } from '../components/IpoPanel';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
-import { usePauseHoverOnScroll } from '../hooks/usePauseHoverOnScroll';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ACCOUNT_TYPES, resolveAccountIcon, type AccountType } from '../utils/accountVisuals';
 import type { Asset, AssetClass, IpoCategory, EpfDetails, PpfDetails, PropertyDetails, EsopDetails, FundDetails, DividendKind, Liability, LiabilityClass, Snapshot, Transaction } from '../types';
@@ -1352,7 +1351,6 @@ function AssetsTab({
   const pctP = (n: number) => (privacyMode ? PRIVACY_DOTS : rawPercentMagnitude(n));
   const togglePrivacy = useUiStore((s) => s.togglePrivacy);
   // Long holdings list: stop rows re-running hover while the page scrolls.
-  usePauseHoverOnScroll();
   // Build only the layout that is on screen (phone list OR desktop table), not both.
   const isSmUp = useMediaQuery('(min-width: 40rem)');
   const [modalOpen, setModalOpen] = useState(false);
@@ -2954,13 +2952,13 @@ function AssetsTab({
 
       {filterSheetOpen && createPortal(
         <div
-          className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
+          className="animate-backdrop-in fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 bg-slate-900/40 flex items-end sm:justify-center"
           onClick={() => setFilterSheetOpen(false)}
         >
           <div
             ref={filterSheetRef}
             onClick={(e) => e.stopPropagation()}
-            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
+            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-2 pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600 sm:hidden" aria-hidden />
             <div className="px-5 pt-5 pb-1 flex items-center justify-between">
@@ -3766,13 +3764,13 @@ function AssetsTab({
 
       {sortSheetOpen && (
         <div
-          className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
+          className="animate-backdrop-in fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 bg-slate-900/40 flex items-end sm:justify-center"
           onClick={closeSortSheetFromBackdrop}
         >
           <div
             ref={sortSheetRef}
             onClick={(e) => e.stopPropagation()}
-            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
+            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-2 pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600 sm:hidden" aria-hidden />
             <div className="px-5 pt-5 pb-1">

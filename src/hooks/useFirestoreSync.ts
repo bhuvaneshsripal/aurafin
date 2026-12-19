@@ -1140,7 +1140,7 @@ export async function setDefaultProfile(
  * where "whose data is this" is unambiguous — once a second profile
  * exists, unassigned data is left alone rather than guessed at.
  */
-export async function assignOrphanDataToProfile<T extends { id: string; profileId?: string }>(
+export async function assignOrphanDataToProfile<T extends { id: string; profileId?: string; commonOnly?: boolean }>(
   uidOrUser: string | { uid: string; isAnonymous?: boolean },
   collectionName: string,
   items: T[],
@@ -1148,12 +1148,38 @@ export async function assignOrphanDataToProfile<T extends { id: string; profileI
 ) {
   // View-only (share link): nothing may be written.
   if (isViewOnly()) return;
-  const orphans = items.filter((item) => !item.profileId);
+  // Items the user chose to keep in the common view are never claimed by a profile.
+  const orphans = items.filter((item) => !item.profileId && !item.commonOnly);
   if (!orphans.length) return;
   await bulkUpsertDocs(
     uidOrUser,
     collectionName,
     orphans.map((item) => ({ ...item, profileId }))
+  );
+}
+
+/**
+ * Mark (or un-mark) records as "common only": they stay in the All profiles view,
+ * are left out of "Claim this data", and are never auto-assigned to a profile.
+ */
+export async function setCommonOnly<T extends { id: string; profileId?: string; commonOnly?: boolean }>(
+  uidOrUser: string | { uid: string; isAnonymous?: boolean },
+  collectionName: string,
+  items: T[],
+  ids: string[],
+  value: boolean
+) {
+  if (isViewOnly()) return;
+  const wanted = new Set(ids);
+  const rows = items.filter((i) => wanted.has(i.id) && !i.profileId);
+  if (!rows.length) return;
+  await bulkUpsertDocs(
+    uidOrUser,
+    collectionName,
+    rows.map((i) => {
+      // `false`, not delete: the write is a merge, so a deleted field would stay set.
+      return { ...i, commonOnly: value } as T;
+    })
   );
 }
 

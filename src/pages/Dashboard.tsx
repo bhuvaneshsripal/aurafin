@@ -54,13 +54,6 @@ import {
   PageHeader,
   SegmentedControl,
   StatCard,
-  Table,
-  TableContainer,
-  TBody,
-  Td,
-  Th,
-  THead,
-  Tr,
   Skeleton,
   ProgressRing,
   ConcentricRings,
@@ -68,12 +61,14 @@ import {
   chart,
 } from '../components/ui';
 import { PriceUpdatedLine } from '../components/PriceStatus';
+import TopNewsCard from '../components/TopNewsCard';
+import WatchlistMoversCard from '../components/WatchlistMoversCard';
 import { ASSET_CLASS_LABELS, maskAmount, PRIVACY_DOTS } from '../utils/currency';
 import { formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, formatPreciseCurrency } from '../utils/privateFormat';
 import { ASSET_CLASS_TO_CATEGORY } from '../utils/taxonomy';
 import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
-import type { Goal, Snapshot, Transaction } from '../types';
+import type { Goal, Snapshot } from '../types';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 
 const INVESTMENT_CLASSES = new Set([
@@ -491,44 +486,6 @@ export default function Dashboard() {
       .map(([month, v]) => ({ month, label: monthLabel(month), ...v }));
   }, [transactions]);
 
-  // Buys are not saved as transactions (only sells, dividends, etc. are) — they live as
-  // purchase lots on each holding. Show them here too, as display-only rows, so the income /
-  // expense totals above are not affected. Fully sold holdings still count: the buy happened.
-  const recentTransactions = useMemo<RecentRow[]>(() => {
-    const scoped = activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets;
-    const buys: RecentRow[] = [];
-    scoped.forEach((a) => {
-      const weight = a.assetClass === 'gold' || a.assetClass === 'silver' || a.assetClass === 'platinum';
-      a.shareLots?.forEach((l) => {
-        if (!l.date || !(l.quantity > 0)) return;
-        buys.push({
-          id: `buy-${a.id}-${l.id}`,
-          type: 'expense',
-          category: 'Investments',
-          amount: l.quantity * l.price,
-          currency: a.currency,
-          date: l.date,
-          note: `Bought ${l.quantity} units of ${a.name}`,
-          isBuy: true,
-        });
-      });
-      a.purchaseLots?.forEach((l) => {
-        if (!l.date || !(l.grams > 0)) return;
-        buys.push({
-          id: `buy-${a.id}-${l.id}`,
-          type: 'expense',
-          category: 'Investments',
-          amount: l.amount,
-          currency: a.currency,
-          date: l.date,
-          note: `Bought ${l.grams} ${weight ? 'grams' : 'units'} of ${a.name}`,
-          isBuy: true,
-        });
-      });
-    });
-    return [...transactions, ...buys].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
-  }, [transactions, allAssets, activeProfileId]);
-
   const savedThisMonth = monthIncome - monthExpense;
   const savingsRate = monthIncome > 0 ? (savedThisMonth / monthIncome) * 100 : null;
 
@@ -708,12 +665,20 @@ export default function Dashboard() {
             <GoldPriceCard />
           </div>
         </div>
-        <AllocationCard
-          data={allocation}
-          loading={!ready}
-          hasWealth={hasWealth}
-          privacyMode={privacyMode}
-        />
+        <div className="contents lg:flex lg:flex-col lg:gap-4">
+          <div className="contents lg:block lg:shrink-0">
+            <AllocationCard
+              data={allocation}
+              loading={!ready}
+              hasWealth={hasWealth}
+              privacyMode={privacyMode}
+            />
+          </div>
+          {/* Fills the empty space under the allocation card on desktop. */}
+          <div className="contents lg:block lg:flex-1 lg:min-h-0">
+            <WatchlistMoversCard />
+          </div>
+        </div>
       </div>
 
       {/* Cash flow + goals */}
@@ -738,10 +703,10 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Recent transactions + top holdings */}
+      {/* Top news + top holdings */}
       <div className="contents lg:grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
-          <RecentTransactionsCard rows={recentTransactions} loading={!cashflowDataKnown} privacyMode={privacyMode} />
+          <TopNewsCard />
         </div>
         <div className="-order-1 lg:contents">
           <TopHoldingsCard rows={topHoldings} loading={!ready} privacyMode={privacyMode} />
@@ -1677,70 +1642,6 @@ function GoalsCard({
             </Link>
           </div>
         </>
-      )}
-    </Card>
-  );
-}
-
-/** A row in Recent transactions: a saved transaction, or a buy derived from a holding's lots. */
-type RecentRow = Transaction & { isBuy?: boolean };
-
-function RecentTransactionsCard({
-  rows,
-  loading,
-  privacyMode,
-}: {
-  rows: RecentRow[];
-  loading: boolean;
-  privacyMode: boolean;
-}) {
-  return (
-    <Card padding="none" className="h-full overflow-hidden">
-      <CardHeader
-        padded
-        divided
-        title="Recent transactions"
-        actions={
-          <Link to="/transactions" className="text-[13px] font-medium text-primary-ink hover:underline">
-            View all
-          </Link>
-        }
-      />
-      {loading ? (
-        <div className="p-5 space-y-3">
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-full" />
-        </div>
-      ) : rows.length === 0 ? (
-        <EmptyState compact icon={<Receipt size={18} />} title="No transactions yet" description="Income and expenses you log will appear here." />
-      ) : (
-        <TableContainer>
-          <Table>
-            <THead>
-              <tr>
-                <Th>Date</Th>
-                <Th>Category</Th>
-                <Th className="hidden sm:table-cell">Note</Th>
-                <Th align="right">Amount</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {rows.map((t) => (
-                <Tr key={t.id}>
-                  <Td className="text-muted whitespace-nowrap">{shortDate(t.date)}</Td>
-                  <Td className="font-medium">{t.category}</Td>
-                  <Td className="hidden sm:table-cell text-muted max-w-[16rem] truncate">{t.note || '—'}</Td>
-                  <Td numeric className={t.type === 'income' ? 'text-positive' : undefined}>
-                    {privacyMode
-                      ? PRIVACY_DOTS
-                      : `${t.type === 'income' ? '+' : '−'}${maskAmount(t.amount, t.currency, false, { fractionDigits: 0 })}`}
-                  </Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        </TableContainer>
       )}
     </Card>
   );

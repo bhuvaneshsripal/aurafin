@@ -8,6 +8,7 @@ export default function ProgressRing({
   stroke = 8,
   className,
   children,
+  spinning = false,
 }: {
   percent: number;
   size?: number;
@@ -15,6 +16,8 @@ export default function ProgressRing({
   className?: string;
   /** Centre content; defaults to "62%". */
   children?: ReactNode;
+  /** Loading / empty state: show a short arc circling the ring instead of a static value. */
+  spinning?: boolean;
 }) {
   const pct = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0));
   const r = (size - stroke) / 2;
@@ -24,24 +27,30 @@ export default function ProgressRing({
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
+      aria-valuenow={spinning ? undefined : Math.round(pct)}
+      aria-busy={spinning || undefined}
       className={cn('relative shrink-0', className)}
       style={{ width: size, height: size }}
     >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-slate-200 dark:stroke-slate-700" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct / 100)}
-          className="stroke-brand-600 dark:stroke-brand-400 transition-[stroke-dashoffset] duration-500"
-        />
-      </svg>
+      <div className={cn('h-full w-full', spinning && 'animate-ring-spin')}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-slate-200 dark:stroke-slate-700" />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={spinning ? `${c * 0.28} ${c}` : c}
+            strokeDashoffset={spinning ? 0 : c * (1 - pct / 100)}
+            className={cn(
+              'stroke-brand-600 dark:stroke-brand-400',
+              !spinning && 'transition-[stroke-dashoffset] duration-500'
+            )}
+          />
+        </svg>
+      </div>
       <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold font-numeric text-ink">
         {children ?? `${Math.round(pct)}%`}
       </span>

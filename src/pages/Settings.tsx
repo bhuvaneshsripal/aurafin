@@ -16,7 +16,7 @@ import ExportButton from '../components/ExportButton';
 import { useAppLockStore } from '../store/appLockStore';
 import { useDisplaySettingsStore, FONT_MIN_SCALE, FONT_MAX_SCALE, SCREEN_MIN_SCALE, SCREEN_MAX_SCALE } from '../store/displaySettingsStore';
 import { useAlertsStore } from '../store/alertsStore';
-import { useGoldSettingsStore } from '../store/goldSettingsStore';
+import { useGoldSettingsStore, DEFAULT_PREMIUM_PERCENT, applyGoldPremium } from '../store/goldSettingsStore';
 import { CLIENT_PROJECT_ID, enablePushNow, pushBlocker, sendTestPush, type PushTestResult } from '../hooks/usePushSubscription';
 import { useNotificationPreferencesStore, HOLDING_MOVE_OPTIONS, type NotificationChannelKey } from '../store/notificationPreferencesStore';
 import InfoTip from '../components/ui/InfoTip';
@@ -31,7 +31,7 @@ import { sendResetLink } from '../utils/pinReset';
 import AvatarCropModal from '../components/AvatarCropModal';
 import ProfileAvatar from '../components/ProfileAvatar';
 import BasicDetailsCard from '../components/BasicDetailsCard';
-import { deleteAllUserData, upsertDoc, removeDoc, saveAvatar, assignOrphanDataToProfile, reassignProfileData, setDefaultProfile, bulkUpsertDocs } from '../hooks/useFirestoreSync';
+import { deleteAllUserData, upsertDoc, removeDoc, saveAvatar, assignOrphanDataToProfile, setCommonOnly, reassignProfileData, setDefaultProfile, bulkUpsertDocs } from '../hooks/useFirestoreSync';
 import { useAssetsStore } from '../store/assetsStore';
 import { useLiabilitiesStore } from '../store/liabilitiesStore';
 import { useGoalsStore } from '../store/goalsStore';
@@ -797,52 +797,138 @@ function FloatingEyeCard() {
   );
 }
 
+/** Reference gaps between the raw spot rate and Indian rates; tap one to use it. */
+const GOLD_SUGGESTIONS = [
+  { label: 'Indian gold rate excluding GST', percent: 13.04 },
+  { label: 'Indian gold rate including GST', percent: 15.58 },
+  { label: 'Combined effective tax', percent: 18.45 },
+];
+
 function GoldRateCard() {
   const premiumPercent = useGoldSettingsStore((s) => s.premiumPercent);
   const setPremiumPercent = useGoldSettingsStore((s) => s.setPremiumPercent);
-  // Local draft so typing "1" then "2" for "12" doesn't briefly commit "1".
+  // Local draft so typing "1" then "7" for "17" doesn't briefly commit "1".
   const [draft, setDraft] = useState(String(premiumPercent));
 
   useEffect(() => {
     setDraft(String(premiumPercent));
   }, [premiumPercent]);
 
+  const MIN = -10;
+  const MAX = 30;
+  const save = (n: number) => {
+    const clamped = Math.round(Math.min(MAX, Math.max(MIN, n)) * 100) / 100;
+    setPremiumPercent(clamped);
+    setDraft(String(clamped));
+  };
   const commit = () => {
     const parsed = Number(draft);
-    if (Number.isFinite(parsed)) {
-      const clamped = Math.min(30, Math.max(-10, parsed));
-      setPremiumPercent(clamped);
-      setDraft(String(clamped));
-    } else {
-      setDraft(String(premiumPercent));
-    }
+    if (draft.trim() !== '' && Number.isFinite(parsed)) save(parsed);
+    else setDraft(String(premiumPercent));
   };
+  const isDefault = Math.abs(premiumPercent - DEFAULT_PREMIUM_PERCENT) < 0.005;
+  const example = Math.round(applyGoldPremium(10000, premiumPercent)).toLocaleString('en-IN');
+  const stepBtn =
+    'flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-lg font-semibold text-ink-2 transition-colors hover:border-brand-600 hover:text-brand-700 active:scale-95 disabled:opacity-40';
 
   return (
     <Card>
-      <h2 className="text-sm font-semibold text-ink mb-4 flex items-center gap-1.5">
-        Gold Rate Calibration
-        <InfoTip>
-          The live gold rate is derived from a global spot price, which typically reads lower than
-          Indian retail/bullion rates (import duty, GST, dealer margin). Compare the "Live Gold
-          Price" card on your Dashboard against a source you trust — like Goodreturns or your local
-          jeweller — and adjust this until they match.
-        </InfoTip>
-      </h2>
-      <div className="flex items-center gap-2">
-        <input
-          type="number"
-          step="0.1"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-          className="w-24 border border-line bg-white dark:bg-slate-800 text-ink rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-        />
-        <span className="text-sm text-muted">% added on top of the raw spot-derived rate</span>
+      <div className="mb-1 flex items-start justify-between gap-3">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+          Gold Rate Calibration
+          <InfoTip>
+            The live gold rate is derived from a global spot price, which typically reads lower than
+            Indian retail/bullion rates (import duty, GST, dealer margin). Compare the "Live Gold
+            Price" card on your Dashboard against a source you trust — like Goodreturns or your local
+            jeweller — and adjust this until they match.
+          </InfoTip>
+        </h2>
+        {isDefault ? (
+          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/10 dark:text-brand-300">Default</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => save(DEFAULT_PREMIUM_PERCENT)}
+            className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-50/60 dark:text-brand-300"
+          >
+            Reset to {DEFAULT_PREMIUM_PERCENT}%
+          </button>
+        )}
       </div>
+      <p className="mb-4 text-xs text-muted">Extra % added on top of the raw spot rate, to match Indian retail prices.</p>
+
+      <div className="flex items-center justify-center gap-3">
+        <button type="button" aria-label="Decrease by 0.1" className={stepBtn} disabled={premiumPercent <= MIN} onClick={() => save(premiumPercent - 0.1)}>
+          −
+        </button>
+        <div className="flex items-baseline justify-center rounded-2xl border border-line bg-surface-muted px-4 py-2 focus-within:ring-2 focus-within:ring-brand-500">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            min={MIN}
+            max={MAX}
+            value={draft}
+            aria-label="Gold rate calibration percent"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+            className="w-24 bg-transparent text-center font-numeric text-3xl font-semibold text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <span className="text-xl font-semibold text-muted">%</span>
+        </div>
+        <button type="button" aria-label="Increase by 0.1" className={stepBtn} disabled={premiumPercent >= MAX} onClick={() => save(premiumPercent + 0.1)}>
+          +
+        </button>
+      </div>
+
+      <input
+        type="range"
+        min={MIN}
+        max={MAX}
+        step="0.1"
+        value={premiumPercent}
+        onChange={(e) => save(Number(e.target.value))}
+        aria-label="Adjust gold rate calibration"
+        className="mt-4 w-full accent-brand-600"
+      />
+      <div className="flex justify-between text-[11px] text-muted">
+        <span>{MIN}%</span>
+        <span>{MAX}%</span>
+      </div>
+
+      <div className="mt-4">
+        <p className="mb-2 text-xs font-semibold text-ink">Suggested values</p>
+        <ul className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line">
+          {GOLD_SUGGESTIONS.map((g) => {
+            const active = Math.abs(premiumPercent - g.percent) < 0.005;
+            return (
+              <li key={g.label} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="min-w-0 text-[13px] text-ink-2">{g.label}</span>
+                <button
+                  type="button"
+                  onClick={() => save(g.percent)}
+                  aria-pressed={active}
+                  className={`shrink-0 rounded-full border px-3 py-1 font-numeric text-[13px] font-semibold transition-colors ${
+                    active
+                      ? 'border-brand-600 bg-brand-600 text-white'
+                      : 'border-line text-ink hover:border-brand-600 hover:text-brand-700'
+                  }`}
+                >
+                  {active ? `✓ ${g.percent}%` : `Use ${g.percent}%`}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <p className="mt-3 rounded-xl bg-surface-muted px-3 py-2 text-center text-xs text-ink-2">
+        Example: a raw rate of <span className="font-numeric font-semibold">₹10,000</span> is shown as{' '}
+        <span className="font-numeric font-semibold text-ink">₹{example}</span>
+      </p>
     </Card>
   );
 }
@@ -1214,9 +1300,9 @@ function ReportsTab() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleSection(key)}
-                className={`inline-flex items-center justify-center sm:justify-start gap-1.5 h-10 sm:h-9 rounded-lg px-3 text-sm font-medium border transition-all duration-200 ${
+                className={`inline-flex items-center justify-center sm:justify-start gap-1.5 h-10 sm:h-9 rounded-xl px-3 text-sm font-medium border transition-colors duration-150 ${
                   on
-                    ? 'border-brand-500 text-brand-700 bg-transparent shadow-[0_0_0_1px_rgba(47,133,88,0.35),0_0_12px_2px_rgba(47,133,88,0.35)]'
+                    ? 'border-brand-600 text-brand-700 bg-brand-600/5 dark:text-brand-300'
                     : 'border-line text-ink hover:bg-surface-hover'
                 }`}
               >
@@ -1395,39 +1481,53 @@ function ProfilesTab() {
   const allLiabilities = useLiabilitiesStore((s) => s.liabilities);
   const allGoals = useGoalsStore((s) => s.goals);
   const allTransactions = useTransactionsStore((s) => s.transactions);
+  // "Keep in common" items stay unassigned on purpose: they live only in All profiles and are never nagged about.
+  const isOrphan = (x: { profileId?: string; commonOnly?: boolean }) => !x.profileId && !x.commonOnly;
+  const isCommon = (x: { profileId?: string; commonOnly?: boolean }) => !x.profileId && !!x.commonOnly;
   const orphanCount =
-    allAssets.filter((a) => !a.profileId).length +
-    allLiabilities.filter((l) => !l.profileId).length +
-    allGoals.filter((g) => !g.profileId).length +
-    allTransactions.filter((t) => !t.profileId).length;
+    allAssets.filter(isOrphan).length +
+    allLiabilities.filter(isOrphan).length +
+    allGoals.filter(isOrphan).length +
+    allTransactions.filter(isOrphan).length;
+  const commonCount =
+    allAssets.filter(isCommon).length +
+    allLiabilities.filter(isCommon).length +
+    allGoals.filter(isCommon).length +
+    allTransactions.filter(isCommon).length;
+  const [showCommon, setShowCommon] = useState(false);
+  const [commonBusy, setCommonBusy] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [showOrphans, setShowOrphans] = useState(false);
 
   // Exactly which records are unassigned, grouped by kind, so the person can see what "Claim this data" will move.
   const inr = (n: number) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
-  const orphanGroups: { label: string; rows: { key: string; title: string; detail: string }[] }[] = [
+  const buildGroups = (pick: (x: { profileId?: string; commonOnly?: boolean }) => boolean) => [
     {
       label: 'Assets',
+      col: 'assets',
       rows: allAssets
-        .filter((a) => !a.profileId)
+        .filter(pick)
         .map((a) => ({ key: a.id, title: a.name || 'Unnamed asset', detail: inr(a.value) })),
     },
     {
       label: 'Liabilities',
+      col: 'liabilities',
       rows: allLiabilities
-        .filter((l) => !l.profileId)
+        .filter(pick)
         .map((l) => ({ key: l.id, title: l.name || 'Unnamed liability', detail: '' })),
     },
     {
       label: 'Goals',
+      col: 'goals',
       rows: allGoals
-        .filter((g) => !g.profileId)
+        .filter(pick)
         .map((g) => ({ key: g.id, title: g.name || 'Unnamed goal', detail: `Target ${inr(g.targetAmount)}` })),
     },
     {
       label: 'Transactions',
+      col: 'transactions',
       rows: allTransactions
-        .filter((t) => !t.profileId)
+        .filter(pick)
         .map((t) => ({
           key: t.id,
           title: `${t.category || 'Uncategorised'} (${t.type})`,
@@ -1435,6 +1535,24 @@ function ProfilesTab() {
         })),
     },
   ].filter((g) => g.rows.length > 0);
+  const orphanGroups = buildGroups(isOrphan);
+  const commonGroups = buildGroups(isCommon);
+
+  const storeFor = (col: string): { id: string; profileId?: string; commonOnly?: boolean }[] =>
+    col === 'assets' ? allAssets : col === 'liabilities' ? allLiabilities : col === 'goals' ? allGoals : allTransactions;
+  /** Keep (or stop keeping) the given records in the common view only. */
+  const handleCommon = async (col: string, ids: string[], value: boolean) => {
+    if (!user || !ids.length) return;
+    setCommonBusy(true);
+    try {
+      await setCommonOnly(user, col, storeFor(col), ids, value);
+    } finally {
+      setCommonBusy(false);
+    }
+  };
+  const handleCommonAll = async (value: boolean) => {
+    for (const g of value ? orphanGroups : commonGroups) await handleCommon(g.col, g.rows.map((r) => r.key), value);
+  };
 
   const handleClaimOrphanData = async (profileId: string) => {
     if (!user) return;
@@ -1603,8 +1721,16 @@ function ProfilesTab() {
                 <p className="text-xs text-amber-700 dark:text-amber-300">
                   {orphanCount} item{orphanCount === 1 ? '' : 's'} of your data isn't assigned to any profile yet, so it
                   only shows up in "All Profiles", not under a specific one. Use "Claim this data" on the profile it
-                  belongs to below.
+                  belongs to below. Items that should stay shared (joint accounts, family money) can be kept in common only.
                 </p>
+                <button
+                  type="button"
+                  disabled={commonBusy}
+                  onClick={() => void handleCommonAll(true)}
+                  className="mt-2 mr-3 rounded-full border border-amber-300 bg-white/70 px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-white disabled:opacity-50 dark:border-amber-800 dark:bg-black/20 dark:text-amber-100"
+                >
+                  Keep all in common
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowOrphans((v) => !v)}
@@ -1623,7 +1749,60 @@ function ProfilesTab() {
                           {g.rows.map((r) => (
                             <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-100">
                               <span className="truncate">{r.title}</span>
-                              {r.detail && <span className="shrink-0 tabular-nums opacity-80">{r.detail}</span>}
+                              <span className="flex shrink-0 items-center gap-2">
+                                {r.detail && <span className="tabular-nums opacity-80">{r.detail}</span>}
+                                <button
+                                  type="button"
+                                  disabled={commonBusy}
+                                  onClick={() => void handleCommon(g.col, [r.key], true)}
+                                  className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/80 disabled:opacity-50 dark:border-amber-800"
+                                >
+                                  Keep in common
+                                </button>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {commonCount > 0 && (
+          <div className="mb-4 rounded-xl border border-line bg-surface-muted px-4 py-3">
+            <div className="flex items-start gap-2">
+              <Users size={15} className="mt-0.5 shrink-0 text-slate-600" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-ink-2">
+                  <span className="font-semibold text-ink">Common data ({commonCount}).</span> These items stay in "All profiles" only and are never moved to a member by "Claim this data".
+                </p>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button type="button" onClick={() => setShowCommon((v) => !v)} className="text-xs font-semibold text-ink underline underline-offset-2">
+                    {showCommon ? 'Hide items' : 'Show which items'}
+                  </button>
+                  <button type="button" disabled={commonBusy} onClick={() => void handleCommonAll(false)} className="text-xs font-semibold text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50">
+                    Undo all
+                  </button>
+                </div>
+                {showCommon && (
+                  <div className="mt-3 space-y-3">
+                    {commonGroups.map((g) => (
+                      <div key={g.label}>
+                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g.label} ({g.rows.length})</p>
+                        <ul className="divide-y divide-line-soft rounded-lg bg-surface">
+                          {g.rows.map((r) => (
+                            <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-ink">
+                              <span className="truncate">{r.title}</span>
+                              <span className="flex shrink-0 items-center gap-2">
+                                {r.detail && <span className="tabular-nums text-muted">{r.detail}</span>}
+                                <button type="button" disabled={commonBusy} onClick={() => void handleCommon(g.col, [r.key], false)} className="rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold hover:bg-surface-muted disabled:opacity-50">
+                                  Undo
+                                </button>
+                              </span>
                             </li>
                           ))}
                         </ul>

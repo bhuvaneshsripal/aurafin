@@ -8,7 +8,10 @@ import { useLivePricesStore, type SipLiveEntry } from '../store/livePricesStore'
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import { useTransactionsStore } from '../store/transactionsStore';
 import { useBudgetStore } from '../store/budgetStore';
-import type { Asset, BudgetItem, Goal, HouseholdProfile, Liability, Snapshot, Transaction } from '../types';
+import { useFinancialProfileStore } from '../store/financialProfileStore';
+import { useAvatarStore } from '../store/avatarStore';
+import { useAuthStore } from '../store/authStore';
+import type { Asset, BudgetItem, FinancialProfile, Goal, HouseholdProfile, Liability, Snapshot, Transaction } from '../types';
 
 /**
  * View-only share link.
@@ -23,7 +26,7 @@ import type { Asset, BudgetItem, Goal, HouseholdProfile, Liability, Snapshot, Tr
  * Money), so the link looks exactly like the app but can only read. Private details are removed
  * before it leaves the owner's device: notes, account / folio / UAN / registration numbers,
  * nominee and tenant names, card last-4, transaction notes. PINs, security answers, basic
- * details, the financial profile and watchlist are never included.
+ * details and watchlist are never included. The financial profile (age, income, expenses) is included so Essentials can be viewed.
  */
 
 export interface SharedAsset {
@@ -105,6 +108,10 @@ export interface SharePayloadV2 {
   snapshots: Snapshot[];
   transactions: Transaction[];
   budgets: BudgetItem[];
+  /** Age, monthly income and expenses: lets Essentials (financial health) show on the link. Optional: older copies lack it. */
+  financialProfile?: FinancialProfile | null;
+  /** The owner's profile picture (small square JPEG data URL), so the link shows it in the top bar. */
+  avatar?: string | null;
   live: SharedLive;
 }
 
@@ -204,6 +211,12 @@ export function buildSharePayload(): SharePayloadV2 {
     snapshots: [...useSnapshotsStore.getState().snapshots],
     transactions: useTransactionsStore.getState().transactions.map(cleanTransaction),
     budgets: [...useBudgetStore.getState().items],
+    financialProfile: useFinancialProfileStore.getState().profile ?? null,
+    avatar: (() => {
+      // The uploaded picture, else the Google photo link (same order the app itself uses).
+      const a = useAvatarStore.getState().dataUrl ?? useAuthStore.getState().user?.photoURL ?? null;
+      return a && a.length <= 200_000 ? a : null; // keep the shared copy well under Firestore's size limit
+    })(),
     live: {
       prices: pickHeld(live.prices, assets),
       previousCloses: pickHeld(live.previousCloses, assets),

@@ -163,8 +163,8 @@ const normTitle = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slic
 
 const marketCache = { at: 0, items: null, status: null };
 const holdingCache = new Map(); // key -> { at, items, status }
-const MARKET_TTL = 10 * 60_000;
-const HOLDING_TTL = 15 * 60_000;
+const MARKET_TTL = 2 * 60_000;
+const HOLDING_TTL = 5 * 60_000;
 
 // ---------------------------------------------------------------- sources
 
@@ -299,7 +299,7 @@ export async function fetchNews(holdings) {
   const seen = new Set();
   const items = [];
   for (const raw of all) {
-    const ageLimit = raw.kind === 'filing' ? 14 * 24 * HOUR : raw.scope === 'holding' ? 7 * 24 * HOUR : 48 * HOUR;
+    const ageLimit = 7 * 24 * HOUR; // Aura Today shows one calendar week (Mon-Sun); the app trims to the current week
     if (raw.publishedAt && now - raw.publishedAt > ageLimit) continue;
     if (raw.publishedAt && raw.publishedAt - now > 6 * HOUR) continue; // clock-skewed / future-dated
 
@@ -345,5 +345,5 @@ export async function fetchNews(holdings) {
   items.sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);
 
   const sources = [...sourceMap.values()].map((s) => ({ id: s.id, name: s.name, ok: s.ok, count: s.count }));
-  return { items: items.slice(0, 120), sources, asOf: now };
+  return { items: items.slice(0, 200), sources, asOf: now };
 }

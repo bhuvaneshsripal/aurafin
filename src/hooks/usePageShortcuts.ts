@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
  *    Ctrl/Cmd + O      Overview
  *    Alt + W           Wealth (assets)
  *    Ctrl/Cmd + P      Performance (profit & loss)
+ *    Alt + A           Aura Today (news)
+ *    Alt + B           Aura Today, Saved tab (bookmarked news)
  *    Ctrl + Q          Settings (on Mac, Cmd+Q quits the browser and can't be used)
  *
  *  Wealth uses Alt+W, not Ctrl+W: browsers keep Ctrl+W for "Close tab" and
@@ -24,6 +26,8 @@ export function usePageShortcuts(enabled: boolean) {
       if (mod && e.code === 'KeyO') to = '/';
       else if (mod && e.code === 'KeyP') to = '/wealth/performance';
       else if (mod && e.code === 'KeyQ') to = '/settings?tab=basic';
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyA') to = '/aura-today';
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyB') to = '/aura-today?tab=saved';
       else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyW') to = '/wealth?tab=assets';
       if (!to) return;
       e.preventDefault();

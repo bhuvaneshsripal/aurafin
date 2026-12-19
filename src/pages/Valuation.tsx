@@ -8,6 +8,7 @@ import ValuationWatchlist, { readWatchlist, writeWatchlist, cleanWatchlist, type
 import InfoTip from '../components/ui/InfoTip';
 import { searchStockSymbols, type StockSearchResult } from '../utils/marketPrices';
 import { useAuthStore } from '../store/authStore';
+import { isViewOnly } from '../utils/viewOnly';
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { subscribeValuationHistory, saveValuationHistory, subscribeValuationWatchlist, saveValuationWatchlist } from '../hooks/useFirestoreSync';
 import { useWatchlistRefresh, type WatchUpdate } from '../hooks/useWatchlistRefresh';
@@ -87,12 +88,12 @@ export default function Valuation() {
   const persistHistory = (h: HistoryItem[]) => {
     writeHistory(h);
     const u = userRef.current;
-    if (u) saveValuationHistory(u, h).catch(() => { /* offline — local copy still saved */ });
+    if (u && !isViewOnly()) saveValuationHistory(u, h).catch(() => { /* offline — local copy still saved */ });
   };
 
   // Pull the account's history (other devices) and keep it live.
   useEffect(() => {
-    if (!user) return;
+    if (!user || isViewOnly()) return; // a share link has no account to read from
     return subscribeValuationHistory(user, (remote) => {
       if (remote === null) {
         // Nothing saved in the account yet: upload this device's history.
@@ -110,12 +111,12 @@ export default function Valuation() {
   const persistWatchlist = (w: WatchItem[]) => {
     writeWatchlist(w);
     const u = userRef.current;
-    if (u) saveValuationWatchlist(u, w).catch(() => { /* offline — local copy still saved */ });
+    if (u && !isViewOnly()) saveValuationWatchlist(u, w).catch(() => { /* offline — local copy still saved */ });
   };
 
   // Pull the account's watchlist (saved on another device) and keep it live.
   useEffect(() => {
-    if (!user) return;
+    if (!user || isViewOnly()) return; // a share link has no account to read from
     return subscribeValuationWatchlist(user, (remote) => {
       if (remote === null) {
         // Nothing saved in the account yet: upload what this device has.
@@ -412,7 +413,7 @@ export default function Valuation() {
         <div
           aria-hidden="true"
           onClick={() => setListOpen(false)}
-          className="animate-backdrop-in fixed inset-0 z-[45] bg-slate-900/40"
+          className="animate-backdrop-in fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-[45] bg-slate-900/40"
         />,
         document.body,
       )}

@@ -61,6 +61,40 @@ function useIsMobile() {
   return m;
 }
 
+/** Keeps `measure` in step with the top bars while they slide, WITHOUT measuring on every frame for as long as a
+ *  sheet is open (that forced a layout every frame and made scrolling inside sheets heavy). It measures once, then
+ *  only for a short burst after a bar starts/ends a transition or animation, or its size changes. */
+function followBars(measure: () => void) {
+  let raf = 0;
+  let until = 0;
+  const tick = () => {
+    measure();
+    raf = performance.now() < until ? requestAnimationFrame(tick) : 0;
+  };
+  const burst = (ms: number) => {
+    until = performance.now() + ms;
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  const IDS = ['app-update-banner', 'app-topbar', 'app-marquee'];
+  const onMotion = (e: Event) => {
+    const el = e.target as Element | null;
+    if (el && el.id && IDS.includes(el.id)) burst(700);
+  };
+  const events = ['transitionrun', 'transitionend', 'animationstart', 'animationend'];
+  events.forEach((n) => document.addEventListener(n, onMotion, true));
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => burst(100)) : null;
+  IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) ro?.observe(el);
+  });
+  burst(900); // the first moments after opening, while any bar is still settling
+  return () => {
+    cancelAnimationFrame(raf);
+    events.forEach((n) => document.removeEventListener(n, onMotion, true));
+    ro?.disconnect();
+  };
+}
+
 /** Where the top bar (and the market index strip under it) end on screen, so
  *  a phone panel can start right below them and leave them visible. */
 function useBarsBottom(active: boolean) {
@@ -79,18 +113,12 @@ function useBarsBottom(active: boolean) {
     };
     measure();
     // The bars slide (the update notice pushes them down, then they glide back
-    // up when it goes), so one measurement can be stale a moment later. Follow
-    // them for as long as the sheet is open so it always sits flush under the
-    // market strip, with no page showing through above it.
-    let raf = 0;
-    const tick = () => {
-      measure();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+    // up when it goes), so one measurement can be stale a moment later; followBars
+    // re-measures while they move so the sheet always sits flush under the market strip.
+    const stop = followBars(measure);
     window.addEventListener('resize', measure);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       window.removeEventListener('resize', measure);
     };
   }, [active]);
@@ -179,18 +207,13 @@ function ContentPanel({
     // The update notice is still on screen (sliding away) at the instant a panel opened from it
     // mounts, so a single measurement kept its height forever and left a blank gap above the panel
     // where the page and any open menus showed through. Keep following the bars while the panel is open.
-    let raf = 0;
-    const tick = () => {
-      measure();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+    const stop = followBars(measure);
     window.addEventListener('resize', measure);
     const vv = window.visualViewport;
     vv?.addEventListener('resize', measure);
     vv?.addEventListener('scroll', measure);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       window.removeEventListener('resize', measure);
       vv?.removeEventListener('resize', measure);
       vv?.removeEventListener('scroll', measure);
@@ -330,12 +353,12 @@ export default function Modal({
 
   if (fullScreenOnMobile && isMobile) {
     return createPortal(
-      <div role="dialog" aria-modal="true" className={`${closing ? 'animate-detail-out' : 'animate-detail-in'} fixed inset-x-0 ${flush ? 'bottom-0 pb-[calc(80px_+_env(safe-area-inset-bottom))] z-[39]' : 'bottom-0 z-[80]'} bg-surface flex flex-col`} style={{ top: flush ? Math.max(0, barsBottom - 2) : barsBottom }}>
+      <div role="dialog" aria-modal="true" className={`${closing ? 'animate-detail-out' : 'animate-detail-in'} fixed inset-x-0 bottom-0 pb-[calc(80px_+_env(safe-area-inset-bottom))] z-[39] bg-surface flex flex-col`} style={{ top: flush ? Math.max(0, barsBottom - 2) : barsBottom }}>
         <PanelBody title={title} onClose={onClose} belowBars>
           {children}
         </PanelBody>
         {footer && (
-          <div className={`shrink-0 border-t border-line-soft bg-surface px-4 pt-3 ${flush ? 'pb-3' : 'pb-[calc(env(safe-area-inset-bottom)+12px)]'}`}>
+          <div className="shrink-0 border-t border-line-soft bg-surface px-4 pt-3 pb-3">
             {footer}
           </div>
         )}
@@ -382,7 +405,7 @@ export default function Modal({
   // from competing with the dialog.
   return createPortal(
     <div
-      className={`${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'} fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[3px] px-4 py-4`}
+      className={`${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'} fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[3px] px-4 py-4`}
       style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
       onClick={closeOnBackdrop ? onClose : undefined}
     >

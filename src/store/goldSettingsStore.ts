@@ -5,12 +5,11 @@ const PREMIUM_KEY = 'aurafin-gold-premium-percent';
 // Raw XAU/USD -> INR spot conversion (api/_lib/gold.js) systematically
 // undershoots Indian retail/bullion quotes (Goodreturns, LiveChennai, MCX-
 // based sites, etc.) because it has no import duty, GST, or dealer margin
-// baked in. Last calibrated against those sources on 11 Aug 2026 (~14% gap
-// — gold was unusually volatile that day, so the gap was wider than the
-// more typical 8-10% duty+GST+margin range). This drifts as gold moves and
+// baked in. Default is 17.78%, the figure the owner calibrated to. (Anyone who
+// has already saved their own value keeps it.) This drifts as gold moves and
 // as the spot-vs-retail lag changes, so it's user-adjustable in Settings >
 // Preferences — recalibrate there whenever it looks off.
-const DEFAULT_PREMIUM_PERCENT = 14;
+export const DEFAULT_PREMIUM_PERCENT = 17.78;
 
 function readStoredPremium(): number {
   const stored = Number(localStorage.getItem(PREMIUM_KEY));

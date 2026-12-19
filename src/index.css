@@ -289,6 +289,8 @@
 html {
   font-size: 17px;
   scroll-behavior: smooth;
+  /* Keeps the page from jumping sideways when a dialog locks scrolling and the scrollbar disappears. */
+  scrollbar-gutter: stable;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   /* Never let the page itself pan sideways on a phone. Any wide child (a
@@ -447,6 +449,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   html[data-scrolling] .scroll-pause-hover { pointer-events: none; }
 }
 
+/* Long lists of self-contained cards: off-screen ones are skipped by the browser until they scroll near. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+
 /* Slim, quiet scrollbars where the browser draws them. */
 * {
   scrollbar-width: thin;
@@ -463,8 +471,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: none;
 }
 
-/* Tiny scrollbar (4px) for the sidebar menu: invisible until the pointer is over the
-   list, so it appears as a thin line on the right edge while you scroll it. The
+/* Tiny scrollbar (4px) for the sidebar menu: always visible as a thin line on the right edge
+   (whenever the list is taller than the screen), a little darker on hover. The
    `scrollbar-width: auto` resets the global "thin" so the WebKit/Blink sizing below applies. */
 .slim-scroll {
   scrollbar-width: auto;
@@ -477,14 +485,17 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: transparent;
 }
 .slim-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: var(--color-slate-300);
   border-radius: 999px;
 }
 .slim-scroll:hover::-webkit-scrollbar-thumb {
-  background: var(--color-slate-300);
+  background: var(--color-slate-400);
+}
+.dark .slim-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-slate-600);
 }
 .dark .slim-scroll:hover::-webkit-scrollbar-thumb {
-  background: var(--color-slate-600);
+  background: var(--color-slate-500);
 }
 @supports not selector(::-webkit-scrollbar) {
   /* Firefox: no width control, so keep its thin bar. */
@@ -751,6 +762,22 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 .animate-backdrop-in {
   animation: backdrop-in var(--dur-fast) ease-out;
+}
+
+/* ProgressRing "working" state: a short arc keeps circling while the value is loading / empty. */
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.animate-ring-spin {
+  animation: ring-spin 0.9s linear infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-ring-spin {
+    animation-duration: 2.4s;
+  }
 }
 
 /* Brand mark: one coin-style flip (turns around its vertical axis), used for
@@ -1048,6 +1075,12 @@ textarea[aria-invalid="true"]:focus {
 }
 .ticker-track {
   animation: ticker-scroll linear infinite;
+  will-change: transform;
+}
+/* Less to draw while the page is being scrolled: the ticker holds still for a moment (data-scrolling is
+   set by usePauseHoverOnScroll on every screen). */
+html[data-scrolling] .ticker-track {
+  animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
   .ticker-scroll {
@@ -1626,15 +1659,6 @@ input.global-search-input:focus,
 .su-switch { margin: 1.5rem 0 0; text-align: center; color: var(--su-muted); font-size: 0.95rem; }
 .su-switch button { background: none; border: 0; color: var(--su-brand); font-weight: 600; cursor: pointer; padding: 0; }
 @media (max-width: 480px) { .su-card { padding: 1.75rem 1.25rem; border-radius: 1.25rem; } }
-
-/* While a text field is focused the bottom nav is hidden (see BottomNav), so
-   the room the page keeps clear for it becomes a blank gap under the last card
-   on phones. Drop that reserve until the field loses focus. */
-@media (max-width: 767px) {
-  html[data-typing] #main-content {
-    padding-bottom: 2rem;
-  }
-}
 
 /* Notifications panel: slide in from the right, rows rise in one by one. */
 @keyframes notif-panel-in {

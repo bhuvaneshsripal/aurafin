@@ -134,7 +134,8 @@ export default function PortfolioScoreRow({ expanded, onToggle, loading = false 
       aria-label={expanded ? 'Hide XIRR' : 'Show XIRR'}
       className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-4 text-left cursor-pointer select-none shadow-sm"
     >
-      <ProgressRing percent={shownScore ?? 0} size={52} stroke={7}>{''}</ProgressRing>
+      {/* Circle animates while loading, and while the score is empty / 0. */}
+      <ProgressRing percent={shownScore ?? 0} size={52} stroke={7} spinning={isLoading || !shownScore}>{''}</ProgressRing>
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] text-muted">Portfolio score</span>
         {isLoading ? (

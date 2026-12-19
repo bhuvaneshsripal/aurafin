@@ -45,6 +45,7 @@ import { useShareSync } from './hooks/useShareSync';
 import { useLivePrices } from './hooks/useLivePrices';
 import { useBackgroundDataCache } from './hooks/useBackgroundDataCache';
 import { useAppWarmup } from './hooks/useAppWarmup';
+import { usePauseHoverOnScroll } from './hooks/usePauseHoverOnScroll';
 import { useLiveSipValues } from './hooks/useLiveSipValues';
 import { useLiveGoldPrice } from './hooks/useLiveGoldPrice';
 import { useDigestSync } from './hooks/useDigestSync';
@@ -226,6 +227,13 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
                     <Route path="/wealth/performance" element={<InvestmentPnL />} />
                     <Route path="/transactions" element={<Transactions />} />
                     <Route path="/indices" element={<Indices />} />
+                    <Route path="/essentials" element={<Essentials />} />
+                    <Route path="/aura-today" element={<AuraToday />} />
+                    <Route path="/valuation" element={<Valuation />} />
+                    <Route path="/stock" element={<StockQuote />} />
+                    <Route path="/calculators" element={<Calculators />} />
+                    <Route path="/volume" element={<HighVolume />} />
+                    <Route path="/swing" element={<SwingScanner />} />
                     <Route path="*" element={<ViewOnlyBlockedRoute />} />
                   </Routes>
                 ) : (
@@ -372,6 +380,7 @@ function DataSync() {
   useBackgroundDataCache();
   // Preloads other screens' data (watchlist prices, high volume) so they open already filled.
   useAppWarmup();
+  usePauseHoverOnScroll(); // lighter page while scrolling, on every screen
   // Records today's live net worth as the day's history point automatically, so
   // the "Net worth over time" chart keeps building (Saturdays only) without tapping "Take Snapshot".
   useAutoNetWorthHistory();
