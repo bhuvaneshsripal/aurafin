@@ -143,12 +143,13 @@ import IpoBidView from '../components/IpoBidView';
 import { parseBids, topBid, type IpoBid } from '../utils/ipoBid';
 import IpoPanel, { IpoSummary, catalogToIpoForm, emptyIpoForm, formToIpo, ipoToForm, type IpoForm } from '../components/IpoPanel';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useHideBottomNav } from '../hooks/useHideBottomNav';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ACCOUNT_TYPES, resolveAccountIcon, type AccountType } from '../utils/accountVisuals';
 import type { Asset, AssetClass, IpoCategory, EpfDetails, PpfDetails, PropertyDetails, EsopDetails, FundDetails, DividendKind, Liability, LiabilityClass, Snapshot, Transaction } from '../types';
 import { useTransactionsStore } from '../store/transactionsStore';
-import { PRIVACY_DOTS, maskPreciseAmount, maskAmount, formatLocaleNumber, formatSignedCurrency as rawSignedCurrency, formatPercentMagnitude as rawPercentMagnitude } from '../utils/currency';
+import { PRIVACY_DOTS, maskPreciseAmount as sharedMaskPreciseAmount, maskAmount as sharedMaskAmount, formatLocaleNumber, formatSignedCurrency as rawSignedCurrency, formatPercentMagnitude as rawPercentMagnitude } from '../utils/currency';
 import { formatPreciseCurrency, formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, hideNumber } from '../utils/privateFormat';
 import {
   ASSET_TAXONOMY,
@@ -191,6 +192,13 @@ import { useDayChangeResetWindow } from '../utils/marketHours';
 import { useUrlTab } from '../hooks/useUrlTab';
 import CompanyLogo from '../components/CompanyLogo';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+// Wealth page only: with the eye closed, zero values are masked like every other
+// figure (the shared helpers leave zeros readable on other pages).
+const maskAmount = (...args: Parameters<typeof sharedMaskAmount>) =>
+  args[2] ? PRIVACY_DOTS : sharedMaskAmount(...args);
+const maskPreciseAmount = (...args: Parameters<typeof sharedMaskPreciseAmount>) =>
+  args[2] ? PRIVACY_DOTS : sharedMaskPreciseAmount(...args);
 const AnalyticsContent = lazyWithRetry(() => import('./Analytics'));
 const IpoContent = lazyWithRetry(() => import('./IpoPage'));
 const Trades = lazyWithRetry(() => import('./Trades'));
@@ -2239,6 +2247,7 @@ function AssetsTab({
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const sortSheetRef = useSheetSwipeClose(() => setSortSheetOpen(false));
   useBodyScrollLock(sortSheetOpen);
+  useHideBottomNav(sortSheetOpen);
   // The sheet opens on the sort that is really active. A sort that isn't one of its choices (manual order,
   // or a column like Qty) selects nothing, rather than pretending it is something else.
   const [draftSortKey, setDraftSortKey] = useState<SortKey>(sortKey);
@@ -2270,6 +2279,7 @@ function AssetsTab({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const filterSheetRef = useSheetSwipeClose(() => setFilterSheetOpen(false));
   useBodyScrollLock(filterSheetOpen);
+  useHideBottomNav(filterSheetOpen);
   useEffect(() => {
     if (!filtersLoaded) return;
     if (!selectedTypes.includes('stock') && selectedAnalysis.length) setSelectedAnalysis([]);
@@ -2952,13 +2962,13 @@ function AssetsTab({
 
       {filterSheetOpen && createPortal(
         <div
-          className="animate-backdrop-in fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 bg-slate-900/40 flex items-end sm:justify-center"
+          className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
           onClick={() => setFilterSheetOpen(false)}
         >
           <div
             ref={filterSheetRef}
             onClick={(e) => e.stopPropagation()}
-            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-2 pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
+            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-[calc(8px_+_env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600 sm:hidden" aria-hidden />
             <div className="px-5 pt-5 pb-1 flex items-center justify-between">
@@ -3236,7 +3246,10 @@ function AssetsTab({
           {/* Compact display toggle — cycles which figure is shown per row
               in the mobile list below (mirrors the three data columns of
               the desktop table). Purely cosmetic — never re-sorts. */}
-          <div className="flex items-center justify-between px-1 sm:hidden">
+          <div className="flex items-center justify-between gap-2 px-1 sm:hidden">
+            {/* Reset order sits right next to Sort (both are about row order) so the
+                display switcher on the right keeps the row to itself. */}
+            <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={openSortSheet}
@@ -3253,11 +3266,12 @@ function AssetsTab({
               <button
                 type="button"
                 onClick={resetOrder}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line text-xs font-medium text-ink"
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line text-xs font-medium text-ink whitespace-nowrap shrink-0"
               >
                 <RotateCcw size={12} strokeWidth={2.25} /> Reset order
               </button>
             )}
+            </div>
             <div
               role="button"
               tabIndex={0}
@@ -3268,7 +3282,7 @@ function AssetsTab({
                   cycleCompactSort(1);
                 }
               }}
-              className="inline-flex items-center gap-1 w-fit cursor-pointer select-none"
+              className="inline-flex items-center gap-1 w-fit shrink-0 cursor-pointer select-none"
             >
               <div className="flex items-center text-ink">
                 <button
@@ -3764,13 +3778,13 @@ function AssetsTab({
 
       {sortSheetOpen && (
         <div
-          className="animate-backdrop-in fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 bg-slate-900/40 flex items-end sm:justify-center"
+          className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
           onClick={closeSortSheetFromBackdrop}
         >
           <div
             ref={sortSheetRef}
             onClick={(e) => e.stopPropagation()}
-            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-2 pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
+            className="animate-sheet-in w-full sm:max-w-sm bg-surface rounded-t-2xl sm:rounded-2xl sm:mb-6 sm:shadow-2xl max-md:pb-[calc(8px_+_env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] max-h-[85vh] sm:max-h-[75vh] overflow-y-auto overscroll-contain"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600 sm:hidden" aria-hidden />
             <div className="px-5 pt-5 pb-1">

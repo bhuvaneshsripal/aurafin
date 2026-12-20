@@ -1,17 +1,19 @@
 import { Smartphone, Zap, Lock, MoreVertical, Download, X } from 'lucide-react';
 import { useInstallPromptStore } from '../store/installPromptStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useHideBottomNav } from '../hooks/useHideBottomNav';
 
 export default function InstallPromptModal() {
   const showManualPrompt = useInstallPromptStore((s) => s.showManualPrompt);
   const setShowManualPrompt = useInstallPromptStore((s) => s.setShowManualPrompt);
   useBodyScrollLock(showManualPrompt);
+  useHideBottomNav(showManualPrompt);
 
   if (!showManualPrompt) return null;
 
   return (
     <div
-      className="fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] z-50 flex items-end sm:items-center justify-center bg-slate-900/40 px-4 pb-6 sm:pb-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 px-4 pb-6 sm:pb-4"
       onClick={() => setShowManualPrompt(false)}
     >
       <div

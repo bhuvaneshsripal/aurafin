@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, BellOff, BellRing, FileCheck2, MoreHorizontal, Moon, Sunrise, Trash2, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useHideBottomNav } from '../hooks/useHideBottomNav';
 import { IconButton } from './ui';
 import { getIstDateInfo } from '../utils/marketHours';
 import { useUiStore } from '../store/uiStore';
@@ -259,6 +260,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
   const unread = items.filter((i) => !i.read).length;
 
   useBodyScrollLock(open);
+  useHideBottomNav(open);
 
   // Hide the bottom nav while open, and place the page right under the top
   // bar (and the market-index strip on phones) so those stay visible.
@@ -417,7 +419,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
         <div
           ref={panelRef}
           onClick={(e) => e.stopPropagation()}
-          className="animate-notif-panel relative h-full w-full md:w-1/2 max-w-[640px] bg-page flex flex-col border-l border-line shadow-xl pb-[calc(80px+env(safe-area-inset-bottom))] md:pb-0"
+          className="animate-notif-panel relative h-full w-full md:w-1/2 max-w-[640px] bg-page flex flex-col border-l border-line shadow-xl pb-[env(safe-area-inset-bottom)] md:pb-0"
         >
           <div className="px-3 h-14 border-b border-line flex items-center justify-between shrink-0 bg-surface">
             <div className="flex items-center gap-1">

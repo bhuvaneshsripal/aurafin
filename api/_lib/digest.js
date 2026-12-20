@@ -320,6 +320,15 @@ export async function runWeeklyDigest(db, { dateKey, onlyUid = null, test = fals
         if (!claimed) { skip('already sent this Saturday'); continue; }
       }
 
+      // The app has not saved a copy of the portfolio yet (or saved an empty one): an email built from
+      // nothing would show Portfolio value 0.00 and look broken, so send nothing this time.
+      const saved = Array.isArray(data.holdings) ? data.holdings : [];
+      if (!saved.length && !(Number(data.totalLiabilities) > 0)) {
+        if (claimed) await stateRef.set({ sentFor: null }, { merge: true }).catch(() => {});
+        skip('no saved portfolio yet (open the app once, wait a minute, then try again)');
+        continue;
+      }
+
       const digest = precomputed?.get(uid) ?? (await computeDigest({ ...data, name: data.name || user.displayName || '' }));
       const mail = buildEmail(digest);
       await sendMail({ to: user.email, subject: mail.subject, html: mail.html, text: mail.text });

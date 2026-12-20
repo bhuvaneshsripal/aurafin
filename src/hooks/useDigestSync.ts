@@ -73,12 +73,30 @@ export function useDigestSync() {
     pending.current = null;
     if (timer.current) clearTimeout(timer.current);
     timer.current = undefined;
-    setDoc(doc(db, 'users', p.uid, 'meta', 'digestInput'), { ...p.payload, updatedAt: Date.now() }, { merge: true })
+    // Firestore rejects the whole write if any field is undefined (e.g. a holding without a name), which
+    // used to fail silently and leave the server with no portfolio. A JSON round trip drops such fields.
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(JSON.stringify(p.payload)) as Record<string, unknown>;
+    } catch {
+      payload = p.payload;
+    }
+    setDoc(doc(db, 'users', p.uid, 'meta', 'digestInput'), { ...payload, updatedAt: Date.now() }, { merge: true })
       .then(() => {
         lastSig.current = p.sig;
         lastAt.current = Date.now();
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('Weekly digest: could not save the portfolio copy, will retry', err);
+        // Try again in a minute unless a newer copy is already waiting.
+        if (!pending.current) pending.current = p;
+        if (!timer.current) {
+          timer.current = setTimeout(() => {
+            timer.current = undefined;
+            flushPending.current();
+          }, 60_000);
+        }
+      });
   };
 
   // Save straight away when the tab is hidden or closed, so a change made just before leaving is not lost.

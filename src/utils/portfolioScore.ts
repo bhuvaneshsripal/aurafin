@@ -13,7 +13,9 @@ import { isUnknownHolding } from './holdingKnown';
 import { addToReach, planBuckets, planStockCaps } from './rebalanceMath';
 
 /**
- * Portfolio score (0-100) for your stocks & ETFs, built from seven checks.
+ * Portfolio score (0-100) for your stocks & ETFs, built from seven checks
+ * (points: single stock 20, basic sectors 10, major sectors 10, other sectors 10,
+ * capital allocation 10, community stocks 20, potential stocks 20).
  * Everything is computed from your own holdings at current value; nothing is
  * invented. A check with nothing to measure (e.g. no stocks, no sector targets
  * in that group) is left out and the rest are scaled back up to 100.
@@ -128,8 +130,8 @@ export function computePortfolioScore(input: {
     criteria.push({
       key: 'single',
       title: `Single stock max ${SINGLE_STOCK_LIMIT_PCT}%`,
-      max: 15,
-      score: 15 * credit,
+      max: 20,
+      score: 20 * credit,
       summary: over.length ? `${over.length} stock${over.length === 1 ? ' is' : 's are'} above the limit` : 'No stock is above the limit',
       listPrefix: 'More in',
       findings: over.map((r) => ({
@@ -210,7 +212,8 @@ export function computePortfolioScore(input: {
       const v = row?.value ?? 0;
       return {
         label: row?.label ?? k,
-        detail: pct1(p),
+        // Number of stocks in the band, then its share: "Large Cap (10 - 19.19%)".
+        detail: `${row?.holdings.length ?? 0} - ${pct1(p)}`,
         suffix: ` [${r.min}%-${r.max}%]`,
         band,
         action:
@@ -244,8 +247,8 @@ export function computePortfolioScore(input: {
     criteria.push({
       key: 'community',
       title: 'Community stocks must be 100%',
-      max: 15,
-      score: 15 * Math.max(0, 1 - share / NON_COMMUNITY_FOR_ZERO),
+      max: 20,
+      score: 20 * Math.max(0, 1 - share / NON_COMMUNITY_FOR_ZERO),
       summary: outside.length
         ? `${outside.length} stock${outside.length === 1 ? ' is' : 's are'} not community stocks`
         : 'All your stocks are community stocks',
@@ -277,8 +280,8 @@ export function computePortfolioScore(input: {
       criteria.push({
         key: 'potential',
         title: 'Potential stocks',
-        max: 30,
-        score: 30 * credit,
+        max: 20,
+        score: 20 * credit,
         summary: weak.length
           ? `${weak.length} holding${weak.length === 1 ? ' is' : 's are'} down ${WEAK_LOSS_PCT}%+ from your cost`
           : losers.length

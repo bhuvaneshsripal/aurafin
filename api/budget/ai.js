@@ -44,7 +44,7 @@ async function askClaude(system, user, maxTokens) {
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] }),
     });
-    if (!r.ok) throw new Error(`Anthropic ${r.status}`);
+    if (!r.ok) { const err = new Error(`Anthropic ${r.status}`); err.status = r.status; throw err; }
     const data = await r.json();
     return (data.content ?? []).map((c) => (c.type === 'text' ? c.text : '')).join('');
   } finally {
@@ -141,6 +141,14 @@ export default async function handler(req, res) {
     }
     return res.status(400).json({ ok: false, reason: 'mode' });
   } catch (e) {
-    return res.status(200).json({ ok: false, reason: e?.name === 'AbortError' ? 'timeout' : 'ai_error' });
+    // Tell the app WHY, so it can say what to fix (key wrong, model name wrong, service busy...).
+    const st = Number(e?.status) || 0;
+    console.error('budget ai failed', e?.name, e?.message);
+    const reason = e?.name === 'AbortError' ? 'timeout'
+      : st === 401 || st === 403 ? 'ai_key_invalid'
+      : st === 404 || st === 400 ? 'ai_model'
+      : st === 429 || st === 529 || st >= 500 ? 'ai_busy'
+      : 'ai_error';
+    return res.status(200).json({ ok: false, reason });
   }
 }

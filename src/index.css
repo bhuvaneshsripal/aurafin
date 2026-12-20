@@ -2189,3 +2189,15 @@ select:-webkit-autofill {
 .nw-live-ring { transform-box: fill-box; transform-origin: center; animation: nw-live-ring 1.6s ease-out infinite; }
 .nw-live-core { animation: nw-live-core 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .nw-live-ring, .nw-live-core { animation: none; } .nw-live-ring { opacity: 0; } }
+
+/* Phone bottom bar slides away while a sheet / panel / dialog that asked for it is open
+   (see useHideBottomNav). visibility keeps it from catching taps once it is gone. */
+nav[aria-label="Primary"] { transition: transform 180ms ease, opacity 180ms ease, visibility 0s linear 0s; }
+html[data-hide-bottom-nav] nav[aria-label="Primary"] {
+  transform: translateY(110%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 180ms ease, opacity 180ms ease, visibility 0s linear 180ms;
+}
+@media (prefers-reduced-motion: reduce) { nav[aria-label="Primary"] { transition: none !important; } }

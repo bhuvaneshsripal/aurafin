@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles, AlertTriangle, Lightbulb, RotateCcw } from 'lucide-react';
 import Modal from '../Modal';
+import CustomSelect from '../CustomSelect';
+import InfoTip from '../ui/InfoTip';
 import { cn } from '../ui/cn';
 import { formatCurrency } from '../../utils/privateFormat';
 import { activeSections, buildQuestions, describeAnswers, isAnswered, SECTIONS } from '../../utils/budgetPlanner/questions';
@@ -93,8 +95,16 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
   const answeredCount = useMemo(() => buildQuestions(answers).filter((q) => isAnswered(answers[q.id])).length, [answers]);
   const totalQuestions = useMemo(() => buildQuestions(answers).length, [answers]);
 
+  // Every Next / Back (and every stage change) shows the top of the new page. The element that
+  // actually scrolls is the modal's content area around bodyRef, so find it and reset that one.
   useEffect(() => {
-    bodyRef.current?.scrollTo?.({ top: 0 });
+    let el: HTMLElement | null = bodyRef.current;
+    while (el) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) break;
+      el = el.parentElement;
+    }
+    (el ?? bodyRef.current)?.scrollTo?.({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [stage, safeIdx]);
 
   const set = (id: string, v: AnswerValue | undefined) =>
@@ -107,8 +117,24 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
 
   const { planning } = planningIncomeOf(answers, ctx);
 
+  // An amount / count question left empty counts as 0 when the page is left (Next / Build my plan).
+  const withZerosForPage = (): Answers => {
+    const next: Answers = { ...answers };
+    for (const q of sectionQuestions) {
+      if ((q.type === 'amount' || q.type === 'number') && !isAnswered(next[q.id])) next[q.id] = 0;
+    }
+    return next;
+  };
+  const goNext = () => {
+    const filled = withZerosForPage();
+    setAnswers(filled);
+    if (safeIdx >= sections.length - 1) void finishQuestions(filled);
+    else setSectionIdx(safeIdx + 1);
+  };
+
   // ── flow ────────────────────────────────────────────────────────────────
-  const finishQuestions = async () => {
+  const finishQuestions = async (ans: Answers = answers) => {
+    const planning = planningIncomeOf(ans, ctx).planning;
     if (planning <= 0) {
       setNotice('I need your monthly income first. It is the first question.');
       setSectionIdx(0);
@@ -117,10 +143,10 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
     setNotice('');
     setStage('working');
     setWorkingText('Thinking about what else I should ask you…');
-    const baseline = buildBaselinePlan(answers, ctx);
+    const baseline = buildBaselinePlan(ans, ctx);
     const r = await fetchAiQuestions({
       planningIncome: planning,
-      answers: describeAnswers(answers),
+      answers: describeAnswers(ans),
       history: ctx.history,
       baselineTotals: baseline.totals,
     });
@@ -128,20 +154,21 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
       setAiQuestions(r.questions);
       setStage('followups');
     } else {
-      await generate([]);
+      await generate([], ans);
     }
   };
 
-  const generate = async (extra: Question[]) => {
+  const generate = async (extra: Question[], ans: Answers = answers) => {
+    const planning = planningIncomeOf(ans, ctx).planning;
     setStage('working');
     setWorkingText('Building your plan…');
-    const baseline = buildBaselinePlan(answers, ctx);
+    const baseline = buildBaselinePlan(ans, ctx);
     let final: Plan = baseline;
     let note = '';
     const r = await fetchAiPlan({
       planningIncome: planning,
-      statedIncome: planningIncomeOf(answers, ctx).stated,
-      answers: describeAnswers(answers, extra),
+      statedIncome: planningIncomeOf(ans, ctx).stated,
+      answers: describeAnswers(ans, extra),
       history: ctx.history,
       baseline: baseline.lines,
     });
@@ -206,7 +233,7 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
         <button className={ghost} onClick={() => (safeIdx === 0 ? setStage('intro') : setSectionIdx(safeIdx - 1))}>
           <ArrowLeft size={15} /> Back
         </button>
-        <button className={primary} onClick={() => (safeIdx >= sections.length - 1 ? void finishQuestions() : setSectionIdx(safeIdx + 1))}>
+        <button className={primary} onClick={goNext}>
           {safeIdx >= sections.length - 1 ? 'Build my plan' : 'Next'} <ArrowRight size={15} />
         </button>
       </div>
@@ -268,7 +295,7 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
             {notice && <p className="text-sm text-negative flex items-center gap-1.5"><AlertTriangle size={14} /> {notice}</p>}
             <div className="space-y-3">
               {sectionQuestions.map((q) => (
-                <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} hist={q.hist ? ctx.history[q.hist] : undefined} />
+                <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} period={typeof answers[`${q.id}~per`] === 'string' ? (answers[`${q.id}~per`] as string) : undefined} onPeriod={(p) => set(`${q.id}~per`, p)} hist={q.hist ? ctx.history[q.hist] : undefined} />
               ))}
             </div>
           </>
@@ -306,7 +333,30 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
 
 // ───────────────────────────────────────────────────────────────── fields ──
 
-function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue | undefined; onChange: (v: AnswerValue | undefined) => void; hist?: number }) {
+// How long an amount covers. The answer itself is always kept in the question's own unit (per month,
+// or per year for yearly questions), so the planner maths never has to know which one was picked here.
+const PERIODS = [
+  { value: 'week', label: 'per week' },
+  { value: 'month', label: 'per month' },
+  { value: 'quarter', label: 'per quarter' },
+  { value: 'year', label: 'per year' },
+];
+const periodFactor = (base: 'month' | 'year', period: string) =>
+  (base === 'month' ? { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 } : { week: 52, month: 12, quarter: 4, year: 1 })[
+    period as 'week' | 'month' | 'quarter' | 'year'
+  ] ?? 1;
+
+function Field({ q, value, onChange, period, onPeriod, hist }: { q: Question; value: AnswerValue | undefined; onChange: (v: AnswerValue | undefined) => void; period?: string; onPeriod: (p: string) => void; hist?: number }) {
+  const base: 'month' | 'year' | null = q.type === 'amount' ? (q.suffix === 'per month' ? 'month' : q.suffix === 'per year' ? 'year' : null) : null;
+  const per = period ?? base ?? 'month';
+  const factor = base ? periodFactor(base, per) : 1;
+  // What the person typed (the stored amount shown in the chosen period).
+  const shown = typeof value === 'number' ? Number((value / factor).toFixed(2)) : '';
+  const changePeriod = (next: string) => {
+    // Keep the number on screen and change what it covers (500 per month -> 500 per year).
+    if (base && typeof value === 'number') onChange(Number((shown as number) * periodFactor(base, next)));
+    onPeriod(next);
+  };
   const chip = (on: boolean) =>
     cn(
       'tap-scale min-h-10 px-4 py-2 rounded-xl border text-[14px] leading-tight transition-colors',
@@ -322,8 +372,9 @@ function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue |
       <p className="text-[15px] font-semibold leading-snug text-ink">
         {q.ai && <Sparkles size={13} className="inline mr-1 -mt-0.5 text-brand-700" />}
         {q.text}
+        {/* The extra explanation lives behind a small "i" instead of a line under the question. */}
+        {q.help && <InfoTip className="ml-1 inline-flex align-middle">{q.help}</InfoTip>}
       </p>
-      {q.help && <p className="text-[13px] leading-snug text-muted mt-1">{q.help}</p>}
       <div className="mt-3">
         {q.type === 'amount' && (
           <div className="flex flex-wrap items-center gap-2">
@@ -333,15 +384,26 @@ function Field({ q, value, onChange, hist }: { q: Question; value: AnswerValue |
                 type="number"
                 min={0}
                 inputMode="decimal"
-                value={typeof value === 'number' ? value : ''}
-                onChange={(e) => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)))}
+                value={shown}
+                onChange={(e) => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) * factor)}
                 placeholder="0"
                 aria-label={q.text}
                 className={cn(input, 'w-full pl-7 text-right')}
               />
             </div>
-            {q.suffix && <span className="text-[13px] text-muted">{q.suffix}</span>}
-            {hist !== undefined && hist > 0 && value === undefined && (
+            {base ? (
+              <CustomSelect
+                value={per}
+                options={PERIODS}
+                onChange={changePeriod}
+                align="left"
+                menuWidth={150}
+                className="h-9 rounded-full border border-line bg-surface px-3 text-[13px] text-ink-2"
+              />
+            ) : (
+              q.suffix && <span className="text-[13px] text-muted">{q.suffix}</span>
+            )}
+            {hist !== undefined && hist > 0 && value === undefined && per === base && (
               <button onClick={() => onChange(Math.round(hist / 100) * 100)} className="tap-scale text-[13px] font-medium text-brand-700 dark:text-brand-300 border border-line rounded-full px-3 py-1.5 hover:bg-surface-hover">
                 Use {money(Math.round(hist / 100) * 100)} (your 3-month average)
               </button>

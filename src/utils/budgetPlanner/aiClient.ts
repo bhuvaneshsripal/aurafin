@@ -1,7 +1,7 @@
 import { auth } from '../../firebase/config';
 import type { Option, Question } from './types';
 
-export type AiFailure = 'no_ai_key' | 'server_not_configured' | 'login' | 'rate_limited' | 'timeout' | 'ai_error' | 'bad_output' | 'network';
+export type AiFailure = 'no_ai_key' | 'server_not_configured' | 'login' | 'rate_limited' | 'timeout' | 'ai_error' | 'ai_key_invalid' | 'ai_model' | 'ai_busy' | 'bad_output' | 'network';
 
 async function call<T>(mode: 'questions' | 'plan', payload: unknown): Promise<{ ok: true; data: T } | { ok: false; reason: AiFailure }> {
   try {
@@ -49,8 +49,15 @@ export async function fetchAiPlan(payload: unknown) {
 export function failureText(reason: AiFailure): string {
   switch (reason) {
     case 'no_ai_key':
+      return 'AI is not switched on yet: the server has no ANTHROPIC_API_KEY. Add it in Vercel (Settings > Environment Variables), redeploy, then tap Try again. I used the built-in planner for now.';
     case 'server_not_configured':
-      return 'AI is not switched on for this app yet, so I used the built-in planner. See BUDGET_AI_SETUP.md to turn it on.';
+      return 'AI is not switched on yet: the server is missing FIREBASE_SERVICE_ACCOUNT in Vercel. Add it, redeploy, then tap Try again. I used the built-in planner for now.';
+    case 'ai_key_invalid':
+      return 'The AI key on the server was rejected. Check ANTHROPIC_API_KEY in Vercel (no spaces, active key with credit), redeploy, then tap Try again. I used the built-in planner for now.';
+    case 'ai_model':
+      return 'The AI model name on the server was not accepted. Remove ANTHROPIC_MODEL in Vercel (or set it to claude-sonnet-5-5), redeploy, then tap Try again. I used the built-in planner for now.';
+    case 'ai_busy':
+      return 'The AI service is busy right now, so I used the built-in planner. Tap Try again in a minute.';
     case 'rate_limited':
       return 'You have used the AI planner a lot in the last hour, so I used the built-in planner this time.';
     case 'login':

@@ -234,7 +234,7 @@ const pictures: Record<string, ReactNode> = {
         <Mark n={1} className="p-1.5 bg-surface"><div className="h-16 w-16 rounded-full border-[6px] border-amber-400 flex flex-col items-center justify-center"><span className="text-[15px] font-semibold text-ink leading-none">72</span><span className="text-[9px] text-muted">Average</span></div></Mark>
         <div className="flex-1 min-w-0">
           <Mark n={2} className="px-2 bg-surface">
-            <Row a="Single stock max 5%" b="2 stocks are above the limit" c="11/15" down />
+            <Row a="Single stock max 5%" b="2 stocks are above the limit" c="15/20" down />
             <Row a="Capital allocation" b="Large, mid and small cap" c="9/10" />
           </Mark>
         </div>
