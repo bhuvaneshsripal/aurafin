@@ -10,7 +10,7 @@ export default function LoadingScreen({ fullScreen = true }: { fullScreen?: bool
   return (
     <div
       className={`flex flex-col items-center justify-center gap-3 bg-cream-100 dark:bg-slate-950 ${
-        fullScreen ? 'min-h-screen' : 'py-24'
+        fullScreen ? 'min-h-dvh' : 'py-24'
       }`}
     >
       <span className="h-12 w-12 rounded-full overflow-hidden inline-block">

@@ -13,8 +13,8 @@ Add these in **Vercel → Project → Settings → Environment Variables**, then
 
 | Name | Value |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | your key from console.anthropic.com |
-| `ANTHROPIC_MODEL` | optional. Defaults to `claude-sonnet-5-5` |
+| `GEMINI_API_KEY` | free key from aistudio.google.com/apikey |
+| `GEMINI_MODEL` | optional. Defaults to `gemini-2.5-flash` |
 | `FIREBASE_SERVICE_ACCOUNT` | already set for push notifications; used to check the user is signed in |
 
 The review screen then shows **Planned by AI**.

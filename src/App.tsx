@@ -198,7 +198,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
   }
 
   return (
-    <div className="flex min-h-screen bg-page">
+    <div className="flex min-h-dvh bg-page">
       {/* Keyboard users: jump past the sidebar/header straight to the page. */}
       <a
         href="#main-content"
@@ -567,7 +567,7 @@ function ViewerApp({ token }: { token: string }) {
     );
   }
   return (
-    <div className="min-h-screen bg-page flex items-center justify-center px-6 text-center">
+    <div className="min-h-dvh bg-page flex items-center justify-center px-6 text-center">
       {status === 'loading' ? (
         <LoadingDots />
       ) : (

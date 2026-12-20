@@ -140,7 +140,7 @@ export default function SharedView({ token }: { token: string }) {
   const fmt = (n: number) => formatCurrency(n, data?.currency ?? 'INR');
 
   return (
-    <div className="min-h-screen bg-page text-ink">
+    <div className="min-h-dvh bg-page text-ink">
       <header className="sticky top-0 z-10 bg-page/90 backdrop-blur border-b border-line">
         <div className="max-w-[960px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">

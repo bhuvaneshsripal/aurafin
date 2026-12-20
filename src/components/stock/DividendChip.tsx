@@ -90,7 +90,7 @@ export default function DividendChip({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-12 z-30 w-[300px] rounded-2xl border border-line bg-surface p-4 shadow-lg">
+        <div className="absolute left-0 top-12 z-30 w-[min(300px,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-4 shadow-lg">
           {sum.everPaid ? (
             <>
               <p className="text-xs text-muted">Last 12 months, per share</p>

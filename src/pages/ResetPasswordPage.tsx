@@ -80,7 +80,7 @@ export default function ResetPasswordPage() {
   const openApp = 'inline-block w-full min-h-12 leading-[3rem] rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold';
 
   return (
-    <div className="min-h-screen bg-page flex items-center justify-center px-6 py-10">
+    <div className="min-h-dvh bg-page flex items-center justify-center px-6 py-10">
       <div className="w-full max-w-[480px] text-center">
         <h1 className="fb-serif text-[40px] leading-none font-bold text-ink">Aurafin</h1>
 

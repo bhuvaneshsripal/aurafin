@@ -126,7 +126,7 @@ function Terms() {
  *  branding verification needs publicly reachable policy URLs). */
 export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
   return (
-    <div className="min-h-screen bg-page">
+    <div className="min-h-dvh bg-page">
       <header className="bg-surface border-b border-line">
         <div className="mx-auto max-w-3xl px-5 py-3 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2.5">

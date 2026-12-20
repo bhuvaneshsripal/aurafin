@@ -141,7 +141,7 @@ export default function Sidebar() {
   return (
     <aside
       style={{ width: 'var(--sb-w)' }}
-      className="hidden md:flex md:sticky top-0 left-0 flex-col shrink-0 h-screen border-r border-line bg-surface px-3 py-4 transition-[width] duration-200"
+      className="hidden md:flex md:sticky top-0 left-0 flex-col shrink-0 h-dvh border-r border-line bg-surface px-3 py-4 transition-[width] duration-200"
     >
       {/* Brand */}
       <div className="sb-brand min-h-9 mb-4 px-1 flex items-center justify-between gap-2">

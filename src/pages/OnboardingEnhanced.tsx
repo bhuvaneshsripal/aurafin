@@ -157,7 +157,7 @@ export default function OnboardingEnhanced() {
   }, [completeOnboarding, navigate]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-cream-100 dark:bg-slate-950 px-4 py-10">
+    <div className="min-h-dvh flex items-center justify-center bg-cream-100 dark:bg-slate-950 px-4 py-10">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
           <h1 className="font-luxury text-4xl font-semibold text-ink tracking-tight">

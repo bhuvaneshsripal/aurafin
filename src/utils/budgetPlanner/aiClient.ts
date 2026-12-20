@@ -49,13 +49,13 @@ export async function fetchAiPlan(payload: unknown) {
 export function failureText(reason: AiFailure): string {
   switch (reason) {
     case 'no_ai_key':
-      return 'AI is not switched on yet: the server has no ANTHROPIC_API_KEY. Add it in Vercel (Settings > Environment Variables), redeploy, then tap Try again. I used the built-in planner for now.';
+      return 'AI is not switched on yet: the server has no GEMINI_API_KEY. Add it in Vercel (Settings > Environment Variables), redeploy, then tap Try again. I used the built-in planner for now.';
     case 'server_not_configured':
       return 'AI is not switched on yet: the server is missing FIREBASE_SERVICE_ACCOUNT in Vercel. Add it, redeploy, then tap Try again. I used the built-in planner for now.';
     case 'ai_key_invalid':
-      return 'The AI key on the server was rejected. Check ANTHROPIC_API_KEY in Vercel (no spaces, active key with credit), redeploy, then tap Try again. I used the built-in planner for now.';
+      return 'The AI key on the server was rejected. Check GEMINI_API_KEY in Vercel (no spaces, active key), redeploy, then tap Try again. I used the built-in planner for now.';
     case 'ai_model':
-      return 'The AI model name on the server was not accepted. Remove ANTHROPIC_MODEL in Vercel (or set it to claude-sonnet-5-5), redeploy, then tap Try again. I used the built-in planner for now.';
+      return 'The AI model name on the server was not accepted. Remove GEMINI_MODEL in Vercel (or set it to gemini-2.5-flash), redeploy, then tap Try again. I used the built-in planner for now.';
     case 'ai_busy':
       return 'The AI service is busy right now, so I used the built-in planner. Tap Try again in a minute.';
     case 'rate_limited':
