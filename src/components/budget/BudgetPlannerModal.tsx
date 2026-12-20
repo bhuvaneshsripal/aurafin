@@ -115,8 +115,6 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
       return next;
     });
 
-  const { planning } = planningIncomeOf(answers, ctx);
-
   // An amount / count question left empty counts as 0 when the page is left (Next / Build my plan).
   const withZerosForPage = (): Answers => {
     const next: Answers = { ...answers };
@@ -309,7 +307,7 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
             </div>
             <div className="space-y-3">
               {aiQuestions.map((q) => (
-                <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} />
+                <Field key={q.id} q={q} value={answers[q.id]} onChange={(v) => set(q.id, v)} onPeriod={() => {}} />
               ))}
             </div>
           </>
