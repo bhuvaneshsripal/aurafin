@@ -175,7 +175,7 @@ export default function BudgetPlannerModal({ open, onClose, ctx, storageKey, has
       if (v) final = v;
       else note = 'The AI’s plan did not add up against your income, so I used the built-in planner. You can try the AI again from here.';
     } else {
-      note = failureText(r.reason);
+      note = failureText(r.reason, 'detail' in r ? r.detail : undefined);
     }
     setNotice(note);
     setPlan(final);

@@ -52,7 +52,7 @@ async function askGemini(system, user, maxTokens) {
   throw last;
 }
 
-async function askGeminiModel(model, system, user, maxTokens) {
+async function askGeminiModel(model, system, user, maxTokens, thinking = true) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 40_000);
   try {
@@ -63,13 +63,16 @@ async function askGeminiModel(model, system, user, maxTokens) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: { maxOutputTokens: maxTokens + 6000, responseMimeType: 'application/json', temperature: 0.4 },
+        generationConfig: { maxOutputTokens: maxTokens + 6000, responseMimeType: 'application/json', temperature: 0.4, ...(thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
       }),
     });
     if (!r.ok) {
       const body = await r.text().catch(() => '');
       console.error('gemini error', model, r.status, body.slice(0, 300));
-      const err = new Error(`Gemini ${r.status}`);
+      if (r.status === 400 && thinking && !/API_KEY|API key/i.test(body)) return askGeminiModel(model, system, user, maxTokens, false);
+      let msg = '';
+      try { msg = JSON.parse(body)?.error?.message ?? ''; } catch { /* not json */ }
+      const err = new Error(`Gemini ${r.status} ${model}: ${msg}`.slice(0, 200));
       // Google answers a wrong key with HTTP 400 "API key not valid", so tell that apart from a bad model.
       err.status = r.status === 400 && /API_KEY|API key/i.test(body) ? 401 : r.status;
       throw err;
@@ -185,7 +188,7 @@ export default async function handler(req, res) {
         baselinePlan: Array.isArray(p.baseline) ? p.baseline.slice(0, 30).map((l) => ({ category: clip(l.category, 40), amount: Number(l.amount) || 0, note: clip(l.note, 160) })) : [],
       });
       const out = extractJson(await askAi(PLAN_SYSTEM, user, 3000));
-      if (!out) return res.status(200).json({ ok: false, reason: 'bad_output' });
+      if (!out) return res.status(200).json({ ok: false, reason: 'bad_output', detail: 'The AI reply was not valid JSON.' });
       return res.status(200).json({ ok: true, plan: out });
     }
     return res.status(400).json({ ok: false, reason: 'mode' });
@@ -198,6 +201,6 @@ export default async function handler(req, res) {
       : st === 404 || st === 400 ? 'ai_model'
       : st === 429 || st === 529 || st >= 500 ? 'ai_busy'
       : 'ai_error';
-    return res.status(200).json({ ok: false, reason });
+    return res.status(200).json({ ok: false, reason, detail: clip(e?.message, 200) });
   }
 }
