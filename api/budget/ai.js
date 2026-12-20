@@ -9,7 +9,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { initFirebaseAdmin } from '../_lib/pushEnv.js';
 
 const GEMINI_KEY = () => (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-const GEMINI_MODEL = () => (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+// Newest first. gemini-2.5-flash is closed to new API keys, so it is not in this list. If GEMINI_MODEL is set it goes first.
+const GEMINI_MODELS = () => [...new Set([(process.env.GEMINI_MODEL || '').trim(), 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview'].filter(Boolean))];
 const MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
 const CATEGORIES = [
   'Housing & Rent', 'Food & Dining', 'Groceries', 'Transport', 'Healthcare', 'Education', 'Insurance', 'EMI & Loans',
@@ -38,34 +39,43 @@ function extractJson(text) {
 }
 
 async function askGemini(system, user, maxTokens) {
+  let last;
+  for (const model of GEMINI_MODELS()) {
+    try {
+      return await askGeminiModel(model, system, user, maxTokens);
+    } catch (e) {
+      last = e;
+      // Only try the next model when this one is unknown / closed / unsupported. A bad key or a busy service will not change.
+      if (e?.status !== 404 && e?.status !== 400) throw e;
+    }
+  }
+  throw last;
+}
+
+async function askGeminiModel(model, system, user, maxTokens) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 40_000);
   try {
-    const model = encodeURIComponent(GEMINI_MODEL());
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY() },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: {
-          maxOutputTokens: maxTokens + 2000,
-          responseMimeType: 'application/json',
-          temperature: 0.4,
-          thinkingConfig: { thinkingBudget: 0 },
-        },
+        generationConfig: { maxOutputTokens: maxTokens + 6000, responseMimeType: 'application/json', temperature: 0.4 },
       }),
     });
     if (!r.ok) {
       const body = await r.text().catch(() => '');
+      console.error('gemini error', model, r.status, body.slice(0, 300));
       const err = new Error(`Gemini ${r.status}`);
-      // Google answers a wrong key with HTTP 400 "API key not valid", so tell that apart from a bad model name.
+      // Google answers a wrong key with HTTP 400 "API key not valid", so tell that apart from a bad model.
       err.status = r.status === 400 && /API_KEY|API key/i.test(body) ? 401 : r.status;
       throw err;
     }
     const data = await r.json();
-    return (data.candidates?.[0]?.content?.parts ?? []).map((c) => c.text ?? '').join('');
+    return (data.candidates?.[0]?.content?.parts ?? []).filter((c) => !c.thought).map((c) => c.text ?? '').join('');
   } finally {
     clearTimeout(timer);
   }

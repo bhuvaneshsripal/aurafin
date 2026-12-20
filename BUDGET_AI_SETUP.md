@@ -14,7 +14,7 @@ Add these in **Vercel → Project → Settings → Environment Variables**, then
 | Name | Value |
 | --- | --- |
 | `GEMINI_API_KEY` | free key from aistudio.google.com/apikey |
-| `GEMINI_MODEL` | optional. Defaults to `gemini-2.5-flash` |
+| `GEMINI_MODEL` | optional. Defaults to the newest Gemini Flash (`gemini-3.8-flash`, falling back to `gemini-3.6-flash`) |
 | `FIREBASE_SERVICE_ACCOUNT` | already set for push notifications; used to check the user is signed in |
 
 The review screen then shows **Planned by AI**.

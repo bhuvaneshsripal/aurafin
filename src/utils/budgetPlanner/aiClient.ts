@@ -55,7 +55,7 @@ export function failureText(reason: AiFailure): string {
     case 'ai_key_invalid':
       return 'The AI key on the server was rejected. Check GEMINI_API_KEY in Vercel (no spaces, active key), redeploy, then tap Try again. I used the built-in planner for now.';
     case 'ai_model':
-      return 'The AI model name on the server was not accepted. Remove GEMINI_MODEL in Vercel (or set it to gemini-2.5-flash), redeploy, then tap Try again. I used the built-in planner for now.';
+      return 'The AI model name on the server was not accepted. Remove GEMINI_MODEL in Vercel, redeploy, then tap Try again. I used the built-in planner for now.';
     case 'ai_busy':
       return 'The AI service is busy right now, so I used the built-in planner. Tap Try again in a minute.';
     case 'rate_limited':
