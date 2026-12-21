@@ -9,6 +9,7 @@ import { useLivePricesStore } from '../store/livePricesStore';
 import { useUiStore } from '../store/uiStore';
 import { computePortfolioPnl, type HoldingPnl } from '../utils/investmentPnl';
 import { resolveAssetValues } from '../utils/assetValues';
+import { freezePastDays } from '../utils/weeklyFreeze';
 import { loadStartPrices, symbolInfo, weekDailySeries } from '../utils/periodPnl';
 import { formatPreciseCurrency, formatPercentMagnitude } from '../utils/privateFormat';
 
@@ -132,13 +133,24 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
         for (const [iso, v] of Object.entries(d.perDay)) cur.perDay[iso] = (cur.perDay[iso] ?? 0) + v;
       }
     }
+    // Days that already ended keep the value they had when first calculated; only today stays live.
+    // Nothing is saved while prices are still loading, so a half-loaded day is never locked in.
+    const frozen = freezePastDays(
+      activeProfileId ?? 'all',
+      Object.fromEntries([...merged.values()].map((x) => [x.key, x.perDay])),
+      !loading,
+    );
+    for (const x of merged.values()) {
+      x.perDay = frozen[x.key] ?? x.perDay;
+      x.total = Object.values(x.perDay).reduce((sum, v) => sum + v, 0);
+    }
     const list = [...merged.values()].sort((a, b) => b.total - a.total);
     const totals: Record<string, number> = {};
     for (const s of list) for (const [iso, v] of Object.entries(s.perDay)) totals[iso] = (totals[iso] ?? 0) + v;
     const isoDays = Object.keys(totals).sort();
     return { stocks: list, days: isoDays, dayTotals: totals, missing: miss };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdings, livePrices, sipValues, gold, tick]);
+  }, [holdings, livePrices, sipValues, gold, tick, loading, activeProfileId]);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => { const r = requestAnimationFrame(() => setMounted(true)); return () => cancelAnimationFrame(r); }, []);

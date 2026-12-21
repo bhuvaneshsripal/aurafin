@@ -130,6 +130,7 @@ export default function BottomNav() {
   // and eased frame by frame, so the bar shrinks slowly instead of snapping.
   const pillRef = useRef<HTMLElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null); // the visible pill
+  const eyeRef = useRef<HTMLDivElement | null>(null); // the raised centre eye
   const shrinkTarget = useRef(0);
   const shrinkNow = useRef(0);
   // The centre eye and the bar are always shown.
@@ -273,11 +274,11 @@ export default function BottomNav() {
     let s: { x: number; y: number; fired: boolean } | null = null;
     // Only a touch that starts on the bar itself counts, so scrolling the page from
     // just above it still works normally.
-    const inBarZone = (x: number, y: number) => {
-      const r = barRef.current?.getBoundingClientRect();
-      if (!r) return false;
-      return x >= r.left - PAD && x <= r.right + PAD && y >= r.top - PAD - 14 && y <= r.bottom + PAD;
-    };
+    const inRect = (r: DOMRect | undefined, x: number, y: number) =>
+      !!r && x >= r.left - PAD && x <= r.right + PAD && y >= r.top - PAD && y <= r.bottom + PAD;
+    // The pill and the raised eye both count; nothing else on the screen does.
+    const inBarZone = (x: number, y: number) =>
+      inRect(barRef.current?.getBoundingClientRect(), x, y) || inRect(eyeRef.current?.getBoundingClientRect(), x, y);
     // Another overlay (modal, menu, search) has locked the page: leave the gesture to it.
     const overlayOpen = () => document.documentElement.style.overflow === 'hidden';
     const onStart = (e: TouchEvent) => {
@@ -454,7 +455,9 @@ export default function BottomNav() {
               className="pointer-events-none absolute inset-x-0 flex justify-center"
               style={{ bottom: 'calc(env(safe-area-inset-bottom) + 36px)' }}
             >
-              <div className="pointer-events-auto">
+              {/* touch-none: without it the browser starts scrolling the page when a swipe begins on the eye,
+                  cancels the touch, and the swipe-up never reaches the code that opens More. */}
+              <div ref={eyeRef} className="pointer-events-auto touch-none">
                 <CenterEyeButton />
               </div>
             </div>
