@@ -10,6 +10,8 @@ import HeaderPills from '../components/HeaderPills';
 import { PRIVACY_DOTS, maskPreciseAmount, formatSignedCurrency } from '../utils/currency';
 import { toIsoDate } from '../utils/date';
 import { buildActivityFeed, computeHoldingPnl, type ActivityEntry } from '../utils/investmentPnl';
+import { sinceSold, soldLookup } from '../utils/sinceSold';
+import { useQuotes } from '../hooks/useQuotes';
 
 type Range = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 
@@ -77,6 +79,16 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
   const bought = buys.reduce((s, t) => s + t.netAmount, 0);
   const sold = sells.reduce((s, t) => s + t.netAmount, 0);
   const realized = sells.reduce((s, t) => s + (t.realizedPnl ?? 0), 0);
+  // "Since you sold": today's price against each sale's price.
+  const soldPrices = useQuotes(sells.flatMap((t) => soldLookup(t.asset) ?? []));
+  const after = new Map<string, { price: number; diff: number; percent: number }>();
+  for (const t of sells) {
+    const lookup = soldLookup(t.asset);
+    const price = lookup ? soldPrices[lookup.key] : undefined;
+    if (price !== undefined) after.set(t.key, { price, ...sinceSold(t.quantity, t.price, price) });
+  }
+  const sinceTotal = Math.round([...after.values()].reduce((s, x) => s + x.diff, 0) * 100) / 100;
+  const verdict = (diff: number) => (diff > 0 ? 'Missed' : diff < 0 ? 'Saved' : 'No change');
   const money = (n: number, cur = 'INR') => maskPreciseAmount(n, cur, privacyMode);
   const signed = (n: number, cur = 'INR') => (privacyMode ? PRIVACY_DOTS : formatSignedCurrency(n, cur, 2));
 
@@ -126,7 +138,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <StatCard dense label="Trades" value={`${trades.length}`} sublabel={`${buys.length} buy${buys.length === 1 ? '' : 's'} · ${sells.length} sell${sells.length === 1 ? '' : 's'}`} />
         <StatCard dense label="Bought" value={money(bought)} />
         <StatCard dense label="Sold" value={money(sold)} />
@@ -136,6 +148,21 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
           tone={sells.length === 0 ? 'default' : realized >= 0 ? 'positive' : 'negative'}
           value={sells.length === 0 ? '—' : signed(realized)}
         />
+        <div className="col-span-2 lg:col-span-1 [&>*]:h-full">
+          <StatCard
+            dense
+            label="Since you sold"
+            tone={after.size === 0 || sinceTotal === 0 ? 'default' : sinceTotal < 0 ? 'positive' : 'negative'}
+            value={after.size === 0 ? '—' : privacyMode ? PRIVACY_DOTS : money(Math.abs(sinceTotal))}
+            sublabel={
+              after.size === 0
+                ? sells.length === 0
+                  ? 'No sells in this period'
+                  : 'Current price not available'
+                : `${verdict(sinceTotal)}${after.size < sells.length ? ` · ${after.size} of ${sells.length} sells priced` : ''}`
+            }
+          />
+        </div>
       </div>
 
       {groups.length === 0 ? (
@@ -163,6 +190,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
             <ul className="divide-y divide-line-soft px-5">
               {rows.map((t) => {
                 const isBuy = t.type === 'buy';
+                const later = after.get(t.key);
                 return (
                   <li key={t.key} className="flex items-center gap-3 py-3">
                     <span
@@ -180,6 +208,15 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
                         {privacyMode ? PRIVACY_DOTS : t.quantity.toLocaleString('en-IN', { maximumFractionDigits: 4 })} {t.unitLabel} × {money(t.price, t.asset.currency)}
                         {t.fees > 0 && !privacyMode ? ` · fees ${money(t.fees, t.asset.currency)}` : ''}
                       </p>
+                      {later && (
+                        <p className="font-numeric text-xs text-muted">
+                          Now {money(later.price, t.asset.currency)} ·{' '}
+                          <span className={cn('font-medium', later.diff < 0 ? 'text-positive' : later.diff > 0 ? 'text-negative' : '')}>
+                            {verdict(later.diff)}
+                            {later.diff !== 0 && !privacyMode ? ` ${money(Math.abs(later.diff), t.asset.currency)} (${later.percent > 0 ? '+' : ''}${later.percent.toFixed(2)}%)` : ''}
+                          </span>
+                        </p>
+                      )}
                     </div>
                     <div className="shrink-0 text-right font-numeric">
                       <p className="text-sm font-semibold text-ink">{money(t.netAmount, t.asset.currency)}</p>

@@ -118,6 +118,7 @@ const Settings = lazyWithRetry(() => import('./pages/Settings'));
 const Indices = lazyWithRetry(() => import('./pages/Indices'));
 const HighVolume = lazyWithRetry(() => import('./pages/HighVolume'));
 const Watchlist = lazyWithRetry(() => import('./pages/Watchlist'));
+const Note = lazyWithRetry(() => import('./pages/Note'));
 const SwingScanner = lazyWithRetry(() => import('./pages/SwingScanner'));
 const AuraToday = lazyWithRetry(() => import('./pages/AuraToday'));
 const WhatsNew = lazyWithRetry(() => import('./pages/WhatsNew'));
@@ -252,6 +253,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
                   <Route path="/indices" element={<Indices />} />
                   <Route path="/aura-today" element={<AuraToday />} />
                   <Route path="/watchlist" element={<Watchlist />} />
+                  <Route path="/note" element={<Note />} />
                   <Route path="/volume" element={<HighVolume />} />
                   <Route path="/swing" element={<SwingScanner />} />
                   <Route path="/settings" element={<Settings />} />

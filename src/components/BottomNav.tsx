@@ -17,6 +17,7 @@ import {
   Activity,
   TrendingUp,
   Bookmark,
+  NotebookPen,
   Eye,
   EyeOff,
   Newspaper,
@@ -48,6 +49,7 @@ interface MoreLink {
 const moreLinks: MoreLink[] = [
   { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
   { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
+  { to: '/note', label: 'Note', icon: NotebookPen },
   { to: '/wealth/performance', label: 'Performance', icon: LineChart },
   { to: '/transactions', label: 'Money', icon: Wallet },
   { to: '/essentials', label: 'Essentials', icon: Target },

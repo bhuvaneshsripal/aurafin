@@ -13,6 +13,7 @@ import {
   Gem,
   Wallet,
   Bookmark,
+  NotebookPen,
   Newspaper,
   Activity,
   TrendingUp,
@@ -59,6 +60,7 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
     links: [
       { to: '/import', label: 'Import', icon: FileUp },
       { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
+      { to: '/note', label: 'Note', icon: NotebookPen },
       { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
       { to: '/volume', label: 'High volume', icon: Activity },
       { to: '/swing', label: 'Swing scan', icon: TrendingUp },

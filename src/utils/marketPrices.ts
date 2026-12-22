@@ -29,6 +29,8 @@ export interface LiveQuoteDetail {
 export interface PriceLookup {
   /** The key the result should be stored under (usually asset.symbol, uppercased). */
   key: string;
+  /** Ticker to quote, when `key` is something else (e.g. "IN:TCS"). */
+  symbol?: string;
   /** ISIN, if known — the most reliable way to resolve a real ticker. */
   isin?: string;
   /** Full name, used as a last-resort search query if there's no ISIN. */
@@ -306,7 +308,9 @@ export async function fetchLiveQuotes(lookups: PriceLookup[]): Promise<Map<strin
   const resolved: { key: string; symbol: string; market: 'IN' | 'US' }[] = [];
   await mapPool(entries, 6, async (lookup) => {
     let yahooSymbol: string | null = null;
-    if (looksLikeTicker(lookup.key)) {
+    if (lookup.symbol) {
+      yahooSymbol = toYahooSymbol(lookup.symbol);
+    } else if (looksLikeTicker(lookup.key)) {
       yahooSymbol = toYahooSymbol(lookup.key);
     } else if (lookup.isin) {
       yahooSymbol = await searchYahooSymbol(lookup.isin);

@@ -7,10 +7,13 @@ import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { useUiStore } from '../store/uiStore';
-import { computePortfolioPnl, type HoldingPnl } from '../utils/investmentPnl';
+import { computePortfolioPnl } from '../utils/investmentPnl';
 import { resolveAssetValues } from '../utils/assetValues';
-import { freezePastDays } from '../utils/weeklyFreeze';
-import { loadStartPrices, symbolInfo, weekDailySeries } from '../utils/periodPnl';
+import { dailyCloses, loadStartPrices, symbolInfo } from '../utils/periodPnl';
+import { holdingRows, lockPatch, mergeLedger, mergeRow, rowKey, viewDay, type DayView, type Ledger } from '../utils/dailyLedger';
+import { useDailyLedger } from '../hooks/useDailyLedger';
+import DailyHistory from '../components/DailyHistory';
+import { toIsoDate } from '../utils/date';
 import { formatPreciseCurrency, formatPercentMagnitude } from '../utils/privateFormat';
 
 /* ---------- helpers ---------- */
@@ -34,36 +37,10 @@ interface StockWeek {
   total: number;
 }
 
-/**
- * Profit or loss of ONE holding for each trading day of the past week.
- *   day P&L = shares held at yesterday's close × today's price move
- *           + shares bought today × (today's price − what you paid)
- *           + shares sold today × (sale price − yesterday's close)
- * so buying never looks like profit and selling never like loss, and the days add up to the week.
- */
-function dailyForHolding(h: HoldingPnl, livePrice: number): { perDay: Record<string, number>; base: number; startPrice: number } | null {
-  const series = weekDailySeries(h);
-  if (series.length < 2) return null;
-  // The newest point is priced at the live price so "today" matches the rest of the app.
-  const pts = series.map((p, i) => (i === series.length - 1 ? { ...p, close: livePrice } : p));
-  const buys = h.buyLots;
-  const sells = h.sales;
-  const qtyEnd = (iso: string) =>
-    buys.filter((l) => !l.date || l.date <= iso).reduce((n, l) => n + l.qty, 0) -
-    sells.filter((x) => !!x.date && x.date <= iso).reduce((n, x) => n + x.quantity, 0);
-  const perDay: Record<string, number> = {};
-  for (let i = 1; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const cur = pts[i];
-    const held = Math.max(0, qtyEnd(prev.iso));
-    let v = held * (cur.close - prev.close);
-    for (const l of buys) if (l.date && l.date > prev.iso && l.date <= cur.iso) v += l.qty * (cur.close - l.price);
-    for (const x of sells) if (x.date && x.date > prev.iso && x.date <= cur.iso && x.quantity > 0) v += x.quantity * (x.saleValue / x.quantity - prev.close);
-    perDay[cur.iso] = v;
-  }
-  const boughtAmt = buys.filter((l) => l.date && l.date > pts[0].iso).reduce((n, l) => n + l.amount, 0);
-  const base = Math.max(0, qtyEnd(pts[0].iso)) * pts[0].close + boughtAmt;
-  return { perDay, base, startPrice: pts[0].close };
+/** NSE has opened today (weekday, 09:15 or later on this device's clock). */
+function marketOpened(now = new Date()) {
+  const day = now.getDay();
+  return day !== 0 && day !== 6 && now.getHours() * 60 + now.getMinutes() >= 9 * 60 + 15;
 }
 
 /**
@@ -78,20 +55,16 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
   const gold = useLivePricesStore((s) => s.goldPricePerGram);
   const privacyMode = useUiStore((s) => s.privacyMode);
 
-  const profileAssets = useMemo(
-    () => (activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets),
-    [allAssets, activeProfileId]
-  );
-  const holdings = useMemo(
-    () =>
-      computePortfolioPnl(profileAssets, 'INR', livePrices, sipValues, gold).active.filter(
-        (h) => h.kind === 'lot' && h.remainingQty > 0 && !!h.asset.symbol
-      ),
-    [profileAssets, livePrices, sipValues, gold]
-  );
+  // Every profile is calculated and saved; the chosen profile only filters what is shown.
+  // Fully sold stocks stay in, so selling never changes an earlier day.
+  const holdings = useMemo(() => {
+    const p = computePortfolioPnl(allAssets, 'INR', livePrices, sipValues, gold);
+    return [...p.active, ...p.sold].filter((h) => h.kind === 'lot' && !!h.asset.symbol);
+  }, [allAssets, livePrices, sipValues, gold]);
 
   const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true);
+  const todayIso = toIsoDate(new Date());
   const holdingsKey = holdings.map((h) => `${h.asset.id}:${h.remainingQty}:${h.sales.length}`).join('|');
   useEffect(() => {
     let alive = true;
@@ -108,49 +81,98 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
     run(0);
     return () => { alive = false; if (retry !== undefined) window.clearTimeout(retry); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdingsKey]);
+  }, [holdingsKey, todayIso]);
 
-  const { stocks, days, dayTotals } = useMemo(() => {
-    const merged = new Map<string, StockWeek>();
-    let miss = 0;
-    for (const h of holdings) {
-      const price = resolveAssetValues(h.asset, livePrices, sipValues, gold).currentPrice;
-      const d = price === undefined ? null : dailyForHolding(h, price);
-      const info = symbolInfo(h);
-      if (!d || !info || price === undefined) { miss++; continue; }
-      const key = `${info.market}|${info.symbol}`;
-      const cur = merged.get(key);
-      const total = Object.values(d.perDay).reduce((s, v) => s + v, 0);
-      if (!cur) {
-        merged.set(key, {
-          key, name: h.asset.name, symbol: h.asset.symbol, market: h.asset.market ?? 'IN', isin: h.asset.isin,
-          qty: h.remainingQty, startPrice: d.startPrice, price, base: d.base, perDay: { ...d.perDay }, total,
-        });
-      } else {
-        cur.qty += h.remainingQty;
-        cur.base += d.base;
-        cur.total += total;
-        for (const [iso, v] of Object.entries(d.perDay)) cur.perDay[iso] = (cur.perDay[iso] ?? 0) + v;
+  const { computed, lockBefore, complete, historyFrom } = useMemo(() => {
+    const items = holdings.map((h) => ({
+      h,
+      info: symbolInfo(h),
+      history: dailyCloses(h),
+      live: h.remainingQty > 0 ? resolveAssetValues(h.asset, livePrices, sipValues, gold) : undefined,
+    }));
+    // Today is added before the history has it only when something really traded or moved (not on holidays).
+    const tradingToday =
+      marketOpened() &&
+      items.some(({ h, history, live }) => {
+        const last = history?.closes[history.closes.length - 1];
+        const moved = !!live?.isLive && !!last && live.currentPrice !== undefined && Math.abs(live.currentPrice - last.close) > 0.001;
+        return moved || h.sales.some((x) => x.date === todayIso) || h.buyLots.some((l) => l.date === todayIso);
+      });
+    const computed: Ledger = {};
+    let lockBefore = todayIso;
+    let complete = true;
+    let historyFrom = '';
+    for (const { h, info, history, live } of items) {
+      if (!info || !history || history.closes.length < 2) { complete = false; continue; }
+      const closes = history.closes.map((c) => ({ ...c }));
+      const last = closes[closes.length - 1];
+      const price = live?.isLive ? live.currentPrice : undefined;
+      if (last.iso === todayIso) last.close = price ?? last.close;
+      else if (tradingToday) closes.push({ iso: todayIso, close: price ?? last.close });
+      // A day is only saved from prices fetched after it ended.
+      const fetchedDay = toIsoDate(new Date(history.fetchedAt));
+      if (fetchedDay < lockBefore) lockBefore = fetchedDay;
+      // Oldest day any stock can still be calculated for.
+      if (!historyFrom || closes[1].iso < historyFrom) historyFrom = closes[1].iso;
+      const profileId = h.asset.profileId ?? '';
+      const rows = holdingRows(h, closes, {
+        name: h.asset.name, symbol: h.asset.symbol!, market: h.asset.market ?? 'IN', profileId, isin: h.asset.isin,
+      });
+      const key = rowKey(profileId, info.market, info.symbol);
+      for (const [iso, row] of Object.entries(rows)) {
+        const day = (computed[iso] ??= { rows: {} });
+        day.rows![key] = mergeRow(day.rows![key], row);
       }
     }
-    // Days that already ended keep the value they had when first calculated; only today stays live.
-    // Nothing is saved while prices are still loading, so a half-loaded day is never locked in.
-    const frozen = freezePastDays(
-      activeProfileId ?? 'all',
-      Object.fromEntries([...merged.values()].map((x) => [x.key, x.perDay])),
-      !loading,
-    );
-    for (const x of merged.values()) {
-      x.perDay = frozen[x.key] ?? x.perDay;
-      x.total = Object.values(x.perDay).reduce((sum, v) => sum + v, 0);
-    }
-    const list = [...merged.values()].sort((a, b) => b.total - a.total);
-    const totals: Record<string, number> = {};
-    for (const s of list) for (const [iso, v] of Object.entries(s.perDay)) totals[iso] = (totals[iso] ?? 0) + v;
-    const isoDays = Object.keys(totals).sort();
-    return { stocks: list, days: isoDays, dayTotals: totals, missing: miss };
+    return { computed, lockBefore, complete: complete && items.length > 0, historyFrom };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdings, livePrices, sipValues, gold, tick, loading, activeProfileId]);
+  }, [holdings, livePrices, sipValues, gold, tick, todayIso]);
+
+  const { saved, ready, save, setOverride, reset } = useDailyLedger();
+  // Save ended days. Nothing is saved while prices are loading.
+  useEffect(() => {
+    if (ready && !loading) save(lockPatch(saved, computed, lockBefore, complete));
+  }, [ready, loading, saved, computed, lockBefore, complete, save]);
+
+  const ledger = useMemo(() => mergeLedger(saved, computed), [saved, computed]);
+  const history = useMemo(
+    () => Object.keys(ledger).sort().map((iso) => viewDay(ledger, iso, activeProfileId)).filter((d): d is DayView => d !== null),
+    [ledger, activeProfileId]
+  );
+
+  const { stocks, days, dayTotals, base } = useMemo(() => {
+    const from = new Date();
+    from.setDate(from.getDate() - 7);
+    const week = history.filter((d) => d.iso > toIsoDate(from));
+    const merged = new Map<string, StockWeek>();
+    let base = 0;
+    week.forEach((d, i) => {
+      for (const r of d.rows) {
+        base += i === 0 ? r.b : r.a;
+        const key = `${r.market}|${r.symbol.toUpperCase()}`;
+        let x = merged.get(key);
+        if (!x) {
+          x = { key, name: r.name, symbol: r.symbol, market: r.market, isin: r.isin, qty: 0, startPrice: r.prev, price: r.close, base: 0, perDay: {}, total: 0 };
+          merged.set(key, x);
+        }
+        x.perDay[d.iso] = (x.perDay[d.iso] ?? 0) + r.v;
+        x.total += r.v;
+        x.base += x.base === 0 ? r.b : r.a;
+        x.price = r.close;
+      }
+    });
+    // Quantity as of each stock's latest day (summed over profiles).
+    for (const x of merged.values()) {
+      const lastDay = [...week].reverse().find((d) => x.perDay[d.iso] !== undefined);
+      x.qty = (lastDay?.rows ?? []).filter((r) => `${r.market}|${r.symbol.toUpperCase()}` === x.key).reduce((n, r) => n + r.q, 0);
+    }
+    return {
+      stocks: [...merged.values()].sort((a, b) => b.total - a.total),
+      days: week.map((d) => d.iso),
+      dayTotals: Object.fromEntries(week.map((d) => [d.iso, d.total])) as Record<string, number>,
+      base,
+    };
+  }, [history]);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => { const r = requestAnimationFrame(() => setMounted(true)); return () => cancelAnimationFrame(r); }, []);
@@ -165,7 +187,6 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
   const worstIso = days[values.indexOf(worst)];
   const greenDays = values.filter((v) => v > 0.004).length;
   const redDays = values.filter((v) => v < -0.004).length;
-  const base = stocks.reduce((s, x) => s + x.base, 0);
   const totalPct = base > 0 ? (total / base) * 100 : 0;
   const maxAbs = Math.max(1, ...values.map((v) => Math.abs(v)), Math.abs(avg));
   const show = (n: number) => (privacyMode ? '••••' : `${sgn(n)}${money(n)}`);
@@ -322,6 +343,15 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
         </div>
       </Card>
 
+      {/* ---------- every saved day ---------- */}
+      <DailyHistory
+        days={history}
+        privacyMode={privacyMode}
+        canRecalculate={(iso) => !!historyFrom && iso >= historyFrom}
+        onOverride={(iso, v) => setOverride(iso, activeProfileId ?? 'all', v)}
+        onRecalculate={reset}
+      />
+
       {/* ---------- per stock ---------- */}
       <div>
         <h3 className="text-sm font-semibold text-ink mb-2 px-1">Each stock</h3>
@@ -350,7 +380,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-ink truncate">{s.name}</p>
                     <p className="text-xs text-muted mt-0.5 truncate">
-                      {privacyMode ? 'Hidden' : `${s.qty} qty · ${formatPreciseCurrency(s.startPrice)} → ${formatPreciseCurrency(s.price)}`}
+                      {privacyMode ? 'Hidden' : `${s.qty > 0 ? `${s.qty} qty` : 'Sold'} · ${formatPreciseCurrency(s.startPrice)} → ${formatPreciseCurrency(s.price)}`}
                     </p>
                   </div>
 

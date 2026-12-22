@@ -194,3 +194,12 @@ export function weekDailySeries(h: HoldingPnl): { iso: string; close: number }[]
   }
   return out;
 }
+
+/** Every cached daily close (about 3 months, oldest first), and when it was fetched. */
+export function dailyCloses(h: HoldingPnl): { fetchedAt: number; closes: { iso: string; close: number }[] } | null {
+  const s = symbolInfo(h);
+  if (!s) return null;
+  const hit = cache.get(keyOf(s.symbol, s.market, s.exchange, RANGE_FOR['1W']));
+  if (!hit) return null;
+  return { fetchedAt: hit.at, closes: hit.v.map((p) => ({ iso: toIsoDate(new Date(p[0])), close: p[1] })) };
+}
