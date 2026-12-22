@@ -1,3 +1,4 @@
+import { toast } from '../../store/toastStore';
 import CustomSelect from '../../components/CustomSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -461,6 +462,7 @@ export default function BudgetTab() {
     try {
       const clean = draft.map((i) => ({ ...i, amount: i.amount || 0 }));
       const removedIds = [...savedIds].filter((id) => !clean.some((i) => i.id === id));
+      const removed = useBudgetStore.getState().items.filter((i) => removedIds.includes(i.id));
       await Promise.all([
         ...clean.map((i) => upsertDoc(user, 'budgets', i)),
         ...removedIds.map((id) => removeDoc(user, 'budgets', id)),
@@ -470,6 +472,14 @@ export default function BudgetTab() {
       const store = useBudgetStore.getState();
       clean.forEach((i) => store.addOrUpdate(i));
       removedIds.forEach((id) => store.remove(id));
+      if (removed.length)
+        toast.undo(removed.length === 1 ? 'Budget item deleted' : `${removed.length} budget items deleted`, () => {
+          removed.forEach((i) => {
+            useBudgetStore.getState().addOrUpdate(i);
+            void upsertDoc(user, 'budgets', i);
+          });
+          setSavedIds((ids) => new Set([...ids, ...removed.map((i) => i.id)]));
+        });
       setSavedIds(new Set(clean.map((i) => i.id)));
       setDraftDirty(false);
       showNotice({ text: `Budget for ${monthLabel(month)} saved.`, tone: 'ok' });

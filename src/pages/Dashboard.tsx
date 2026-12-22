@@ -64,7 +64,7 @@ import { PriceUpdatedLine } from '../components/PriceStatus';
 import TopNewsCard from '../components/TopNewsCard';
 import WatchlistMoversCard from '../components/WatchlistMoversCard';
 import { ASSET_CLASS_LABELS, maskAmount, PRIVACY_DOTS } from '../utils/currency';
-import { formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, formatPreciseCurrency } from '../utils/privateFormat';
+import { formatAxisAmount, formatPercentMagnitude, formatSignedCurrency, formatPreciseCurrency, formatCurrency } from '../utils/privateFormat';
 import { ASSET_CLASS_TO_CATEGORY } from '../utils/taxonomy';
 import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
@@ -303,7 +303,7 @@ export default function Dashboard() {
       if (!res) continue;
       out.push({
         key,
-        amount: formatPreciseCurrency(Math.abs(res.pnl)).replace(/\.00$/, ''),
+        amount: formatCurrency(Math.abs(res.pnl)),
         percent: formatPercentMagnitude(Math.abs(res.percent)),
         positive: res.pnl >= 0,
       });
@@ -557,7 +557,7 @@ export default function Dashboard() {
               dayChange={
                 hasWealth && dayChange
                   ? {
-                      amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
+                      amount: formatCurrency(Math.abs(dayChange.amount)),
                       percent: formatPercentMagnitude(Math.abs(dayChange.percent)),
                       positive: dayChange.amount >= 0,
                     }
@@ -652,7 +652,7 @@ export default function Dashboard() {
               today={
                 hasWealth && dayChange
                   ? {
-                      amount: formatPreciseCurrency(Math.abs(dayChange.amount)).replace(/\.00$/, ''),
+                      amount: formatCurrency(Math.abs(dayChange.amount)),
                       percent: formatPercentMagnitude(Math.abs(dayChange.percent)),
                       positive: dayChange.amount >= 0,
                     }

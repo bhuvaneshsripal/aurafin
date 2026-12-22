@@ -1,3 +1,4 @@
+import { toast } from '../store/toastStore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SharedInfoTip from '../components/ui/InfoTip';
 import CompanyLogo from '../components/CompanyLogo';
@@ -1163,6 +1164,11 @@ export default function InvestmentPnL() {
       updatedAt: Date.now(),
     };
     await upsertDoc(user, 'assets', updatedAsset);
+    if (saleLots.length < (asset.saleLots ?? []).length)
+      toast.undo('Sale deleted', () => {
+        useAssetsStore.getState().addOrUpdate(asset);
+        void upsertDoc(user, 'assets', asset);
+      });
     // Optimistically reflect the change locally right away instead of
     // waiting on the Firestore round trip, so the modal (and the
     // Active/Sold lists behind it) update immediately.

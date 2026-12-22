@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, NotebookPen } from 'lucide-react';
 import { Button, Card, DateInput, EmptyState, IconButton, SegmentedControl, StatCard, cn, inputClasses } from './ui';
+import StockNameLink from './StockNameLink';
 import { useQuotesStatus } from '../hooks/useQuotes';
 import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -121,37 +122,42 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
               {rows.map((t) => {
                 const later = after.get(t.key);
                 return (
-                  <li key={t.key} className="flex items-center gap-3 py-3">
-                    <span className="shrink-0 h-9 w-9 rounded-full flex items-center justify-center bg-negative-soft text-negative" aria-hidden>
-                      <ArrowUpRight size={17} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-ink">{t.asset.name}</p>
-                      <p className="font-numeric text-xs text-muted">
+                  <li key={t.key} className="space-y-1.5 py-4">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <p className="min-w-0 truncate text-sm font-semibold text-ink"><StockNameLink asset={t.asset} /></p>
+                      <p className="shrink-0 font-numeric text-sm font-semibold text-ink">{money(t.netAmount, t.asset.currency)}</p>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-4 font-numeric text-xs">
+                      <p className="min-w-0 text-muted">
                         {privacyMode ? PRIVACY_DOTS : t.quantity.toLocaleString('en-IN', { maximumFractionDigits: 4 })} {t.unitLabel} × {money(t.price, t.asset.currency)}
-                        {t.costBasis ? ` · bought at ${money(t.costBasis, t.asset.currency)}` : ''}
                       </p>
-                      {later && (
-                        <p className="font-numeric text-xs text-muted">
-                          Now {money(later.price, t.asset.currency)} ·{' '}
-                          <span className={cn('font-medium', later.diff < 0 ? 'text-positive' : later.diff > 0 ? 'text-negative' : '')}>
+                      {t.realizedPnl !== undefined && (
+                        <p className={cn('shrink-0 font-medium', t.realizedPnl >= 0 ? 'text-positive' : 'text-negative')}>{signed(t.realizedPnl, t.asset.currency)}</p>
+                      )}
+                    </div>
+                    <div className="flex items-end justify-between gap-4">
+                      <div className="min-w-0 space-y-1.5 font-numeric text-xs text-muted">
+                        {(!!t.costBasis || later) && (
+                          <p className="flex flex-wrap gap-x-4">
+                            {!!t.costBasis && <span>Bought {money(t.costBasis, t.asset.currency)}</span>}
+                            {later && <span>Now {money(later.price, t.asset.currency)}</span>}
+                          </p>
+                        )}
+                        {later && (
+                          <p className={cn('font-medium', later.diff < 0 ? 'text-positive' : later.diff > 0 ? 'text-negative' : '')}>
                             {verdict(later.diff)}
                             {later.diff !== 0 && !privacyMode ? ` ${money(Math.abs(later.diff), t.asset.currency)} (${later.percent > 0 ? '+' : ''}${later.percent.toFixed(2)}%)` : ''}
-                          </span>
-                        </p>
+                          </p>
+                        )}
+                      </div>
+                      {soldLookup(t.asset) && (
+                        <div className="ml-auto shrink-0">
+                          <IconButton label={`Add a note for ${t.asset.name}`} onClick={() => onNote(t)}>
+                            <NotebookPen size={15} />
+                          </IconButton>
+                        </div>
                       )}
                     </div>
-                    <div className="shrink-0 text-right font-numeric">
-                      <p className="text-sm font-semibold text-ink">{money(t.netAmount, t.asset.currency)}</p>
-                      {t.realizedPnl !== undefined && (
-                        <p className={cn('text-xs font-medium', t.realizedPnl >= 0 ? 'text-positive' : 'text-negative')}>{signed(t.realizedPnl, t.asset.currency)}</p>
-                      )}
-                    </div>
-                    {soldLookup(t.asset) && (
-                      <IconButton label={`Add a note for ${t.asset.name}`} onClick={() => onNote(t)}>
-                        <NotebookPen size={15} />
-                      </IconButton>
-                    )}
                   </li>
                 );
               })}

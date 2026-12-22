@@ -7,6 +7,7 @@ import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useUiStore } from '../store/uiStore';
 import HeaderPills from '../components/HeaderPills';
+import StockNameLink from '../components/StockNameLink';
 import { PRIVACY_DOTS, maskPreciseAmount, formatSignedCurrency } from '../utils/currency';
 import { RANGES, dayLabel, rangeBounds, type Range } from '../utils/dateRange';
 import { buildActivityFeed, computeHoldingPnl, type ActivityEntry } from '../utils/investmentPnl';
@@ -172,7 +173,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">
                         <span className={cn('mr-1.5 text-[11px] font-bold uppercase tracking-wide', isBuy ? 'text-positive' : 'text-negative')}>{isBuy ? 'Buy' : 'Sell'}</span>
-                        {t.asset.name}
+                        <StockNameLink asset={t.asset} />
                       </p>
                       <p className="font-numeric text-xs text-muted">
                         {privacyMode ? PRIVACY_DOTS : t.quantity.toLocaleString('en-IN', { maximumFractionDigits: 4 })} {t.unitLabel} × {money(t.price, t.asset.currency)}

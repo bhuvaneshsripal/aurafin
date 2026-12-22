@@ -7052,8 +7052,13 @@ function AssetDetailsForm({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const removeShareLot = (id: string) =>
-    setShareLots((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
+  const removeShareLot = (id: string) => {
+    const index = shareLots.findIndex((r) => r.id === id);
+    const gone = shareLots[index];
+    if (!gone || shareLots.length <= 1) return;
+    setShareLots((rows) => rows.filter((r) => r.id !== id));
+    toast.undo('Purchase entry removed', () => setShareLots((rows) => [...rows.slice(0, index), gone, ...rows.slice(index)]));
+  };
   const updateShareLot = (id: string, patch: Partial<{ date: string; quantity: string; price: string; heldIn: string }>) =>
     setShareLots((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
@@ -7218,8 +7223,13 @@ function AssetDetailsForm({
 
   const addPurchaseLot = () =>
     setPurchaseLots((rows) => [...rows, { id: newId(), date: toIsoDate(), grams: '', amount: '' }]);
-  const removePurchaseLot = (id: string) =>
-    setPurchaseLots((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
+  const removePurchaseLot = (id: string) => {
+    const index = purchaseLots.findIndex((r) => r.id === id);
+    const gone = purchaseLots[index];
+    if (!gone || purchaseLots.length <= 1) return;
+    setPurchaseLots((rows) => rows.filter((r) => r.id !== id));
+    toast.undo('Purchase entry removed', () => setPurchaseLots((rows) => [...rows.slice(0, index), gone, ...rows.slice(index)]));
+  };
   const updatePurchaseLot = (id: string, patch: Partial<{ date: string; grams: string; amount: string }>) =>
     setPurchaseLots((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
@@ -10379,7 +10389,9 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
     if (!user || !pendingDelete) return;
     setDeleting(true);
     try {
-      await removeDoc(user, 'snapshots', pendingDelete.id);
+      const gone = pendingDelete;
+      await removeDoc(user, 'snapshots', gone.id);
+      toast.undo('Snapshot deleted', () => void upsertDoc(user, 'snapshots', gone));
       setPendingDelete(null);
     } catch (err) {
       console.error('Failed to delete snapshot', err);

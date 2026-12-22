@@ -1,3 +1,4 @@
+import { toast } from '../store/toastStore';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -72,6 +73,16 @@ export const useSectorTargetsStore = create<SectorTargetsState>()(
       },
       removeTarget: (key) =>
         set((s) => {
+          // Undo puts back just this sector, keeping any other edits made meanwhile.
+          const range = s.targets[key];
+          const custom = s.customSectors[key];
+          if (range)
+            toast.undo('Sector target removed', () =>
+              useSectorTargetsStore.setState((now) => ({
+                targets: { ...now.targets, [key]: range },
+                customSectors: custom ? { ...now.customSectors, [key]: custom } : now.customSectors,
+              }))
+            );
           const { [key]: _removed, ...rest } = s.targets;
           void _removed;
           const { [key]: _c, ...customs } = s.customSectors;

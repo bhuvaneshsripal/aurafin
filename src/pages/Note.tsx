@@ -1,4 +1,6 @@
+import { toast } from '../store/toastStore';
 import LoadingDots from '../components/LoadingDots';
+import FadeScrollRow from '../components/FadeScrollRow';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Search, NotebookPen, Pencil, Trash2, X } from 'lucide-react';
@@ -151,7 +153,7 @@ export default function Note() {
   };
 
   const remove = async (n: BuyNote) => {
-    if (await confirmAction({ title: `Delete the note for ${n.name}?`, confirmLabel: 'Delete' })) save(list.filter((x) => x.id !== n.id));
+    if (await confirmAction({ title: `Delete the note for ${n.name}?`, confirmLabel: 'Delete' })) { save(list.filter((x) => x.id !== n.id)); toast.undo(`Note for ${n.name} deleted`, () => save(list)); }
   };
 
   // Stocks that have reached their price come first, then the ones closest to it.
@@ -193,7 +195,7 @@ export default function Note() {
             'tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             money && '!pl-7',
             !main && '!h-11',
-            main && '!h-14 !pl-9 !text-2xl font-semibold !border-brand-600/50',
+            main && '!h-14 lg:!h-11 !pl-9 !text-2xl lg:!text-lg font-semibold !border-brand-600/50',
           )}
         />
       </span>
@@ -202,18 +204,18 @@ export default function Note() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Note" description="Set the price you would buy a sold stock back at." />
+      <PageHeader title="Note" />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
-      <Card padding="md" className="min-w-0 lg:sticky lg:top-24">
-        <form onSubmit={add} className="space-y-4">
-          <div className="min-w-0">
+      <div className="grid grid-cols-1 items-start gap-5">
+      <Card padding="md" className="min-w-0">
+        <form onSubmit={add} className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+          <div className="min-w-0 lg:pt-5">
             <div className="relative">
-              <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-muted" />
               <Input
                 aria-label="Stock"
                 aria-busy={searching}
-                placeholder="Search a stock (3 letters or more)"
+                placeholder="Search a stock"
                 autoCapitalize="characters"
                 autoComplete="off"
                 value={query}
@@ -221,7 +223,7 @@ export default function Note() {
                   setQuery(e.target.value);
                   setPicked(null);
                 }}
-                className="!h-12 !pl-10 pr-16 uppercase placeholder:normal-case"
+                className="!h-12 lg:!h-11 !pl-10 pr-16 uppercase placeholder:normal-case"
               />
               {searching && (
                 <span role="status" aria-label="Searching" className="pointer-events-none absolute right-10 top-1/2 -translate-y-1/2 text-primary-ink">
@@ -271,12 +273,10 @@ export default function Note() {
             {field('Quantity', qty, setQty, false)}
           </div>
 
-          <div className="rounded-2xl bg-primary-soft p-3">
+          <div className="rounded-2xl bg-primary-soft p-3 lg:rounded-none lg:bg-transparent lg:p-0">
             {field('Target price', price, setPrice, true, true)}
-            <div aria-live="polite" className="mt-2 px-1">
-              {!preview ? (
-                <p className="text-[13px] text-muted">Enter the sold and target price to see your gain.</p>
-              ) : preview.amount > 0 ? (
+            <div aria-live="polite" className="mt-2 px-1 empty:mt-0">
+              {!preview ? null : preview.amount > 0 ? (
                 <>
                   <p className="text-lg font-semibold tabular-nums text-positive">
                     You gain {money(preview.amount, picked?.market ?? 'IN')}
@@ -290,7 +290,7 @@ export default function Note() {
             </div>
           </div>
 
-          <Button type="submit" disabled={!canAdd} className="!h-12 w-full justify-center">
+          <Button type="submit" disabled={!canAdd} className="!h-12 w-full justify-center lg:mt-5 lg:!h-11 lg:self-start xl:w-auto xl:px-6">
             Add note
           </Button>
         </form>
@@ -298,19 +298,19 @@ export default function Note() {
         {!picked && suggestions.length > 0 && (
           <div className="mt-4 border-t border-line-soft pt-3">
             <p className="mb-2 text-xs text-muted">Recently sold</p>
-            <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+            <FadeScrollRow>
             {suggestions.map((x) => (
               <button
                 key={buyNoteKey(x)}
                 type="button"
                 onClick={() => chooseSale(x)}
-                className="flex shrink-0 flex-col items-start gap-0.5 whitespace-nowrap rounded-xl border border-line px-3 py-2 text-xs font-medium uppercase text-ink transition-colors hover:border-brand-600 hover:bg-primary-soft lg:flex-row lg:items-center lg:justify-between lg:gap-3"
+                className="flex shrink-0 flex-col items-start gap-0.5 whitespace-nowrap rounded-xl border border-line px-3 py-2 text-xs font-medium uppercase text-ink transition-colors hover:border-brand-600 hover:bg-primary-soft lg:flex-row lg:items-center lg:gap-3"
               >
                 <span className="max-w-[12rem] truncate">{x.name}</span>
                 <span className="tabular-nums text-muted">{money(x.price, x.market)}</span>
               </button>
             ))}
-            </div>
+            </FadeScrollRow>
           </div>
         )}
       </Card>
@@ -366,7 +366,7 @@ export default function Note() {
           <p className="text-sm text-muted">No stocks in this view.</p>
         </Card>
       ) : (
-        <ul className="grid gap-3 2xl:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3">
           {shown.map((n) => {
             const now = prices[buyNoteKey(n)];
             const status = now === undefined ? null : buyStatus(now, n.buyPrice);
@@ -376,7 +376,9 @@ export default function Note() {
             return (
               <li key={n.id} className="min-w-0">
                 <Card padding="md" className={cn('h-full', status?.reached && 'ring-1 ring-positive')}>
-                  <div className="flex items-start gap-2">
+                  <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1.5fr)_auto] xl:items-center xl:gap-6">
+                  <div className="flex items-start gap-2 xl:contents">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     <Link
                       to={`/stock?symbol=${encodeURIComponent(n.symbol)}&market=${n.market}&name=${encodeURIComponent(n.name)}`}
                       className="min-w-0 flex-1"
@@ -385,7 +387,8 @@ export default function Note() {
                       <p className="text-xs text-muted">{n.symbol}</p>
                     </Link>
                     {status?.reached && <Badge variant="success">Price reached</Badge>}
-                    <div className="-mr-1.5 -mt-1.5 flex items-center">
+                    </div>
+                    <div className="-mr-1.5 -mt-1.5 flex items-center xl:order-last xl:m-0">
                       <IconButton label={`Edit ${n.name}`} onClick={() => setEditing({ id: n.id, bought: String(n.boughtPrice ?? ''), sell: String(n.sellPrice ?? ''), buy: String(n.buyPrice), qty: String(n.quantity ?? '') })}>
                         <Pencil size={15} />
                       </IconButton>
@@ -395,7 +398,7 @@ export default function Note() {
                     </div>
                   </div>
 
-                  <dl className="mt-3 grid grid-cols-3 gap-2 font-numeric">
+                  <dl className="mt-3 grid grid-cols-3 gap-2 font-numeric xl:mt-0">
                     <div>
                       <dt className="text-xs text-muted">Now</dt>
                       <dd className="text-base font-semibold text-ink">{now !== undefined ? money(now, n.market) : quotesLoading ? <LoadingDots /> : '—'}</dd>
@@ -410,6 +413,7 @@ export default function Note() {
                     </div>
                   </dl>
 
+                  <div className="min-w-0 [&>:first-child]:xl:mt-0">
                   {editing?.id === n.id ? (
               <form onSubmit={saveEdit} className="mt-3 flex flex-wrap items-center gap-2">
                 {(
@@ -468,6 +472,8 @@ export default function Note() {
                       )}
                     </>
                   )}
+                  </div>
+                  </div>
                 </Card>
               </li>
             );

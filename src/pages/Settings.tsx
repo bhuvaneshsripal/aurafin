@@ -1686,7 +1686,14 @@ function ProfilesTab() {
 
   const handleDelete = async (id: string) => {
     if (!user) return;
+    const gone = profiles.find((p) => p.id === id);
+    const wasActive = activeProfileId === id;
     await removeDoc(user, 'profiles', id);
+    if (gone)
+      toast.undo('Profile deleted', () => {
+        void upsertDoc(user, 'profiles', gone);
+        if (wasActive) setActiveProfileId(gone.id);
+      });
     if (activeProfileId === id) {
       const remaining = profiles.filter((p) => p.id !== id);
       setActiveProfileId(remaining[0]?.id ?? null);

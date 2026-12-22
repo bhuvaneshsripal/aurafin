@@ -1,3 +1,4 @@
+import { toast } from '../store/toastStore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -584,7 +585,10 @@ export default function Valuation() {
         <ValuationWatchlist
           items={watchlist}
           onOpen={(w) => { setExchange(w.exchange); void load(w.symbol, w.exchange); }}
-          onRemove={(w) => updateWatchlist(watchlist.filter((x) => !(x.symbol === w.symbol && x.exchange === w.exchange)))}
+          onRemove={(w) => {
+            updateWatchlist(watchlist.filter((x) => !(x.symbol === w.symbol && x.exchange === w.exchange)));
+            toast.undo(`${w.symbol} removed`, () => updateWatchlist(watchlist));
+          }}
           onRefresh={() => void refreshWatchlist()}
           refreshing={watchRefreshing}
         />

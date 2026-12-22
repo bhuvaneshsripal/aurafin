@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Coins, RefreshCw } from 'lucide-react';
+import { ChevronRight, Coins, RefreshCw } from 'lucide-react';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { fetchLiveGoldPrice, goldPricePerGram22k } from '../utils/goldPrice';
 import { applyGoldPremium, useGoldSettingsStore } from '../store/goldSettingsStore';
 import { formatCurrency } from '../utils/currency';
+import GoldDetailsModal from './GoldDetailsModal';
 
-/** One purity in its own box: the 1 g price, with the 10 g price right under it. */
+/** One purity in its own box: the 1 g price, with the 8 g (1 sovereign) price right under it. */
 function Rate({ label, perGram, dot }: { label: string; perGram: number; dot: string }) {
   return (
     <div className="min-w-0 rounded-xl border-2 border-brand-600 dark:border-brand-400 px-3 py-2">
@@ -18,8 +19,8 @@ function Rate({ label, perGram, dot }: { label: string; perGram: number; dot: st
         <span className="text-xs font-medium text-muted ml-1">/ gram</span>
       </p>
       <p className="font-numeric text-xs text-muted mt-0.5">
-        {formatCurrency(perGram * 10, 'INR', { fractionDigits: 0 })}
-        <span className="ml-1">/ 10g</span>
+        {formatCurrency(perGram * 8, 'INR', { fractionDigits: 0 })}
+        <span className="ml-1">/ 8g</span>
       </p>
     </div>
   );
@@ -39,6 +40,7 @@ export default function GoldPriceCard() {
   const setGoldPrice = useLivePricesStore((s) => s.setGoldPrice);
   const premiumPercent = useGoldSettingsStore((s) => s.premiumPercent);
   const [refreshing, setRefreshing] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Manual refresh: ask for the newest rate now (skipping the 60-second cache) and apply the same calibration %.
   const refresh = async () => {
@@ -56,7 +58,12 @@ export default function GoldPriceCard() {
         <span className="text-amber-600 bg-amber-50 dark:bg-amber-900/20 rounded-lg p-1.5 flex items-center justify-center">
           <Coins className="w-4 h-4" />
         </span>
-        <h3 className="text-sm font-semibold text-ink">Live gold price</h3>
+        <h3 className="text-sm font-semibold text-ink">
+          <button type="button" onClick={() => setDetailsOpen(true)} aria-haspopup="dialog" className="inline-flex items-center gap-0.5 hover:underline">
+            Live gold price
+            <ChevronRight size={16} className="text-muted" />
+          </button>
+        </h3>
         {price24k !== null && !loading && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-primary-ink">
             <span className="w-1.5 h-1.5 rounded-full bg-brand-500 animate-pulse" />
@@ -92,6 +99,8 @@ export default function GoldPriceCard() {
           </>
         )}
       </div>
+
+      <GoldDetailsModal open={detailsOpen} onClose={() => setDetailsOpen(false)} />
     </div>
   );
 }
