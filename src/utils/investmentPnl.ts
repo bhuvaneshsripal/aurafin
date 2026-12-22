@@ -608,6 +608,8 @@ export interface ActivityEntry {
   fees: number;
   netAmount: number;
   realizedPnl?: number;
+  /** Sells only: what each sold unit had cost. */
+  costBasis?: number;
   unitLabel: string;
 }
 
@@ -642,6 +644,7 @@ export function buildActivityFeed(holdings: HoldingPnl[]): ActivityEntry[] {
         fees: sale.fees,
         netAmount: sale.saleValue,
         realizedPnl: sale.realizedPnl,
+        costBasis: sale.costBasis,
         unitLabel: h.unitLabel,
       });
     });

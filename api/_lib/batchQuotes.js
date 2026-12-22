@@ -49,6 +49,7 @@ export async function resolveQuotes(symbols, market = 'IN', resolve = resolveQuo
         if (q && Number.isFinite(q.price) && q.price > 0) {
           quotes[symbol] = {
             price: q.price,
+            close: q.close,
             previousClose: q.previousClose,
             currency: q.currency,
             source: q.source,

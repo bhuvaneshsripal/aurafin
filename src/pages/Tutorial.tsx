@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Activity, Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, EyeOff, FileUp, Gem, Globe, LayoutDashboard,
   LineChart, Lock, Newspaper, X, LogOut, Moon, PieChart, Plus, Search, Settings as SettingsIcon, Share2, ShieldCheck, Smartphone, Target, TrendingUp, Users, Wallet,
-} from 'lucide-react';
+  NotebookPen } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Card, PageHeader } from '../components/ui';
 import ValuationIcon from '../components/icons/ValuationIcon';
@@ -169,7 +169,7 @@ const pictures: Record<string, ReactNode> = {
               <LayoutDashboard size={18} className="text-muted" />
               <Gem size={18} className="text-muted" />
               <span className="h-9 w-9 rounded-full border-2 border-brand-600 text-brand-600 bg-surface flex items-center justify-center -mt-1"><Eye size={18} /></span>
-              <ValuationIcon size={18} className="text-muted" />
+              <NotebookPen size={18} className="text-muted" />
               <SettingsIcon size={18} className="text-muted" />
             </Mark>
           </div>
@@ -492,11 +492,11 @@ const guides: Guide[] = [
     summary: 'On a phone, the bottom bar holds your main pages. The rest of the app is in the More menu, which has no button: you swipe up to open it.',
     notes: [
       { title: 'Swipe up', text: 'Put your finger on the bottom bar (or on the eye button or the strip beside it) and slide it upward. The More menu slides up from the bottom, on every page.' },
-      { title: 'The bar', text: 'Overview, Wealth, Valuation and Settings are always one tap away. The raised eye in the middle shows or hides every amount. To add an asset, a transaction and more, tap the green + in the top bar.' },
+      { title: 'The bar', text: 'Overview, Wealth, Note and Settings are always one tap away. The raised eye in the middle shows or hides every amount. To add an asset, a transaction and more, tap the green + in the top bar.' },
       { title: 'Start on the bar', text: 'The swipe only works when your finger starts on the bar. A swipe that starts higher up just scrolls the page.' },
     ],
     advanced: [
-      'More holds Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.',
+      'More holds Valuation, Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.',
       'Close the More menu with the X, by swiping it down, or with your phone\'s back button.',
       'The bar is hidden only while the keyboard is open, so it never disappears when you are not typing.',
       'Tap a tab while you are inside a holding or an edit screen to go back to that tab\'s first page. Tap it again there to refresh.',
@@ -950,8 +950,8 @@ export default function Tutorial() {
         <Card>
           <h2 id="phone" className="flex items-center gap-2 text-base font-semibold text-ink"><Smartphone size={17} className="text-brand-600 dark:text-brand-400" />On your phone</h2>
           <ul className="mt-3 space-y-2 text-[13px] text-ink-2 leading-relaxed">
-            <li>The bottom bar has Overview, Wealth, Valuation and Settings, with the eye in the middle.</li>
-            <li>Swipe up along the bottom bar for Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.</li>
+            <li>The bottom bar has Overview, Wealth, Note and Settings, with the eye in the middle.</li>
+            <li>Swipe up along the bottom bar for Valuation, Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.</li>
             <li>Top bar: Search, Bell, the green + to add, and the ⋮ menu for this Tutorial, dark mode and log out.</li>
             <li>On Overview, tap the profile avatars to switch between family members.</li>
             <li>Press or slide along any chart to read its values. They hide again when you lift your finger.</li>

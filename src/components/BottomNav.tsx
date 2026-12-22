@@ -25,6 +25,7 @@ import {
 import { handleActiveTabTap } from '../utils/tabTap';
 import { APP_VERSION } from '../config/version';
 import UpdateDot from './UpdateDot';
+import NoteDot from './NoteDot';
 import FeedbackModal from './FeedbackModal';
 import { openContactLink, openSupportMail } from '../config/support';
 import { useUiStore } from '../store/uiStore';
@@ -33,10 +34,17 @@ import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useExitPresence } from '../hooks/useExitPresence';
 
 const VIEW_ONLY = isViewOnly();
+// Note and Valuation share these two places. A share link can't open Note, so view mode keeps
+// Valuation on the bar.
+const noteLink = { to: '/note', label: 'Note', icon: NotebookPen };
+const valuationLink = { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard };
+const barLink = VIEW_ONLY ? valuationLink : noteLink;
+const sheetLink = VIEW_ONLY ? noteLink : valuationLink;
+
 const primaryLinks = [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/wealth', label: 'Wealth', icon: Gem },
-      { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
+      barLink,
       { to: '/settings', label: 'Settings', icon: Settings },
     ];
 
@@ -49,7 +57,7 @@ interface MoreLink {
 const moreLinks: MoreLink[] = [
   { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
   { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
-  { to: '/note', label: 'Note', icon: NotebookPen },
+  sheetLink,
   { to: '/wealth/performance', label: 'Performance', icon: LineChart },
   { to: '/transactions', label: 'Money', icon: Wallet },
   { to: '/essentials', label: 'Essentials', icon: Target },
@@ -433,6 +441,7 @@ export default function BottomNav() {
                     <span className="relative inline-flex">
                       <Icon size={23} strokeWidth={filled ? 2.1 : 1.75} />
                       {to === '/settings' && <UpdateDot />}
+                      {to === '/note' && <NoteDot />}
                     </span>
                   );
                 }}
@@ -506,7 +515,10 @@ export default function BottomNav() {
                     }`
                   }
                 >
-                  <Icon size={20} strokeWidth={1.75} />
+                  <span className="relative inline-flex">
+                    <Icon size={20} strokeWidth={1.75} />
+                    {to === '/note' && <NoteDot />}
+                  </span>
                   {label}
                 </NavLink>
               ))}

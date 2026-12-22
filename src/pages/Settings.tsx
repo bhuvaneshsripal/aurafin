@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots';
 import { useState, useEffect, useRef, Suspense, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -589,7 +590,7 @@ function SharedAccessCard() {
       {guest ? (
         <p className="mt-4 text-sm text-muted">Log in with an account (not guest mode) to create a view-only link.</p>
       ) : !ready ? (
-        <p className="mt-4 text-sm text-muted">Loading…</p>
+        <LoadingDots className="mt-4" />
       ) : !token ? (
         <div className="mt-4">
           <Button onClick={() => void create('create')} loading={busy === 'create'} leftIcon={<Share2 size={15} />}>

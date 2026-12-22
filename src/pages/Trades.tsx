@@ -8,41 +8,10 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { useUiStore } from '../store/uiStore';
 import HeaderPills from '../components/HeaderPills';
 import { PRIVACY_DOTS, maskPreciseAmount, formatSignedCurrency } from '../utils/currency';
-import { toIsoDate } from '../utils/date';
+import { RANGES, dayLabel, rangeBounds, type Range } from '../utils/dateRange';
 import { buildActivityFeed, computeHoldingPnl, type ActivityEntry } from '../utils/investmentPnl';
 import { sinceSold, soldLookup } from '../utils/sinceSold';
-import { useQuotes } from '../hooks/useQuotes';
-
-type Range = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
-
-const RANGES: { key: Range; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: 'yesterday', label: 'Yesterday' },
-  { key: '7d', label: '7 days' },
-  { key: '30d', label: '30 days' },
-  { key: 'custom', label: 'Custom' },
-];
-
-function daysAgo(n: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return toIsoDate(d);
-}
-
-/** [from, to] inclusive, as YYYY-MM-DD strings (which sort like dates). */
-function rangeBounds(r: Range, custom: [string, string] = ['', '']): [string, string] {
-  if (r === 'custom') return custom;
-  if (r === 'today') return [daysAgo(0), daysAgo(0)];
-  if (r === 'yesterday') return [daysAgo(1), daysAgo(1)];
-  if (r === '7d') return [daysAgo(6), daysAgo(0)];
-  return [daysAgo(29), daysAgo(0)];
-}
-
-function dayLabel(iso: string) {
-  if (iso === daysAgo(0)) return 'Today';
-  if (iso === daysAgo(1)) return 'Yesterday';
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-}
+import { useQuotesStatus } from '../hooks/useQuotes';
 
 /** Every buy and sell in the chosen window, newest day first. Built from the same lot history as Wealth → Performance. */
 export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
@@ -80,7 +49,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
   const sold = sells.reduce((s, t) => s + t.netAmount, 0);
   const realized = sells.reduce((s, t) => s + (t.realizedPnl ?? 0), 0);
   // "Since you sold": today's price against each sale's price.
-  const soldPrices = useQuotes(sells.flatMap((t) => soldLookup(t.asset) ?? []));
+  const { prices: soldPrices, loading: quotesLoading } = useQuotesStatus(sells.flatMap((t) => soldLookup(t.asset) ?? []), { officialClose: true });
   const after = new Map<string, { price: number; diff: number; percent: number }>();
   for (const t of sells) {
     const lookup = soldLookup(t.asset);
@@ -152,6 +121,7 @@ export default function Trades({ tabNav }: { tabNav?: ReactNode } = {}) {
           <StatCard
             dense
             label="Since you sold"
+            loading={quotesLoading && after.size === 0}
             tone={after.size === 0 || sinceTotal === 0 ? 'default' : sinceTotal < 0 ? 'positive' : 'negative'}
             value={after.size === 0 ? '—' : privacyMode ? PRIVACY_DOTS : money(Math.abs(sinceTotal))}
             sublabel={

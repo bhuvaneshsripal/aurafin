@@ -1,12 +1,15 @@
 import type { Asset } from '../types';
+import { computeHoldingPnl } from './investmentPnl';
 
-/** A stock the person wants to buy once it comes down to `buyPrice`. */
+/** A stock the person wants to buy once it comes down to `buyPrice` (shown as "Target price"). */
 export interface BuyNote {
   id: string;
   symbol: string;
   name: string;
   market: 'IN' | 'US';
   buyPrice: number;
+  /** What each unit originally cost, before it was sold. */
+  boughtPrice?: number;
   /** What the person sold it at, when this is a "buy it back cheaper" note. */
   sellPrice?: number;
   /** Units they plan to buy back. */
@@ -57,6 +60,21 @@ export function latestSales(assets: Asset[]): PastSale[] {
 
 export const sameStock = (a: { symbol: string; market: string }, b: { symbol: string; market: string }) =>
   a.market === b.market && bare(a.symbol) === bare(b.symbol);
+
+/** Average cost per unit of the units sold in `sale`, if a purchase price was recorded. */
+export function boughtPriceOf(assets: Asset[], sale: PastSale): number | undefined {
+  let cost = 0;
+  let units = 0;
+  for (const a of assets) {
+    if (!a.symbol || !sameStock({ symbol: a.symbol, market: a.currency === 'USD' ? 'US' : 'IN' }, sale)) continue;
+    for (const s of computeHoldingPnl(a, undefined, false).sales) {
+      if (s.date !== sale.date || !(s.costBasis > 0)) continue;
+      cost += s.costBasis * s.quantity;
+      units += s.quantity;
+    }
+  }
+  return units > 0 ? Math.round((cost / units) * 100) / 100 : undefined;
+}
 
 /** What buying back at `buyPrice` gains over having kept the sale money at `sellPrice`. */
 export function rebuyGain(sellPrice: number, buyPrice: number, quantity = 1) {

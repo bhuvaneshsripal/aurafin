@@ -72,6 +72,7 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
         send(200, {
           symbol: raw.replace(/\.(NS|BO)$/i, ''),
           price: quote.price,
+          close: quote.close,
           previousClose: quote.previousClose,
           currency: quote.currency,
           source: quote.source,

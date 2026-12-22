@@ -164,3 +164,11 @@ it re-checks every time the app opens, and the service worker renews the address
 rotates it. You only have to register again if you switched Alerts **off** (the toggle at the top), signed out,
 cleared the site data, or revoked the Notifications permission. Android Chrome also removes permissions from
 sites you have not opened for a few weeks, so open Aurafin now and then.
+
+## Note page target prices
+When a stock on the Note page falls to its target price, every registered device gets a notification, once per
+note and target (change the target to arm it again). The same `/api/push/send` call does this, so no new keys
+are needed. Indian stocks are checked in Indian market hours, US stocks in US market hours. The GitHub workflow
+now has a second, 15-minute schedule for the US session; if you use cron-job.org, let it run at night too.
+Signed-in accounts only (guest notes stay on the device, so they alert only while the app is open).
+State: `users/{uid}/meta/noteAlerts` (covered by the existing rule).

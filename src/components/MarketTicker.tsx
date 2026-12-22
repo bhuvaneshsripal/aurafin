@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from './ui/cn';
@@ -74,9 +75,7 @@ function renderItems(quotes: IndexQuote[] | null | undefined, resetWindow = fals
             )}
           </>
         ) : (
-          <span className={cn(quotes === undefined ? 'text-faint animate-pulse' : 'text-muted')}>
-            {quotes === undefined ? '…' : '—'}
-          </span>
+          quotes === undefined ? <LoadingDots /> : <span className="text-muted">—</span>
         )}
       </div>
     );

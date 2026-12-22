@@ -60,6 +60,7 @@ export default async function handler(req, res) {
     res.status(200).json({
       symbol: symbol.replace(/\.(NS|BO)$/i, ''),
       price: quote.price,
+      close: quote.close,
       previousClose: quote.previousClose,
       currency: quote.currency,
       source: quote.source,

@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots';
 import { LOGO_SRC } from '../config/logo';
 /**
  * Shown whenever the app is waiting on something before it can render real
@@ -16,7 +17,7 @@ export default function LoadingScreen({ fullScreen = true }: { fullScreen?: bool
       <span className="h-12 w-12 rounded-full overflow-hidden inline-block">
         <img src={LOGO_SRC} alt="Aurafin" className="logo-loading-spin block h-full w-full object-cover" />
       </span>
-      <p className="text-sm text-slate-400 dark:text-slate-500">Loading…</p>
+      <LoadingDots />
     </div>
   );
 }

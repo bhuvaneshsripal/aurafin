@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots';
 import { useEffect, useRef, useState } from 'react';
 import { Bug, CheckCircle2, Clock, Lightbulb, MessageCircle, Paperclip, X } from 'lucide-react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
@@ -139,7 +140,7 @@ export default function FeedbackPanel({ onCancel, onDone }: { onCancel?: () => v
       {tab === 'history' ? (
         <div className="min-h-[10rem]">
           {history === null ? (
-            <p className="py-10 text-center text-sm text-muted">Loading…</p>
+            <div className="py-10 text-center"><LoadingDots /></div>
           ) : history.length === 0 ? (
             <div className="flex flex-col items-center py-10 text-center text-muted">
               <MessageCircle size={34} strokeWidth={1.5} />

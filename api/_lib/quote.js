@@ -169,11 +169,14 @@ async function resolveQuoteUncached(rawSymbol, market = 'IN') {
   const [g, n] = await Promise.all([growwQuote(bare).catch(() => null), fetchNseQuote(bare).catch(() => null)]);
   const gOk = g && g.previousClose !== undefined && Math.abs(g.price / g.previousClose - 1) < 0.25;
   const nOk = n && n.previousClose !== undefined;
+  // NSE's official close goes along with whichever source wins, as long as both are talking about the same day.
+  const istDay = (ms) => new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const close = n?.close !== undefined && (!g?.asOf || !n.asOf || istDay(g.asOf) === istDay(n.asOf)) ? n.close : undefined;
   if (gOk && (!nOk || g.asOf === undefined || n.asOf === undefined || g.asOf >= n.asOf)) {
-    return { ...g, currency: 'INR', source: 'groww' };
+    return { ...g, close, currency: 'INR', source: 'groww' };
   }
   if (nOk) return { ...n, source: 'nse' };
-  if (g) return { ...g, currency: 'INR', source: 'groww' };
+  if (g) return { ...g, close, currency: 'INR', source: 'groww' };
   if (n) return { ...n, source: 'nse' };
   // Both failed: fall through to Yahoo (which carries its own previous close)
   for (const c of [`${bare}.NS`, `${bare}.BO`]) {

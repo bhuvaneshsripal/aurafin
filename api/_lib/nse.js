@@ -88,6 +88,8 @@ async function fetchNseQuote(symbol) {
     throw new Error('NSE quote response missing lastPrice');
   }
   const previousClose = data?.priceInfo?.previousClose;
+  // Official closing price (what brokers show after market hours). 0 while the session is still open.
+  const close = data?.priceInfo?.close;
   // "08-Nov-2026 15:20:00" (IST): when NSE last updated this quote.
   const stamp = String(data?.metadata?.lastUpdateTime ?? data?.priceInfo?.lastUpdateTime ?? '');
   const m = stamp.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2}):?(\d{2})?/);
@@ -97,6 +99,7 @@ async function fetchNseQuote(symbol) {
     : undefined;
   return {
     price,
+    close: typeof close === 'number' && Number.isFinite(close) && close > 0 ? close : undefined,
     asOf: Number.isFinite(asOf) ? asOf : undefined,
     currency: 'INR',
     previousClose: typeof previousClose === 'number' && Number.isFinite(previousClose) ? previousClose : undefined,

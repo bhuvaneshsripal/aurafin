@@ -53,6 +53,7 @@ import { useNotificationPrefsSync } from './hooks/useNotificationPrefsSync';
 import { useBudgetAlerts } from './hooks/useBudgetAlerts';
 import { useIpoAllotmentAlerts } from './hooks/useIpoAllotmentAlerts';
 import { useMarketAlerts } from './hooks/useMarketAlerts';
+import { useBuyAlerts } from './hooks/useBuyAlerts';
 import { isInAppPath } from './utils/alertLinks';
 import { usePushSubscription } from './hooks/usePushSubscription';
 import { useResumeRefresh } from './hooks/useResumeRefresh';
@@ -340,6 +341,8 @@ function NotificationLinkListener() {
 
 function MarketAlertsSync() {
   useMarketAlerts();
+  // Note page target prices.
+  useBuyAlerts();
   // Lets the server reach this device with alerts even when the app is closed.
   usePushSubscription();
   return null;

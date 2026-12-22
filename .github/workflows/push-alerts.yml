@@ -10,6 +10,8 @@ name: Push alerts
 on:
   schedule:
     - cron: '*/5 3-11 * * 1-5'
+    # US session, for Note page target prices on US stocks (every 15 minutes).
+    - cron: '*/15 13-21 * * 1-5'
   workflow_dispatch: {}
 
 jobs:

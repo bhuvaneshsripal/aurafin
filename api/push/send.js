@@ -5,7 +5,7 @@
 // minutes on weekdays. It is protected by CRON_SECRET and is safe to call
 // often: every alert is claimed in Firestore first, so it goes out once a day.
 //
-//   GET /api/push/send            normal run
+//   GET /api/push/send            normal run (also checks Note page target prices)
 //   GET /api/push/send?test=1     sends a "Push is working" message to every device
 //   GET /api/push/send?weekly=1   Sunday 1 PM IST "update your bank balance" reminder
 //                                 (called by .github/workflows/weekly-balance-reminder.yml)
@@ -29,6 +29,7 @@ import { resolveQuote } from '../_lib/quote.js';
 import { runWeeklyDigest } from '../_lib/digest.js';
 import { runWeeklySnapshots } from '../_lib/weeklySnapshot.js';
 import { mailConfigured } from '../_lib/mail.js';
+import { runNoteAlerts } from '../_lib/noteAlerts.js';
 
 export const config = { maxDuration: 60 };
 
@@ -122,6 +123,12 @@ async function claim(db, ref, dateKey, keys) {
     }
     return won;
   });
+}
+
+/** False while the person is in their quiet hours. */
+async function quietCheck(db, uid, mins) {
+  const d = await db.collection('users').doc(uid).collection('meta').doc('notificationPrefs').get();
+  return !inQuietHours(mergeAdvanced(d.exists ? d.data()?.advanced : null), mins);
 }
 
 async function pushTo(subs, payload) {
@@ -253,6 +260,14 @@ export default async function handler(req, res) {
         });
       }
       return res.status(200).json(summary);
+    }
+
+    // --- Note page target prices. Before the Indian market gates below: it checks each
+    //     stock's own market hours, so US stocks alert during the US session. ---
+    try {
+      summary.sent += await runNoteAlerts({ db, byUser, pushTo, claimable: (uid) => quietCheck(db, uid, mins) });
+    } catch (err) {
+      console.error('note alerts failed', String(err?.message ?? err).slice(0, 200));
     }
 
     if (weekday > 5) return res.status(200).json({ ...summary, skipped: 'weekend' });

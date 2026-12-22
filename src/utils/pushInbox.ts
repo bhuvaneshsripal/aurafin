@@ -96,8 +96,10 @@ export async function drainPushInbox(): Promise<void> {
         const body = list.map((p) => `${p.title.split(' ')[0]} ${p.body}`).join(' · ');
         store.add({ kind: session.kind, title: session.title, body, at });
       } else {
-        const kind: AlertKind = INDEX_KEYS.includes(a) ? 'market' : b?.startsWith('down') ? 'down' : 'up';
-        store.add({ kind, title: list[0].title, body: list[0].body, at, url: isInAppPath(list[0].url) && list[0].url !== '/' ? list[0].url : undefined });
+        // A Note target ("note-<id>") is a fall, and shares its id with the app's own alert so it is listed once.
+        const note = a.startsWith('note-');
+        const kind: AlertKind = INDEX_KEYS.includes(a) ? 'market' : note || b?.startsWith('down') ? 'down' : 'up';
+        store.add({ ...(note ? { id: `${a}:${b}` } : {}), kind, title: list[0].title, body: list[0].body, at, url: isInAppPath(list[0].url) && list[0].url !== '/' ? list[0].url : undefined });
       }
     }
   } finally {

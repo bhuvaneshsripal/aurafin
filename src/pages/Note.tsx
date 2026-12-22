@@ -1,20 +1,24 @@
+import LoadingDots from '../components/LoadingDots';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, NotebookPen, Pencil, Trash2 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, IconButton, Input, LoadingState, PageHeader, SegmentedControl, StatCard, cn, inputClassesFit } from '../components/ui';
+import { Loader2, Search, NotebookPen, Pencil, Trash2, X } from 'lucide-react';
+import { Badge, Button, Card, IconButton, Input, LoadingState, PageHeader, SegmentedControl, cn, inputClassesFit } from '../components/ui';
+import SoldHistory from '../components/SoldHistory';
+import { soldLookup } from '../utils/sinceSold';
+import type { ActivityEntry } from '../utils/investmentPnl';
 import { useBuyNotes } from '../hooks/useBuyNotes';
-import { useQuotes } from '../hooks/useQuotes';
+import { useQuotesStatus } from '../hooks/useQuotes';
 import { confirmAction } from '../store/confirmStore';
 import { formatCurrency } from '../utils/currency';
 import { searchStockSymbols, type StockSearchResult } from '../utils/marketPrices';
-import { buyNoteKey, buyStatus, fallProgress, latestSales, rebuyGain, sameStock, type BuyNote, type PastSale } from '../utils/buyNotes';
+import { boughtPriceOf, buyNoteKey, buyStatus, fallProgress, latestSales, rebuyGain, sameStock, type BuyNote, type PastSale } from '../utils/buyNotes';
 import { useAssetsStore } from '../store/assetsStore';
-import { useBuyAlerts } from '../hooks/useBuyAlerts';
 
 type Hit = StockSearchResult & { market: 'IN' | 'US' };
 type Filter = 'all' | 'reached' | 'waiting';
 interface Draft {
   id: string;
+  bought: string;
   sell: string;
   buy: string;
   qty: string;
@@ -29,6 +33,7 @@ export default function Note() {
   const [searching, setSearching] = useState(false);
   const [picked, setPicked] = useState<Hit | null>(null);
   const [price, setPrice] = useState('');
+  const [bought, setBought] = useState('');
   const [sell, setSell] = useState('');
   const [qty, setQty] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -63,7 +68,7 @@ export default function Note() {
   }, [query, picked]);
 
   const list = notes ?? [];
-  const prices = useQuotes([
+  const { prices, loading: quotesLoading } = useQuotesStatus([
     ...list.map((n) => ({ key: buyNoteKey(n), market: n.market, symbol: n.symbol })),
     ...(picked ? [{ key: buyNoteKey(picked), market: picked.market, symbol: picked.symbol }] : []),
   ]);
@@ -72,20 +77,34 @@ export default function Note() {
   const duplicate = picked ? list.some((n) => buyNoteKey(n) === buyNoteKey(picked)) : false;
   const canAdd = notes !== null && picked !== null && !duplicate && Number(price) > 0;
 
-  /** Picks a stock and fills in the sell price and quantity from its latest recorded sale. */
+  /** Picks a stock and fills in the prices and quantity from its latest recorded sale. */
   const choose = (hit: Hit) => {
     const sale = sales.find((x) => sameStock(x, hit));
     setPicked(hit);
     setQuery(hit.name);
+    setPrice('');
+    setBought(String((sale && boughtPriceOf(assets, sale)) ?? ''));
     setSell(sale ? String(sale.price) : '');
     setQty(sale ? String(sale.quantity) : '');
   };
   const chooseSale = (x: PastSale) => choose({ symbol: x.symbol.replace(/\.NS$/i, ''), name: x.name, market: x.market });
 
+  /** Fills the form from one row of the sold history. */
+  const noteSale = (t: ActivityEntry) => {
+    const lookup = soldLookup(t.asset);
+    if (!lookup) return;
+    choose({ symbol: lookup.key.replace(/\.NS$/i, ''), name: t.asset.name, market: lookup.market ?? 'IN' });
+    setBought(t.costBasis ? String(Math.round(t.costBasis * 100) / 100) : '');
+    setSell(String(t.price));
+    setQty(String(t.quantity));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const clear = () => {
     setPicked(null);
     setQuery('');
     setPrice('');
+    setBought('');
     setSell('');
     setQty('');
   };
@@ -93,6 +112,7 @@ export default function Note() {
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!canAdd || !picked) return;
+    const boughtPrice = optional(bought);
     const sellPrice = optional(sell);
     const quantity = optional(qty);
     save([
@@ -102,6 +122,7 @@ export default function Note() {
         name: picked.name,
         market: picked.market,
         buyPrice: Number(price),
+        ...(boughtPrice ? { boughtPrice } : {}),
         ...(sellPrice ? { sellPrice } : {}),
         ...(quantity ? { quantity } : {}),
         createdAt: Date.now(),
@@ -119,10 +140,11 @@ export default function Note() {
     save(
       list.map((n) => {
         if (n.id !== editing.id) return n;
-        const { sellPrice: _sell, quantity: _qty, ...rest } = n;
+        const { boughtPrice: _bought, sellPrice: _sell, quantity: _qty, ...rest } = n;
+        const boughtPrice = optional(editing.bought);
         const sellPrice = optional(editing.sell);
         const quantity = optional(editing.qty);
-        return { ...rest, buyPrice: Number(editing.buy), ...(sellPrice ? { sellPrice } : {}), ...(quantity ? { quantity } : {}) };
+        return { ...rest, buyPrice: Number(editing.buy), ...(boughtPrice ? { boughtPrice } : {}), ...(sellPrice ? { sellPrice } : {}), ...(quantity ? { quantity } : {}) };
       })
     );
     setEditing(null);
@@ -144,7 +166,6 @@ export default function Note() {
     const now = prices[buyNoteKey(n)];
     return now !== undefined && buyStatus(now, n.buyPrice).reached;
   });
-  useBuyAlerts(reached);
   const shown = filter === 'all' ? rows : rows.filter((n) => reached.includes(n) === (filter === 'reached'));
   // Recently sold stocks that have no note yet, for one-tap adding.
   const suggestions = sales.filter((x) => !list.some((n) => sameStock(n, x))).slice(0, 6);
@@ -154,20 +175,41 @@ export default function Note() {
     0
   );
   const preview = Number(sell) > 0 && Number(price) > 0 ? rebuyGain(Number(sell), Number(price), optional(qty) ?? 1) : null;
-  const field = (label: string, value: string, set: (v: string) => void, width: string) => (
-    <div className={cn('min-w-0', width)}>
-      <Input aria-label={label} type="number" inputMode="decimal" min={0} step="any" placeholder={label} value={value} onChange={(e) => set(e.target.value)} />
-    </div>
+  const sign = (picked?.market ?? 'IN') === 'US' ? '$' : '₹';
+  const field = (label: string, value: string, set: (v: string) => void, money = true, main = false) => (
+    <label className="min-w-0">
+      <span className={cn('mb-1 block font-medium', main ? 'text-sm text-primary-ink' : 'text-xs text-muted')}>{label}</span>
+      <span className="relative block">
+        {money && <span aria-hidden className={cn('pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted', main ? 'text-xl' : 'text-sm')}>{sign}</span>}
+        <Input
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          placeholder={money ? '0.00' : '0'}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          className={cn(
+            'tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+            money && '!pl-7',
+            !main && '!h-11',
+            main && '!h-14 !pl-9 !text-2xl font-semibold !border-brand-600/50',
+          )}
+        />
+      </span>
+    </label>
   );
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Note" description="Sold a stock and want it back cheaper? Note both prices and watch it fall." />
+      <PageHeader title="Note" description="Set the price you would buy a sold stock back at." />
 
-      <Card padding="md">
-        <form onSubmit={add} className="flex flex-col gap-3 lg:flex-row lg:items-start">
-          <div className="min-w-0 flex-1">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+      <Card padding="md" className="min-w-0 lg:sticky lg:top-24">
+        <form onSubmit={add} className="space-y-4">
+          <div className="min-w-0">
             <div className="relative">
+              <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
               <Input
                 aria-label="Stock"
                 aria-busy={searching}
@@ -179,12 +221,22 @@ export default function Note() {
                   setQuery(e.target.value);
                   setPicked(null);
                 }}
-                className="uppercase placeholder:normal-case pr-10"
+                className="!h-12 !pl-10 pr-16 uppercase placeholder:normal-case"
               />
               {searching && (
-                <span role="status" aria-label="Searching" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-primary-ink">
+                <span role="status" aria-label="Searching" className="pointer-events-none absolute right-10 top-1/2 -translate-y-1/2 text-primary-ink">
                   <Loader2 size={16} className="animate-spin" />
                 </span>
+              )}
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear stock"
+                  onClick={clear}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted hover:bg-surface-hover hover:text-ink"
+                >
+                  <X size={16} />
+                </button>
               )}
             </div>
             {hits && (
@@ -209,51 +261,77 @@ export default function Note() {
             {picked && (
               <p className="mt-1.5 text-xs text-muted">
                 {duplicate ? 'Already in your notes.' : `${picked.symbol}${pickedNow !== undefined ? ` · now ${money(pickedNow, picked.market)}` : ''}`}
+                {!duplicate && pickedNow !== undefined && Number(price) >= pickedNow && ' · Already at or below your target, so you will be notified right away.'}
               </p>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-3 lg:flex lg:shrink-0">
-            {field('Sold at', sell, setSell, 'lg:w-36')}
-            {field('Buy at', price, setPrice, 'lg:w-36')}
-            {field('Qty', qty, setQty, 'lg:w-24')}
+          <div className="grid grid-cols-3 gap-2">
+            {field('Bought at', bought, setBought)}
+            {field('Sold at', sell, setSell)}
+            {field('Quantity', qty, setQty, false)}
           </div>
-          <Button type="submit" disabled={!canAdd}>
+
+          <div className="rounded-2xl bg-primary-soft p-3">
+            {field('Target price', price, setPrice, true, true)}
+            <div aria-live="polite" className="mt-2 px-1">
+              {!preview ? (
+                <p className="text-[13px] text-muted">Enter the sold and target price to see your gain.</p>
+              ) : preview.amount > 0 ? (
+                <>
+                  <p className="text-lg font-semibold tabular-nums text-positive">
+                    You gain {money(preview.amount, picked?.market ?? 'IN')}
+                    {optional(qty) ? '' : ' per share'}
+                  </p>
+                  <p className="text-xs text-muted">Buying back {preview.percent.toFixed(2)}% cheaper, before charges and tax.</p>
+                </>
+              ) : (
+                <p className="text-sm font-medium text-negative">Your target price is not below your sell price.</p>
+              )}
+            </div>
+          </div>
+
+          <Button type="submit" disabled={!canAdd} className="!h-12 w-full justify-center">
             Add note
           </Button>
         </form>
 
-        {preview && (
-          <p className={cn('mt-2 text-xs font-medium', preview.amount > 0 ? 'text-positive' : 'text-negative')}>
-            {preview.amount > 0
-              ? `Buying back gains ${money(preview.amount, picked?.market ?? 'IN')}${optional(qty) ? '' : ' per share'} (${preview.percent.toFixed(2)}% cheaper), before charges and tax.`
-              : 'Your buy price is not below your sell price.'}
-          </p>
-        )}
-
         {!picked && suggestions.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted">Recently sold:</span>
+          <div className="mt-4 border-t border-line-soft pt-3">
+            <p className="mb-2 text-xs text-muted">Recently sold</p>
+            <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
             {suggestions.map((x) => (
               <button
                 key={buyNoteKey(x)}
                 type="button"
                 onClick={() => chooseSale(x)}
-                className="rounded-full border border-line px-3 py-1 text-xs font-medium uppercase text-ink hover:bg-surface-hover"
+                className="flex shrink-0 flex-col items-start gap-0.5 whitespace-nowrap rounded-xl border border-line px-3 py-2 text-xs font-medium uppercase text-ink transition-colors hover:border-brand-600 hover:bg-primary-soft lg:flex-row lg:items-center lg:justify-between lg:gap-3"
               >
-                {x.name} · {money(x.price, x.market)}
+                <span className="max-w-[12rem] truncate">{x.name}</span>
+                <span className="tabular-nums text-muted">{money(x.price, x.market)}</span>
               </button>
             ))}
+            </div>
           </div>
         )}
       </Card>
 
+      <div className="min-w-0 space-y-4">
       {list.length > 0 && (
         <>
-          <div className="grid grid-cols-3 gap-3">
-            <StatCard dense label="Watching" value={`${list.length}`} />
-            <StatCard dense label="Price reached" tone={reached.length > 0 ? 'positive' : 'default'} value={`${reached.length}`} />
-            <StatCard dense label="Planned gain" value={planned !== 0 ? money(planned, 'IN') : '—'} />
-          </div>
+          <Card padding="md">
+            <dl className="grid grid-cols-3 divide-x divide-line-soft text-center font-numeric">
+              {[
+                ['Watching', `${list.length}`],
+                ['Price reached', quotesLoading ? <LoadingDots key="r" /> : `${reached.length}`],
+                ['Planned gain', planned !== 0 ? money(planned, 'IN') : '—'],
+              ].map(([label, value]) => (
+                <div key={label as string} className="min-w-0 px-2">
+                  <dt className="text-xs text-muted">{label as string}</dt>
+                  <dd className="truncate text-lg font-semibold text-ink sm:text-2xl">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
           <SegmentedControl<Filter>
             size="sm"
             value={filter}
@@ -274,121 +352,133 @@ export default function Note() {
       ) : notes === null ? (
         <LoadingState />
       ) : rows.length === 0 ? (
-        <Card padding="lg">
-          <EmptyState icon={<NotebookPen size={22} />} title="No notes yet" description="Search a stock above and write the price you want to buy it at." />
-        </Card>
+        <div className="flex items-center gap-3 rounded-2xl border border-dashed border-line bg-surface px-4 py-4 lg:flex-col lg:justify-center lg:py-16 lg:text-center">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-ink">
+            <NotebookPen size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink">No notes yet</p>
+            <p className="text-[13px] text-muted">Search a stock and set your target price.</p>
+          </div>
+        </div>
       ) : shown.length === 0 ? (
         <Card padding="md">
           <p className="text-sm text-muted">No stocks in this view.</p>
         </Card>
       ) : (
-        <Card padding="none" className="overflow-hidden">
-          <ul className="divide-y divide-line-soft px-5">
-            {shown.map((n) => {
-              const now = prices[buyNoteKey(n)];
-              const status = now === undefined ? null : buyStatus(now, n.buyPrice);
-              const gain = n.sellPrice ? rebuyGain(n.sellPrice, n.buyPrice, n.quantity ?? 1) : null;
-              const progress = now !== undefined && n.sellPrice ? fallProgress(now, n.sellPrice, n.buyPrice) : null;
-              return (
-                <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                  <Link
-                    to={`/stock?symbol=${encodeURIComponent(n.symbol)}&market=${n.market}&name=${encodeURIComponent(n.name)}`}
-                    className="min-w-0 flex-1 basis-40"
-                  >
-                    <p className="truncate text-sm font-semibold uppercase text-ink">{n.name}</p>
-                    <p className="font-numeric text-xs text-muted">
-                      {n.symbol} · Now {now === undefined ? '—' : money(now, n.market)}
-                    </p>
-                    {n.sellPrice && (
-                      <p className="font-numeric text-xs text-muted">
-                        Sold at {money(n.sellPrice, n.market)}
-                        {n.quantity ? ` · ${n.quantity} qty` : ''}
-                        {gain && gain.amount > 0 && (
-                          <span className="text-positive">
-                            {' '}
-                            · gain {money(gain.amount, n.market)}
-                            {n.quantity ? '' : ' per share'}
-                          </span>
-                        )}
-                      </p>
-                    )}
-                  </Link>
+        <ul className="grid gap-3 2xl:grid-cols-2">
+          {shown.map((n) => {
+            const now = prices[buyNoteKey(n)];
+            const status = now === undefined ? null : buyStatus(now, n.buyPrice);
+            const gain = n.sellPrice ? rebuyGain(n.sellPrice, n.buyPrice, n.quantity ?? 1) : null;
+            const progress = now !== undefined && n.sellPrice ? fallProgress(now, n.sellPrice, n.buyPrice) : null;
+            const details = [n.boughtPrice ? `Bought ${money(n.boughtPrice, n.market)}` : '', n.quantity ? `${n.quantity} qty` : ''].filter(Boolean).join(' · ');
+            return (
+              <li key={n.id} className="min-w-0">
+                <Card padding="md" className={cn('h-full', status?.reached && 'ring-1 ring-positive')}>
+                  <div className="flex items-start gap-2">
+                    <Link
+                      to={`/stock?symbol=${encodeURIComponent(n.symbol)}&market=${n.market}&name=${encodeURIComponent(n.name)}`}
+                      className="min-w-0 flex-1"
+                    >
+                      <p className="truncate text-sm font-semibold uppercase text-ink">{n.name}</p>
+                      <p className="text-xs text-muted">{n.symbol}</p>
+                    </Link>
+                    {status?.reached && <Badge variant="success">Price reached</Badge>}
+                    <div className="-mr-1.5 -mt-1.5 flex items-center">
+                      <IconButton label={`Edit ${n.name}`} onClick={() => setEditing({ id: n.id, bought: String(n.boughtPrice ?? ''), sell: String(n.sellPrice ?? ''), buy: String(n.buyPrice), qty: String(n.quantity ?? '') })}>
+                        <Pencil size={15} />
+                      </IconButton>
+                      <IconButton label={`Delete ${n.name}`} onClick={() => remove(n)}>
+                        <Trash2 size={15} />
+                      </IconButton>
+                    </div>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-3 gap-2 font-numeric">
+                    <div>
+                      <dt className="text-xs text-muted">Now</dt>
+                      <dd className="text-base font-semibold text-ink">{now !== undefined ? money(now, n.market) : quotesLoading ? <LoadingDots /> : '—'}</dd>
+                    </div>
+                    <div className="text-center">
+                      <dt className="text-xs text-muted">Target</dt>
+                      <dd className="text-base font-semibold text-primary-ink">{money(n.buyPrice, n.market)}</dd>
+                    </div>
+                    <div className="text-right">
+                      <dt className="text-xs text-muted">To fall</dt>
+                      <dd className="text-base font-semibold text-ink">{status && !status.reached ? `${status.percent.toFixed(2)}%` : now === undefined && quotesLoading ? <LoadingDots /> : '—'}</dd>
+                    </div>
+                  </dl>
 
                   {editing?.id === n.id ? (
-                    <form onSubmit={saveEdit} className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                      {(
-                        [
-                          ['sell', 'Sold at'],
-                          ['buy', 'Buy at'],
-                          ['qty', 'Qty'],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <input
-                          key={key}
-                          autoFocus={key === 'buy'}
-                          aria-label={`${label} for ${n.name}`}
-                          placeholder={label}
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          value={editing[key]}
-                          onChange={(e) => setEditing({ ...editing, [key]: e.target.value })}
-                          className={cn(inputClassesFit, 'w-24')}
-                        />
-                      ))}
-                      <Button type="submit" size="sm">
-                        Save
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                        Cancel
-                      </Button>
-                    </form>
+              <form onSubmit={saveEdit} className="mt-3 flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['bought', 'Bought at'],
+                    ['sell', 'Sold at'],
+                    ['buy', 'Target price'],
+                    ['qty', 'Qty'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <input
+                    key={key}
+                    autoFocus={key === 'buy'}
+                    aria-label={`${label} for ${n.name}`}
+                    placeholder={label}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={editing[key]}
+                    onChange={(e) => setEditing({ ...editing, [key]: e.target.value })}
+                    className={cn(inputClassesFit, 'w-24')}
+                  />
+                ))}
+                <Button type="submit" size="sm">
+                  Save
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </form>
                   ) : (
                     <>
-                      <div className="text-right font-numeric">
-                        <p className="text-sm font-semibold text-ink">Buy at {money(n.buyPrice, n.market)}</p>
-                        {status?.reached ? (
-                          <Badge variant="success">Price reached</Badge>
-                        ) : (
-                          status && (
-                            <p className="text-xs text-muted">
-                              {money(status.gap, n.market)} ({status.percent.toFixed(2)}%) to fall
-                            </p>
-                          )
-                        )}
-                      </div>
-                      <div className="flex items-center">
-                        <IconButton label={`Edit ${n.name}`} onClick={() => setEditing({ id: n.id, sell: String(n.sellPrice ?? ''), buy: String(n.buyPrice), qty: String(n.quantity ?? '') })}>
-                          <Pencil size={15} />
-                        </IconButton>
-                        <IconButton label={`Delete ${n.name}`} onClick={() => remove(n)}>
-                          <Trash2 size={15} />
-                        </IconButton>
-                      </div>
+                      {progress !== null && (
+                        <div
+                          className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+                          role="progressbar"
+                          aria-label={`Fall towards the target price of ${n.name}`}
+                          aria-valuenow={Math.round(progress)}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                        >
+                          <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+                        </div>
+                      )}
+                      {(n.sellPrice || details) && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 font-numeric text-xs text-muted">
+                          <span>{[n.sellPrice ? `Sold ${money(n.sellPrice, n.market)}` : '', details].filter(Boolean).join(' · ')}</span>
+                          {gain && gain.amount > 0 && (
+                            <span className="font-medium text-positive">
+                              Gain {money(gain.amount, n.market)}
+                              {n.quantity ? '' : ' per share'}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
-                  {progress !== null && (
-                    <div className="w-full">
-                      <div
-                        className="h-1.5 overflow-hidden rounded-full bg-surface-hover"
-                        role="progressbar"
-                        aria-label={`Fall towards the buy price of ${n.name}`}
-                        aria-valuenow={Math.round(progress)}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div className="h-full rounded-full bg-brand-600 transition-[width] duration-700" style={{ width: `${progress}%` }} />
-                      </div>
-                      <p className="mt-1 text-[11px] text-muted">{Math.round(progress)}% of the way from your sell price to your buy price</p>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
       )}
+
+      </div>
+      </div>
+
+      <SoldHistory onNote={noteSale} />
     </div>
   );
 }

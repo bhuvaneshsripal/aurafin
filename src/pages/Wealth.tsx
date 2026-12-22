@@ -8319,7 +8319,7 @@ function AssetDetailsForm({
                   </span>
                   <p className="font-numeric text-sm mt-1 text-slate-600">
                     {liveGoldLoading && price === null
-                      ? 'Loading…'
+                      ? <LoadingDots />
                       : price !== null
                         ? `${formatPreciseCurrency(price, 'INR')}/g`
                         : 'Unavailable'}

@@ -23,6 +23,8 @@ export interface LiveQuote {
 export interface LiveQuoteDetail {
   price: number;
   previousClose?: number;
+  /** The exchange's official closing price, present only once the session has closed. */
+  close?: number;
 }
 
 /** Something we need a live price for, identified however the import gave it to us. */
@@ -225,13 +227,15 @@ async function fetchQuote(symbol: string, market: 'IN' | 'US' = 'IN'): Promise<L
 
 /** Reads one quote out of a server response, rejecting anything that isn't a sane positive price. */
 function parseQuote(json: unknown): LiveQuoteDetail | null {
-  const q = json as { price?: unknown; previousClose?: unknown } | null | undefined;
+  const q = json as { price?: unknown; previousClose?: unknown; close?: unknown } | null | undefined;
   const price = q?.price;
   if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return null;
   const previousClose = q?.previousClose;
+  const close = q?.close;
   return {
     price,
     previousClose: typeof previousClose === 'number' && Number.isFinite(previousClose) ? previousClose : undefined,
+    close: typeof close === 'number' && Number.isFinite(close) && close > 0 ? close : undefined,
   };
 }
 

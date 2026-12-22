@@ -30,6 +30,7 @@ import LockButton from './LockButton';
 import FeedbackModal from './FeedbackModal';
 import { openContactLink, openSupportMail } from '../config/support';
 import UpdateDot from './UpdateDot';
+import NoteDot from './NoteDot';
 
 import { handleActiveTabTap } from '../utils/tabTap';
 import { isViewOnly } from '../utils/viewOnly';
@@ -52,7 +53,7 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
     label: 'Money & planning',
     links: [
       { to: '/transactions', label: 'Money', icon: Wallet },
-      { to: '/essentials', label: 'Essentials', icon: Target },
+      { to: '/note', label: 'Note', icon: NotebookPen },
     ],
   },
   {
@@ -60,7 +61,7 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
     links: [
       { to: '/import', label: 'Import', icon: FileUp },
       { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
-      { to: '/note', label: 'Note', icon: NotebookPen },
+      { to: '/essentials', label: 'Essentials', icon: Target },
       { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
       { to: '/volume', label: 'High volume', icon: Activity },
       { to: '/swing', label: 'Swing scan', icon: TrendingUp },
@@ -100,6 +101,7 @@ function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
       <span className="relative shrink-0 inline-flex">
         <Icon size={18} strokeWidth={1.75} className="shrink-0" />
         {to === '/settings' && <UpdateDot />}
+        {to === '/note' && <NoteDot />}
       </span>
       <span className="sb-label truncate">{label}</span>
     </NavLink>
