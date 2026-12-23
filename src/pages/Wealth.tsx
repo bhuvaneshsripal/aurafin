@@ -13,6 +13,7 @@ import {
   TrendingUp,
   TrendingDown,
   ArrowLeft,
+  Check,
   Search,
   ChevronUp,
   ChevronDown,
@@ -10928,7 +10929,7 @@ function PerformsList({
       el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       el.animate(
         [{ backgroundColor: 'rgba(245,180,30,0.45)' }, { backgroundColor: 'transparent' }],
-        { duration: 700, iterations: 4 },
+        { duration: 700, iterations: 2 },
       );
     }, 60);
     return () => window.clearTimeout(timer);
@@ -11139,6 +11140,8 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
     if (matches.length === 0) return setHit(null);
     const next = matches[(matches.findIndex((r) => r.asset.id === hit?.id) + 1) % matches.length];
     if (activeFilter !== 'all' && performGroup(next.asset) !== activeFilter) setFilter('all');
+    // Close the phone keyboard so the found row is visible.
+    if (window.matchMedia('(max-width: 639px)').matches) (document.activeElement as HTMLElement | null)?.blur();
     setHit({ id: next.asset.id, n: (hit?.n ?? 0) + 1 });
   };
 
@@ -11207,22 +11210,29 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           )}
 
           <form onSubmit={findStock} role="search">
-            <label className="relative block sm:max-w-sm">
+            <div className="flex items-center gap-2 sm:max-w-sm">
+            <label className="relative block min-w-0 flex-1">
               <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
                 type="search"
                 enterKeyHint="search"
+                autoCapitalize="characters"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setMissing(false);
                 }}
-                placeholder="Search a stock and press Enter"
+                placeholder="Search a stock"
                 aria-label="Search a stock"
-                className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-500"
+                className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm uppercase text-ink outline-none placeholder:normal-case focus:border-brand-500"
               />
             </label>
-            {missing && <p role="status" className="mt-1.5 text-xs text-muted">No stock in today’s list matches “{query.trim()}”.</p>}
+              {/* Phones: a tick to search, as well as the keyboard’s own search key. */}
+              <button type="submit" aria-label="Search" className="tap-scale inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white sm:hidden">
+                <Check size={18} />
+              </button>
+            </div>
+            {missing && <p role="status" className="mt-1.5 text-xs text-muted">No stock in today’s list matches “{query.trim().toUpperCase()}”.</p>}
           </form>
 
           {count === 0 ? (
