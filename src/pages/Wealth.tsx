@@ -1,6 +1,8 @@
 import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
+import { setReordering } from '../hooks/useCardReorder';
+import { dropRow, followPointer, restingTop, slideRows } from '../utils/rowDrag';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
@@ -1979,12 +1981,12 @@ function AssetsTab({
     setSortKey('manual');
     const finalIds = orderFromVisible(ids);
     try {
-      for (let i = 0; i < finalIds.length; i++) {
-        const asset = assets.find((x) => x.id === finalIds[i]);
-        if (asset && asset.order !== i) {
-          await upsertDoc(user, 'assets', { ...asset, order: i });
-        }
-      }
+      await Promise.all(
+        finalIds.map((x, i) => {
+          const asset = assets.find((y) => y.id === x);
+          return asset && asset.order !== i ? upsertDoc(user, 'assets', { ...asset, order: i }) : null;
+        })
+      );
     } catch (err) {
       console.error('Failed to reorder assets', err);
     }
@@ -1997,12 +1999,15 @@ function AssetsTab({
   // on release, the new order is written back via the same `order` field
   // the Move up/down menu items already use.
   const LONG_PRESS_MS = 350;
-  const DRAG_MOVE_CANCEL_PX = 6;
+  const DRAG_MOVE_CANCEL_PX = 8;
+  const DOUBLE_TAP_MS = 300;
   const rowRefs = useRef<Record<string, HTMLElement | null>>({});
   const dragRef = useRef<{
     id: string;
     startY: number;
     lastY: number;
+    /** Distance from the pointer to the top of the held row. */
+    grab: number;
     timer: ReturnType<typeof setTimeout> | null;
     dragging: boolean;
   } | null>(null);
@@ -2012,18 +2017,85 @@ function AssetsTab({
   const manualIdsRef = useRef<string[] | null>(null);
   const setManualDragIds = (updater: string[] | null | ((ids: string[] | null) => string[] | null)) => {
     const next = typeof updater === 'function' ? updater(manualIdsRef.current) : updater;
+    if (next && manualIdsRef.current && next !== manualIdsRef.current) {
+      slideFromRef.current = new Map(
+        next.flatMap((x) => (rowRefs.current[x] ? [[x, rowRefs.current[x]!.getBoundingClientRect().top] as const] : []))
+      );
+    }
     manualIdsRef.current = next;
     setManualDragIdsState(next);
   };
   const suppressRowClickRef = useRef(false);
+  const slideFromRef = useRef<Map<string, number> | null>(null);
+  useLayoutEffect(() => {
+    const from = slideFromRef.current;
+    slideFromRef.current = null;
+    if (from) slideRows(rowRefs.current, from, dragRef.current?.id ?? null);
+    const info = dragRef.current;
+    const el = info?.dragging ? rowRefs.current[info.id] : null;
+    if (info && el) followPointer(el, info.lastY, info.grab);
+  }, [manualDragIds]);
+
+  // In place before any finger lands, so a picked-up row moves instead of the page scrolling.
+  useEffect(() => {
+    const block = (e: TouchEvent) => {
+      if (dragRef.current?.dragging && e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchmove', block, { passive: false });
+    return () => {
+      document.removeEventListener('touchmove', block);
+      if (clickTimerRef.current) clearTimeout(clickTimerRef.current.timer);
+      setReordering(false);
+    };
+  }, []);
+
+  // Double tap picks a row up (armed); a single tap still opens it, after a short wait.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const clickTimerRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const handleRowClick = (a: Asset) => {
+    if (suppressRowClickRef.current) return;
+    const pending = clickTimerRef.current;
+    if (pending) clearTimeout(pending.timer);
+    clickTimerRef.current = null;
+    if (armedId === a.id) return setArmedId(null);
+    if (isViewOnly()) return openHolding(a);
+    if (pending?.id === a.id) return setArmedId(a.id);
+    clickTimerRef.current = {
+      id: a.id,
+      timer: setTimeout(() => {
+        clickTimerRef.current = null;
+        openHolding(a);
+      }, DOUBLE_TAP_MS),
+    };
+  };
+  useEffect(() => {
+    if (!armedId) return;
+    const down = (e: PointerEvent) => {
+      if (!rowRefs.current[armedId]?.contains(e.target as Node)) setArmedId(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setArmedId(null);
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [armedId]);
+
   const dragSeedRef = useRef<{ ids: string[]; createdBaseline: boolean; wasSorted: boolean } | null>(null);
 
   const handleRowPointerDown = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (isViewOnly() || (e.target as Element).closest('button, a, input, select, textarea')) return;
     const startY = e.clientY;
-    const timer = setTimeout(() => {
+    const pickUp = () => {
       if (!dragRef.current || dragRef.current.id !== id) return;
       dragRef.current.dragging = true;
+      setReordering(true);
+      const el = rowRefs.current[id];
+      if (el) dragRef.current.grab = dragRef.current.lastY - restingTop(el);
+      setArmedId(null);
+      window.getSelection()?.removeAllRanges();
       // Seed the drag from what is ON SCREEN (including an active sort such
       // as Stock name A-Z), not from the saved order — otherwise the list
       // jumps back to the saved order the moment a row is picked up.
@@ -2036,8 +2108,10 @@ function AssetsTab({
       setManualDragIds(dragSeedRef.current.ids);
       setDraggingId(id);
       navigator.vibrate?.(12);
-    }, LONG_PRESS_MS);
-    dragRef.current = { id, startY, lastY: startY, timer, dragging: false };
+    };
+    const armed = armedId === id;
+    dragRef.current = { id, startY, lastY: startY, grab: 0, timer: armed ? null : setTimeout(pickUp, LONG_PRESS_MS), dragging: false };
+    if (armed) pickUp();
   };
 
   // Before the long-press fires: moving more than a few pixels means scroll/tap, so cancel it.
@@ -2046,6 +2120,7 @@ function AssetsTab({
   const handleRowPointerMove = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     const info = dragRef.current;
     if (!info || info.id !== id || info.dragging) return;
+    info.lastY = e.clientY;
     if (Math.abs(e.clientY - info.startY) > DRAG_MOVE_CANCEL_PX && info.timer) {
       clearTimeout(info.timer);
       dragRef.current = null;
@@ -2068,12 +2143,21 @@ function AssetsTab({
       for (let i = 0; i < others.length; i++) {
         const el = rowRefs.current[others[i]];
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (clientY < rect.top + rect.height / 2) {
+        if (clientY < restingTop(el) + el.getBoundingClientRect().height / 2) {
           targetIndex = i;
           break;
         }
       }
+      // Rows only move inside their own type (Stock, ETF, SIP...), which keeps a fixed block.
+      const rankOf = (x: string) => {
+        const asset = assets.find((y) => y.id === x);
+        return asset ? defaultAssetClassRank(asset) : -1;
+      };
+      const rank = rankOf(id);
+      const first = others.findIndex((x) => rankOf(x) === rank);
+      if (first === -1) return ids;
+      const end = first + others.filter((x) => rankOf(x) === rank).length;
+      targetIndex = Math.min(end, Math.max(first, targetIndex));
       if (targetIndex === currentIndex) return ids;
       const next = [...others];
       next.splice(targetIndex, 0, id);
@@ -2086,7 +2170,10 @@ function AssetsTab({
     if (info?.timer) clearTimeout(info.timer);
     const wasDragging = info?.dragging;
     dragRef.current = null;
-    if (!wasDragging) return;
+    if (!wasDragging || !info) return;
+    setReordering(false);
+    const dropped = rowRefs.current[info.id];
+    if (dropped) dropRow(dropped);
     suppressRowClickRef.current = true;
     setTimeout(() => {
       suppressRowClickRef.current = false;
@@ -2100,16 +2187,13 @@ function AssetsTab({
     const unchanged = !!ids && !!seed && ids.length === seed.ids.length && ids.every((x, i) => x === seed.ids[i]);
     if (unchanged && seed?.createdBaseline && !seed.wasSorted) setOrderBaseline(null);
     if (ids && user) {
-      for (let i = 0; i < ids.length; i++) {
-        const asset = assets.find((x) => x.id === ids[i]);
-        if (asset && (asset.order ?? -1) !== i) {
-          try {
-            await upsertDoc(user, 'assets', { ...asset, order: i });
-          } catch (err) {
-            console.error('Failed to reorder assets', err);
-          }
-        }
-      }
+      // Saved together, so a long list doesn't wait for one write at a time.
+      await Promise.all(
+        ids.map((x, i) => {
+          const asset = assets.find((y) => y.id === x);
+          return asset && (asset.order ?? -1) !== i ? upsertDoc(user, 'assets', { ...asset, order: i }) : null;
+        })
+      ).catch((err) => console.error('Failed to reorder assets', err));
     }
     // Keep showing the dropped order until it is saved (no flash back to the
     // old order), unless another drag has already started.
@@ -2120,6 +2204,11 @@ function AssetsTab({
     const info = dragRef.current;
     if (info?.timer) clearTimeout(info.timer);
     dragRef.current = null;
+    if (info?.dragging) {
+      setReordering(false);
+      const el = rowRefs.current[info.id];
+      if (el) dropRow(el);
+    }
     const seed = dragSeedRef.current;
     dragSeedRef.current = null;
     if (seed?.createdBaseline && !seed.wasSorted) setOrderBaseline(null);
@@ -2155,6 +2244,8 @@ function AssetsTab({
     const tick = () => {
       const y = dragRef.current?.lastY;
       if (y !== undefined) {
+        const el = rowRefs.current[draggingId];
+        if (el) followPointer(el, y, dragRef.current!.grab);
         const bottomStart = window.innerHeight - BOTTOM_EDGE_PX;
         let dy = 0;
         if (y < TOP_EDGE_PX) dy = -Math.min(22, (TOP_EDGE_PX - y) / 6 + 3);
@@ -2194,16 +2285,12 @@ function AssetsTab({
     // then go to the end.
     const current = [...assets].sort(compareAssetsDefault).map((x) => x.id);
     const restore = [...baseline.filter((x) => current.includes(x)), ...current.filter((x) => !baseline.includes(x))];
-    for (let i = 0; i < restore.length; i++) {
-      const asset = assets.find((x) => x.id === restore[i]);
-      if (asset && (asset.order ?? -1) !== i) {
-        try {
-          await upsertDoc(user, 'assets', { ...asset, order: i });
-        } catch (err) {
-          console.error('Failed to restore order', err);
-        }
-      }
-    }
+    await Promise.all(
+      restore.map((x, i) => {
+        const asset = assets.find((y) => y.id === x);
+        return asset && (asset.order ?? -1) !== i ? upsertDoc(user, 'assets', { ...asset, order: i }) : null;
+      })
+    ).catch((err) => console.error('Failed to restore order', err));
   };
 
   // Same rule as every table: High → Low, then Low → High, then back to the default order
@@ -3347,17 +3434,13 @@ function AssetsTab({
                   }}
                   role="button"
                   tabIndex={0}
-                  // Long-press a holding, then drag it up or down. The other rows simply
-                  // jump to their new place (no slide animation).
+                  // Long press or double tap a holding, then drag it up or down.
                   onPointerDown={(e) => handleRowPointerDown(e, a.id)}
                   onPointerMove={(e) => handleRowPointerMove(e, a.id)}
                   onPointerUp={finishDrag}
                   onPointerCancel={handleRowPointerCancel}
                   onContextMenu={(e) => e.preventDefault()}
-                  onClick={() => {
-                    if (suppressRowClickRef.current) return;
-                    openHolding(a);
-                  }}
+                  onClick={() => handleRowClick(a)}
                   onKeyDown={(e) => {
                     // Ignore keys pressed on the buttons inside the row (e.g. its "..." menu).
                     if (e.target !== e.currentTarget) return;
@@ -3366,9 +3449,9 @@ function AssetsTab({
                       openHolding(a);
                     }
                   }}
-                  style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
+                  style={{ touchAction: armedId === a.id ? 'none' : undefined, WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
                   className={`grid grid-cols-[1fr_auto] items-center gap-2 px-4 py-3 active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer select-none ${
-                    isBeingDragged ? 'relative z-10 bg-surface opacity-80 shadow-lg ring-2 ring-brand-400 touch-none' : ''
+                    isBeingDragged ? 'relative z-10 bg-surface rounded-xl shadow-2xl ring-2 ring-brand-400 touch-none' : armedId === a.id ? 'ring-2 ring-inset ring-brand-400' : ''
                   }`}
                 >
                   <div className="min-w-0 flex items-center gap-2.5">
@@ -3476,6 +3559,9 @@ function AssetsTab({
                 Sort
                 <ListFilter size={15} strokeWidth={2.25} />
               </button>
+              {!isViewOnly() && displayRows.length > 1 && (
+                <p className="ml-auto mr-3 text-xs text-muted">Long press or double tap a row to move it.</p>
+              )}
               {showResetOrder && (
                 <button
                   type="button"
@@ -3530,8 +3616,10 @@ function AssetsTab({
                         }}
                         className={`group border-b border-line-soft last:border-b-0 transition-colors duration-150 hover:bg-surface-hover/70 cursor-pointer select-none ${
                           isBeingDragged
-                            ? 'relative z-10 opacity-70 shadow-lg ring-2 ring-brand-400 bg-surface touch-none cursor-grabbing'
-                            : ''
+                            ? 'relative z-10 shadow-2xl ring-2 ring-brand-400 bg-surface touch-none cursor-grabbing'
+                            : armedId === a.id
+                              ? 'ring-2 ring-inset ring-brand-400'
+                              : ''
                         }`}
                         tabIndex={0}
                         onKeyDown={(e) => {
@@ -3541,10 +3629,9 @@ function AssetsTab({
                             openHolding(a);
                           }
                         }}
-                        onClick={() => {
-                          if (suppressRowClickRef.current) return;
-                          openHolding(a);
-                        }}
+                        onClick={() => handleRowClick(a)}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ touchAction: armedId === a.id ? 'none' : undefined, WebkitTouchCallout: 'none' }}
                         onPointerDown={(e) => handleRowPointerDown(e, a.id)}
                         onPointerMove={(e) => handleRowPointerMove(e, a.id)}
                         onPointerUp={finishDrag}

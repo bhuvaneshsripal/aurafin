@@ -180,9 +180,13 @@ export function compareWithIndex(holdings: HoldingPnl[], closes: [number, number
   const dayOf = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10); // IST calendar day
   const days = closes.map(([t]) => dayOf(t));
   const priceOn = (date: string) => {
-    let price: number | undefined;
-    for (let i = 0; i < days.length && days[i] <= date; i++) price = closes[i][1];
-    return price;
+    let lo = 0, hi = days.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (days[mid] <= date) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo ? closes[lo - 1][1] : undefined;
   };
   let units = 0;
   let invested = 0;

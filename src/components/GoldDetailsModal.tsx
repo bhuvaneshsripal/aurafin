@@ -13,21 +13,36 @@ const WEIGHTS = [
   ['10 grams', 10],
 ] as const;
 
+const LAST_KEY = 'aurafin.goldUsdQuote';
+const lastQuote = (): LiveGoldPrice | null => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
 const inr = (n: number) => formatCurrency(n, 'INR', { fractionDigits: 0 });
 
 /** Today's gold rate at a glance: rupee prices by weight and the dollar price. */
 export default function GoldDetailsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const price24k = useLivePricesStore((s) => s.goldPricePerGram);
   const premium = useGoldSettingsStore((s) => s.premiumPercent);
-  const [quote, setQuote] = useState<LiveGoldPrice | null>(null);
+  const [quote, setQuote] = useState<LiveGoldPrice | null>(lastQuote);
   const [failed, setFailed] = useState(false);
 
   // Same request as the rupee rate, which carries the dollar price with it.
   const load = useCallback(async () => {
     setFailed(false);
     const result = await fetchLiveGoldPrice();
-    if (result?.usdPerOz) setQuote(result);
-    else setFailed(true);
+    if (result?.usdPerOz) {
+      setQuote(result);
+      try {
+        localStorage.setItem(LAST_KEY, JSON.stringify(result));
+      } catch {
+        /* storage full or blocked: the live price still shows */
+      }
+    } else setFailed(true);
   }, []);
 
   // Loaded when the popup opens, then once a minute while it stays open.
@@ -78,6 +93,7 @@ export default function GoldDetailsModal({ open, onClose }: { open: boolean; onC
             <p className="text-sm font-medium text-primary-ink">US dollar price</p>
             <p className="text-xs text-muted">
               {quote?.usdInr ? `1 troy ounce · $1 = ${formatCurrency(quote.usdInr, 'INR', { fractionDigits: 2 })}` : '1 troy ounce'}
+              {failed && quote?.asOf ? ` · last price, ${new Date(quote.asOf).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}
             </p>
           </div>
           {quote?.usdPerOz ? (

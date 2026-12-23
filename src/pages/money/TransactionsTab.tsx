@@ -351,7 +351,7 @@ export default function TransactionsTab() {
   const confirmDelete = async () => {
     if (!pendingDeleteIds || !user) return;
     const removed = allTransactions.filter((t) => pendingDeleteIds.includes(t.id));
-    for (const id of pendingDeleteIds) await removeDoc(user, 'transactions', id);
+    await Promise.all(pendingDeleteIds.map((id) => removeDoc(user, 'transactions', id)));
     if (removed.length) {
       toast.undo(removed.length === 1 ? 'Transaction deleted' : `${removed.length} transactions deleted`, () => {
         for (const t of removed) void upsertDoc(user, 'transactions', t);

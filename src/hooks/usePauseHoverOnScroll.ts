@@ -18,6 +18,8 @@ const IDLE_MS = 120;
 
 export function usePauseHoverOnScroll() {
   useEffect(() => {
+    // Touch screens have no hover to pause, and restyling the page on every scroll only costs frames.
+    if (!window.matchMedia('(any-hover: hover)').matches) return;
     const root = document.documentElement;
     let timer: number | undefined;
     let paused = false;

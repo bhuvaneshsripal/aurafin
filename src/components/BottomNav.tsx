@@ -55,11 +55,11 @@ interface MoreLink {
 }
 
 const moreLinks: MoreLink[] = [
-  { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
-  { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
   sheetLink,
+  { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
   { to: '/wealth/performance', label: 'Performance', icon: LineChart },
   { to: '/transactions', label: 'Money', icon: Wallet },
+  { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
   { to: '/essentials', label: 'Essentials', icon: Target },
   { to: '/import', label: 'Import', icon: FileUp },
   { to: '/volume', label: 'High volume', icon: Activity },

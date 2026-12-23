@@ -11,6 +11,12 @@ let droppedAt = 0;
 /** True during a card drag (and just after), so page swipes and pull-to-refresh stay out of the way. */
 export const isReordering = () => dragging || Date.now() - droppedAt < 300;
 
+/** For lists that run their own drag (the holdings table). */
+export const setReordering = (on: boolean) => {
+  if (dragging && !on) droppedAt = Date.now();
+  dragging = on;
+};
+
 const moved = (list: string[], key: string, to: number) => {
   const next = list.filter((k) => k !== key);
   next.splice(to, 0, key);

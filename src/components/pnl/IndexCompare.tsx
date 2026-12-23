@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, SegmentedControl } from '../ui';
 import InfoTip from '../ui/InfoTip';
@@ -39,6 +39,20 @@ const pct = (v: number) => String(hideNumber(`${v > 0 ? '+' : ''}${v.toFixed(2)}
 const shortDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const tone = (v: number) => (v >= 0 ? 'text-positive' : 'text-negative');
 
+/** Looks up the last close on or before a day. Dates are converted once, then binary searched. */
+function priceLookup(closes: Closes) {
+  const days = closes.map(([t]) => dayOf(t));
+  return (d: string) => {
+    let lo = 0, hi = days.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (days[mid] <= d) lo = mid + 1;
+      else hi = mid;
+    }
+    return closes[Math.max(0, lo - 1)]?.[1] ?? 0;
+  };
+}
+
 /** For holdings with no price history: a straight line between your own trade prices and today's price. */
 function fromTrades(h: HoldingPnl, days: Closes): Closes {
   const points = [
@@ -65,31 +79,29 @@ function timeline(items: { h: HoldingPnl; closes: Closes }[], index: Closes) {
     ...h.sales.map((s) => ({ date: s.date!, cash: -s.saleValue })),
   ]);
   const first = flows.map((f) => f.date).sort()[0];
-  const onOrBefore = (c: Closes, d: string) => {
-    let price = c[0]?.[1] ?? 0;
-    for (const [t, p] of c) {
-      if (dayOf(t) > d) break;
-      price = p;
-    }
-    return price;
-  };
+  // Prepared once, so the daily loop below only does cheap lookups.
+  const indexOn = priceLookup(index);
+  const bought = flows.map((f) => ({ ...f, units: f.cash / indexOn(f.date) }));
+  const held = items.map(({ h, closes }) => {
+    // Match the price history to today's real value, so splits or bonuses don't bend the line.
+    const last = closes[closes.length - 1][1];
+    const scale = h.remainingQty > 0 && h.currentValue > 0 ? h.currentValue / (h.remainingQty * last) : 1;
+    return { h, scale, priceOn: priceLookup(closes) };
+  });
   return index.filter(([t]) => dayOf(t) >= first).map(([t, level]) => {
     const day = dayOf(t);
     let invested = 0, proceeds = 0, units = 0, yours = 0;
-    for (const f of flows) {
+    for (const f of bought) {
       if (f.date > day) continue;
       if (f.cash > 0) invested += f.cash;
       else proceeds -= f.cash;
-      units += f.cash / onOrBefore(index, f.date);
+      units += f.units;
     }
-    for (const { h, closes } of items) {
-      // Match the price history to today's real value, so splits or bonuses don't bend the line.
-      const last = closes[closes.length - 1][1];
-      const scale = h.remainingQty > 0 && h.currentValue > 0 ? h.currentValue / (h.remainingQty * last) : 1;
+    for (const { h, scale, priceOn } of held) {
       let qty = 0;
       for (const l of h.buyLots) if (l.date! <= day) qty += l.qty;
       for (const s of h.sales) if (s.date! <= day) qty -= s.quantity;
-      yours += Math.max(0, qty) * onOrBefore(closes, day) * scale;
+      if (qty > 0) yours += qty * priceOn(day) * scale;
     }
     return { day, invested, yours: yours + proceeds, index: units * level + proceeds };
   });
@@ -144,9 +156,15 @@ export default function IndexCompare({ holdings, currency, privacy }: { holdings
         }
       }
     };
-    Promise.all(Array.from({ length: 6 }, worker)).then(() => !off && setStocks(found));
+    // Don't wait for the slowest stock: draw with what has arrived after 4 seconds, then complete it.
+    const early = window.setTimeout(() => !off && setStocks([...found]), 4000);
+    Promise.all(Array.from({ length: 6 }, worker)).then(() => {
+      window.clearTimeout(early);
+      if (!off) setStocks(found);
+    });
     return () => {
       off = true;
+      window.clearTimeout(early);
     };
   }, [supported, ready, key, range, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -158,16 +176,23 @@ export default function IndexCompare({ holdings, currency, privacy }: { holdings
     [data, eligible],
   );
   const current = rows.find((r) => r.symbol === picked) ?? rows[0];
-  const series = useMemo(() => {
-    if (!current || !stocks || !data) return [];
-    const index = data[current.symbol];
+  // The graph is redrawn after the tapped button has already updated, so taps respond at once.
+  const graphSymbol = useDeferredValue(current?.symbol);
+  const graphSpan = useDeferredValue(span);
+  const graphHoldings = useDeferredValue(eligible);
+  // The full history is worked out only when the data changes, not on every 1M / 3M / 6M tap.
+  const all = useMemo(() => {
+    const index = graphSymbol ? data?.[graphSymbol] : undefined;
+    if (!index || !stocks) return [];
     const real = new Map(stocks.map((x) => [x.h.asset.id, x.closes]));
     // Every compared holding is in the graph, so it ends at the same profit as the numbers above it.
-    const all = timeline(eligible.map((h) => ({ h, closes: real.get(h.asset.id) ?? fromTrades(h, index) })), index);
-    const days = { '1M': 30, '3M': 91, '6M': 182, All: 0 }[span];
+    return timeline(graphHoldings.map((h) => ({ h, closes: real.get(h.asset.id) ?? fromTrades(h, index) })), index);
+  }, [graphSymbol, stocks, data, graphHoldings]);
+  const series = useMemo(() => {
+    const days = { '1M': 30, '3M': 91, '6M': 182, All: 0 }[graphSpan];
     const from = days ? dayOf(Date.now() - days * 86400000) : '';
     return all.filter((p) => p.day >= from).map((p) => ({ day: p.day, yours: p.yours - p.invested, index: p.index - p.invested }));
-  }, [current, stocks, data, span, eligible]);
+  }, [all, graphSpan]);
 
   const empty = (text: string, retry = false) => (
     <div className="py-8 text-center text-[13px] text-muted">
@@ -221,7 +246,12 @@ export default function IndexCompare({ holdings, currency, privacy }: { holdings
       <div className="flex justify-end">
         <SegmentedControl value={span} onChange={(v) => setSpan(v as typeof span)} items={(['1M', '3M', '6M', 'All'] as const).map((v) => ({ key: v, label: v }))} />
       </div>
-      {!stocks ? empty('Building your graph…') : series.length < 2 ? empty('Not enough price history for a graph in this period.') : (
+      {/* Same height while loading, so the list below doesn't move under your finger. */}
+      {!stocks || series.length < 2 ? (
+        <div className="flex h-72 items-center justify-center">
+          {empty(!stocks || !all.length ? 'Building your graph…' : 'Not enough price history for a graph in this period.')}
+        </div>
+      ) : (
         <>
           <p className="flex gap-4 text-[12px] text-muted">
             <span><b style={{ color: chart.primary }}>━</b> My profit / loss</span>
@@ -241,8 +271,8 @@ export default function IndexCompare({ holdings, currency, privacy }: { holdings
                   tickFormatter={(v: number) => `${v < 0 ? '−' : ''}${formatAxisAmount(Math.abs(v))}`} />
                 <Tooltip {...chart.tooltip} labelFormatter={(d) => formatDate(String(d))} formatter={(v) => signed(Number(v))} />
                 <ReferenceLine y={0} stroke={chart.axis} />
-                <Area type="monotone" name="My profit / loss" dataKey="yours" stroke={chart.primary} strokeWidth={2} fill={chart.primarySoft} dot={false} />
-                <Line type="monotone" name={`${current.name} profit / loss`} dataKey="index" stroke={chart.warning} strokeWidth={2} dot={false} />
+                <Area type="monotone" name="My profit / loss" dataKey="yours" stroke={chart.primary} strokeWidth={2} fill={chart.primarySoft} dot={false} isAnimationActive={false} />
+                <Line type="monotone" name={`${current.name} profit / loss`} dataKey="index" stroke={chart.warning} strokeWidth={2} dot={false} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -254,7 +284,7 @@ export default function IndexCompare({ holdings, currency, privacy }: { holdings
         {board.map((b) => (
           <button key={b.symbol} type="button" disabled={b.symbol === 'you'} aria-pressed={b.symbol === current.symbol}
             onClick={() => setPicked(b.symbol)}
-            className={`grid w-full grid-cols-[7.5rem_1fr_6rem] sm:grid-cols-[9rem_1fr_7rem] items-center gap-3 rounded-lg border px-3 py-2 text-left text-[13px] ${b.symbol === current.symbol ? 'border-positive' : 'border-transparent'} ${b.symbol === 'you' ? 'bg-line-soft font-semibold' : 'hover:bg-line-soft'}`}>
+            className={`grid w-full grid-cols-[7.5rem_1fr_6rem] sm:grid-cols-[9rem_1fr_7rem] items-center gap-3 rounded-lg border px-3 py-2 text-left text-[13px] ${b.symbol === current.symbol ? 'border-positive' : 'border-transparent'} ${b.symbol === 'you' ? 'bg-line-soft font-semibold' : 'hover:bg-line-soft active:bg-line-soft'}`}>
             <span className="truncate text-ink">{b.name}</span>
             <span className="h-2 overflow-hidden rounded-full bg-line-soft">
               <span className="block h-full rounded-full" style={{ width: `${privacy ? 0 : (Math.abs(b.profit) / max) * 100}%`, background: b.profit >= 0 ? chart.positive : chart.negative }} />

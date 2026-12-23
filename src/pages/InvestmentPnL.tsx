@@ -249,15 +249,19 @@ function PortfolioPerformanceChart({
   privacy,
   currentValue,
   currentInvested,
+  realizedPnl,
 }: {
   holdings: HoldingPnl[];
   currency: string;
   privacy: boolean;
   currentValue: number;
   currentInvested: number;
+  realizedPnl: number;
 }) {
   const [period, setPeriod] = useState<(typeof CHART_PERIODS)[number]['key']>('all');
   const [mode, setMode] = useState<'value' | 'pnl'>('value');
+  // Closed until tapped, so the page stays short.
+  const [open, setOpen] = useState(false);
 
   const { points, hasData } = useMemo(() => {
     type Ev = { date: string; investedDelta: number; realizedDelta: number };
@@ -377,15 +381,33 @@ function PortfolioPerformanceChart({
 
   return (
     <div className={`${card} p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-        <h3 className="text-[15px] font-semibold text-ink flex items-center gap-1.5">
-          Performance
-          <SharedInfoTip size={14}>
-            {mode === 'value' ? 'Capital deployed over time, from your actual buys & sells' : 'Realized + unrealized P&L over time'}
-          </SharedInfoTip>
-        </h3>
-        <SegmentedControl<'value' | 'pnl'> value={mode} onChange={setMode} items={[{ key: 'value', label: 'Value' }, { key: 'pnl', label: 'P&L' }]} />
-      </div>
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex w-full items-center justify-between gap-3 text-left text-[15px] font-semibold text-ink"
+        >
+          <span className="min-w-0 flex-1">Performance graph</span>
+          <span
+            className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] font-medium font-numeric ${
+              realizedPnl < 0 ? 'border-negative/30 bg-negative/10 text-negative' : 'border-positive/30 bg-positive/10 text-positive'
+            }`}
+          >
+            Realized {moneyLabel(realizedPnl, currency, privacy)}
+          </span>
+          <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+
+      {open && (
+        <div className="mt-3">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <SharedInfoTip size={16}>
+              {mode === 'value' ? 'Capital deployed over time, from your actual buys & sells' : 'Realized + unrealized P&L over time'}
+            </SharedInfoTip>
+            <SegmentedControl<'value' | 'pnl'> value={mode} onChange={setMode} items={[{ key: 'value', label: 'Value' }, { key: 'pnl', label: 'P&L' }]} />
+          </div>
 
       <div className={`${chipRow} mb-3 max-sm:gap-1.5 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-0`} role="group" aria-label="Chart period">
         {CHART_PERIODS.map((p) => (
@@ -485,6 +507,8 @@ function PortfolioPerformanceChart({
               />
             </AreaChart>
           </ResponsiveContainer>
+        </div>
+      )}
         </div>
       )}
     </div>
@@ -1341,6 +1365,7 @@ export default function InvestmentPnL() {
               privacy={privacyMode}
               currentValue={portfolio.currentValue}
               currentInvested={portfolio.totalInvested}
+              realizedPnl={portfolio.realizedPnl}
             />
 
             <div className="grid md:grid-cols-2 gap-4">

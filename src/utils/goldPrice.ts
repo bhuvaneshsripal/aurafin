@@ -28,7 +28,7 @@ export interface LiveGoldPrice {
 /** `fresh` skips the CDN's 60-second cache (used by the manual refresh button). */
 export async function fetchLiveGoldPrice(fresh = false): Promise<LiveGoldPrice | null> {
   try {
-    const res = await fetchWithTimeout(fresh ? `${GOLD_BASE}${GOLD_BASE.includes('?') ? '&' : '?'}t=${Date.now()}` : GOLD_BASE);
+    const res = await fetchWithTimeout(fresh ? `${GOLD_BASE}${GOLD_BASE.includes('?') ? '&' : '?'}t=${Date.now()}` : GOLD_BASE, 20_000);
     if (!res.ok) return null;
     const json = await res.json();
     const price = json?.pricePerGram24k;

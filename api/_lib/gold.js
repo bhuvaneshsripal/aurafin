@@ -41,17 +41,20 @@ function extractGoldSpotUsd(json) {
 }
 
 export async function fetchGoldSpotUsdPerOz() {
+  // Ask both at once and take whichever answers first, so one blocked or slow source costs no time.
+  const fromGoldApi = async () => {
+    const res = await fetch('https://api.gold-api.com/price/XAU', { signal: AbortSignal.timeout(5000) });
+    const price = res.ok ? extractGoldSpotUsd(await res.json()) : null;
+    if (!price) throw new Error('no price');
+    return price;
+  };
+  const fromYahoo = async () => {
+    const price = await fetchYahooChartPrice('GC=F');
+    if (!price) throw new Error('no price');
+    return price;
+  };
   try {
-    const res = await fetch('https://api.gold-api.com/price/XAU');
-    if (res.ok) {
-      const price = extractGoldSpotUsd(await res.json());
-      if (price) return price;
-    }
-  } catch {
-    // fall through to Yahoo
-  }
-  try {
-    return await fetchYahooChartPrice('GC=F');
+    return await Promise.any([fromGoldApi(), fromYahoo()]);
   } catch {
     return null;
   }

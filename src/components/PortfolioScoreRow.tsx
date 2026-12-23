@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import ProgressRing from './ui/ProgressRing';
 import LoadingDots from './LoadingDots';
 import { useAnalyticsData } from '../pages/analytics/useAnalyticsData';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
@@ -22,6 +21,39 @@ const readOverride = (): number | null => {
     return null;
   }
 };
+
+/** Sweeps once from empty to the score; while loading, a short arc circles calmly. */
+function ScoreRing({ score }: { score: number | null }) {
+  const size = 52;
+  const stroke = 6;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => {
+    // One frame at empty first, so the browser has something to animate from.
+    const frame = requestAnimationFrame(() => setDrawn(score ?? 0));
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+  const loading = score === null;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className={`shrink-0 ${loading ? 'animate-spin [animation-duration:1.4s]' : ''}`}>
+      <g transform={`rotate(-90 ${size / 2} ${size / 2})`} fill="none" strokeWidth={stroke}>
+        <circle cx={size / 2} cy={size / 2} r={r} className="stroke-brand-600/15 dark:stroke-brand-400/20" />
+        <circle
+          key={loading ? 'loading' : 'score'} // a fresh arc, so the sweep starts from empty
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          strokeLinecap="round"
+          strokeDasharray={loading ? `${c * 0.25} ${c}` : c}
+          strokeDashoffset={loading ? 0 : c * (1 - drawn / 100)}
+          opacity={loading || drawn > 0 ? 1 : 0}
+          className="stroke-brand-600 transition-[stroke-dashoffset] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:stroke-brand-400"
+        />
+      </g>
+    </svg>
+  );
+}
 
 /**
  * One-line Portfolio score for the phone Overview (sits under Invested / Profit-loss).
@@ -134,8 +166,7 @@ export default function PortfolioScoreRow({ expanded, onToggle, loading = false 
       aria-label={expanded ? 'Hide XIRR' : 'Show XIRR'}
       className="w-full flex items-center gap-4 rounded-[20px] bg-surface border border-line-soft px-4 py-4 text-left cursor-pointer select-none shadow-sm"
     >
-      {/* Circle animates while loading, and while the score is empty / 0. */}
-      <ProgressRing percent={shownScore ?? 0} size={52} stroke={7} spinning={isLoading || !shownScore}>{''}</ProgressRing>
+      <ScoreRing score={shownScore} />
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] text-muted">Portfolio score</span>
         {isLoading ? (
