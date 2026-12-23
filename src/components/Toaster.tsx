@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useToastStore, type Toast, type ToastTone } from '../store/toastStore';
 import { useBottomSlot } from '../store/bottomSlotStore';
+import { useUiStore } from '../store/uiStore';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 
 const TONE_CLASSES: Record<ToastTone, string> = {
@@ -45,6 +47,31 @@ function SwipeToast({ id, tone, message, edge, action, lifetimeMs }: { id: numbe
   const dismiss = useToastStore((s) => s.dismiss);
   const swipe = useSwipeDismiss(() => dismiss(id), edge);
   const base = `${swipe.flung ? '' : 'animate-backdrop-in'} select-none pointer-events-auto max-w-md w-full text-left text-sm font-medium text-white rounded-xl shadow-lg px-4 py-3 ${TONE_CLASSES[tone]}`;
+  if (action?.pill) {
+    // Rounded dark pill, like the "Amounts are hidden" notice: text, button, countdown.
+    return (
+      <div
+        {...swipe.bind}
+        style={swipe.style}
+        className={`${swipe.flung ? '' : 'animate-backdrop-in'} select-none pointer-events-auto flex items-center gap-2.5 whitespace-nowrap rounded-full bg-[#1B2420] py-1.5 pl-4 pr-1.5 text-sm font-medium text-white shadow-[0_8px_24px_rgba(20,30,25,0.28)]`}
+      >
+        <Trash2 size={17} aria-hidden />
+        <span>{message}</span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            action.onClick();
+            dismiss(id);
+          }}
+          className="h-[34px] shrink-0 rounded-full bg-white px-4 text-sm font-bold text-[#17402B] active:scale-[0.97] transition"
+        >
+          {action.label}
+        </button>
+        <CountdownRing ms={lifetimeMs} />
+      </div>
+    );
+  }
   if (action) {
     // Message + action button side by side; the whole bar still swipes away.
     return (
@@ -83,6 +110,8 @@ function SwipeToast({ id, tone, message, edge, action, lifetimeMs }: { id: numbe
 function BottomToast({ t }: { t: Toast }) {
   const dismiss = useToastStore((s) => s.dismiss);
   const active = useBottomSlot(`toast-${t.id}`, true);
+  // The Notifications page hides the nav bar, so no room is left for it there.
+  const navHidden = useUiStore((s) => s.notificationsOpen);
   useEffect(() => {
     if (!active) return;
     const timer = window.setTimeout(() => dismiss(t.id), t.lifetimeMs);
@@ -94,7 +123,9 @@ function BottomToast({ t }: { t: Toast }) {
       role="status"
       aria-live="polite"
       data-toast-root
-      className="fixed left-0 right-0 z-[71] flex flex-col items-center gap-2 px-4 pointer-events-none bottom-[calc(80px_+_env(safe-area-inset-bottom)_+_12px)] md:bottom-4"
+      className={`fixed left-0 right-0 z-[71] flex flex-col items-center gap-2 px-4 pointer-events-none md:bottom-4 ${
+        navHidden ? 'bottom-[calc(env(safe-area-inset-bottom)_+_16px)]' : 'bottom-[calc(80px_+_env(safe-area-inset-bottom)_+_12px)]'
+      }`}
     >
       <SwipeToast id={t.id} tone={t.tone} message={t.message} edge="down" action={t.action} lifetimeMs={t.lifetimeMs} />
     </div>

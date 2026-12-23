@@ -277,12 +277,12 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
 
       {/* ---------- day-by-day chart ---------- */}
       <Card>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-4">
           <h3 className="text-sm font-semibold text-ink">Day by day</h3>
           <span className="flex items-center gap-3 text-[11px] text-muted">
             <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-emerald-500" /> Profit</span>
             <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-red-500" /> Loss</span>
-            <span className="flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-amber-500" /> Average</span>
+            <span className="flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-amber-500" /> Avg <b className="font-semibold tabular-nums text-amber-600">{show(avg)}</b></span>
           </span>
         </div>
 
@@ -290,11 +290,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
           {/* zero line */}
           <div className="absolute left-0 right-0 border-t border-line" style={{ top: HALF }} />
           {/* average line */}
-          <div className="absolute left-0 right-0 z-10 border-t-2 border-dashed border-amber-500/80" style={{ top: avgY }}>
-            <span className="absolute right-0 -top-5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm tabular-nums">
-              Avg {show(avg)}
-            </span>
-          </div>
+          <div className="absolute left-0 right-0 z-10 border-t-2 border-dashed border-amber-500/80" style={{ top: avgY }} />
 
           <div className="absolute inset-0 flex items-stretch justify-around gap-2 sm:gap-4 px-1">
             {days.map((iso) => {
@@ -312,7 +308,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
                     style={up ? { bottom: HALF, height: mounted ? h : 0 } : { top: HALF, height: mounted ? h : 0 }}
                   />
                   <span
-                    className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums ${txt(v)}`}
+                    className={`absolute left-1/2 -translate-x-1/2 z-20 rounded bg-surface px-1 whitespace-nowrap text-[11px] font-bold tabular-nums ${txt(v)}`}
                     style={up ? { bottom: HALF + h + 3 } : { top: HALF + h + 3 }}
                   >
                     {show(v)}

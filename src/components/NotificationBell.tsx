@@ -2,10 +2,11 @@ import { confirmAction } from '../store/confirmStore';
 import { SHORTCUT_HINT } from '../config/shortcuts';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, BellOff, BellRing, FileCheck2, MoreHorizontal, Moon, Sunrise, Trash2, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useHideBottomNav } from '../hooks/useHideBottomNav';
+import { useModalBackClose } from '../hooks/useModalBackClose';
 import { IconButton } from './ui';
 import { getIstDateInfo } from '../utils/marketHours';
 import { useUiStore } from '../store/uiStore';
@@ -141,15 +142,9 @@ function SwipeRow({ onDelete, children }: { onDelete: () => void; children: Reac
       move(0);
       return;
     }
-    // Ask first; the row stays where the finger left it, and springs back if not confirmed.
+    // No confirm popup: delete straight away, the bottom bar offers Undo.
     setPhase('idle');
-    void confirmAction({ title: 'Delete this notification?', confirmLabel: 'Delete' }).then((ok) => {
-      if (!ok) {
-        move(0);
-        return;
-      }
-      flyAway(d, el, width);
-    });
+    flyAway(d, el, width);
   };
   const flyAway = (d: number, el: HTMLDivElement | null, width: number) => {
     // Keep sliding the way it was going, fading out as it goes.
@@ -224,7 +219,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
   const remove = (id: string) => {
     const gone = useAlertsStore.getState().items.find((i) => i.id === id);
     removeRaw(id);
-    if (gone) toast.undo('Notification deleted', () => restore([gone]));
+    if (gone) toast.undo('Notification deleted', () => restore([gone]), 5000, true);
   };
   const hideCard = useAlertsStore((s) => s.hideCard);
   const [open, setOpen] = useState(false);
@@ -304,31 +299,31 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
   }, [open]);
   useEffect(() => {
     setOpen(false);
-  }, [location.pathname, location.search]);
-
-  // The panel is a full-screen overlay, so the phone's Back button used to skip
-  // past it and go to the previous page. Give it its own history entry: Back
-  // now just closes the panel and leaves you on the page you opened it from.
+  }, [location.pathname]);
+  // A page rewriting its own ?tab=... in the background (a "replace") is not the person
+  // leaving, so it must not close the panel.
+  const navType = useNavigationType();
   useEffect(() => {
-    if (!open) return;
-    window.history.pushState({ ...(window.history.state ?? {}), aurafinNotif: true }, '');
-    let pushed = true;
-    const onPop = () => {
-      pushed = false;
-      setOpen(false);
-    };
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      // Closed from inside the panel (arrow, tap outside, Esc): drop the extra
-      // entry. If the user navigated elsewhere meanwhile, leave history alone.
-      if (pushed && window.history.state?.aurafinNotif) window.history.back();
-    };
-  }, [open]);
+    if (navType !== 'REPLACE') setOpen(false);
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Phone Back closes the panel and stays on the page. Shares one history entry with the
+  // dialogs opened from here, so closing a dialog never closes the panel too.
+  useModalBackClose(open, () => setOpen(false));
+
+  // Open an alert's screen in place of the panel's history entry, so Back returns
+  // straight to the page you came from.
+  const openAlert = (url: string) => {
+    setOpen(false);
+    navigate(url, { replace: !!window.history.state?.__modalGuard });
+  };
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      // Esc on a dialog opened from here closes only the dialog.
+      if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) setOpen(false);
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
@@ -351,6 +346,8 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !e.altKey) return;
       if (e.code !== 'KeyN') return; // e.code, because Alt changes e.key on some layouts
+      // The phone and desktop bells are both mounted: only the visible one answers.
+      if (!ref.current?.getClientRects().length) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (document.querySelector('[aria-modal="true"]')) return;
@@ -360,6 +357,21 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Alerts that arrive while the list is on screen count as seen (they stay under "New").
+  useEffect(() => {
+    if (!open || unread === 0) return;
+    setNewIds((prev) => new Set([...prev, ...items.filter((i) => !i.read).map((i) => i.id)]));
+    markAllRead();
+  }, [open, unread]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep "now / 5m" moving while the panel stays open.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, [open]);
 
   // Close the ⋯ menu on any tap outside it.
   useEffect(() => {
@@ -375,7 +387,7 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
 
   const clearAll = () => {
     const day = getIstDateInfo().dateKey;
-    const before = useAlertsStore.getState().items;
+    const { items: before, sessions } = useAlertsStore.getState();
     const cardKeys = ['nifty', 'sensex', 'banknifty'].map((k) => `${day}:${k}`);
     const newlyHidden = cardKeys.filter((k) => !useAlertsStore.getState().hiddenCards.includes(k));
     clear(day);
@@ -383,6 +395,8 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
     if (before.length) {
       toast.undo(`${before.length} notification${before.length === 1 ? '' : 's'} cleared`, () => {
         restore(before);
+        // Past days' index levels were cleared too: bring them back.
+        useAlertsStore.setState((s) => ({ sessions: { ...sessions, ...s.sessions } }));
         unhideCards(newlyHidden);
       });
     }
@@ -536,15 +550,10 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                                 ? {
                                     role: 'link',
                                     tabIndex: 0,
-                                    onClick: () => {
-                                      setOpen(false);
-                                      navigate(i.url!);
-                                    },
+                                    onClick: () => openAlert(i.url!),
                                     onKeyDown: (e: ReactKeyboardEvent) => {
-                                      if (e.key === 'Enter') {
-                                        setOpen(false);
-                                        navigate(i.url!);
-                                      }
+                                      // Not for Enter on a button inside the row (Delete).
+                                      if (e.key === 'Enter' && e.target === e.currentTarget) openAlert(i.url!);
                                     },
                                   }
                                 : {})}
@@ -586,9 +595,9 @@ export default function NotificationBell(_props: { align?: 'right' | 'left' } = 
                               </div>
                               <button
                                 type="button"
-                                onClick={async (e) => {
+                                onClick={(e) => {
                                   e.stopPropagation();
-                                  if (await confirmAction({ title: 'Delete this notification?', confirmLabel: 'Delete' })) remove(i.id);
+                                  remove(i.id);
                                 }}
                                 aria-label="Delete notification"
                                 className="hidden md:flex absolute right-3 bottom-2.5 h-7 w-7 items-center justify-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-hover hover:text-red-500 transition-opacity"

@@ -40,6 +40,16 @@ let guardReadyAt = 0;
 // True from the moment we call history.back() to drop an unused guard until its popstate arrives.
 let backInFlight = false;
 
+function pushGuard() {
+  window.history.pushState(
+    { __modalGuard: true, key: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` },
+    '',
+    window.location.href,
+  );
+  entryPushed = true;
+  guardReadyAt = performance.now();
+}
+
 function ensurePopstateListener() {
   if (listenerAdded) return;
   listenerAdded = true;
@@ -70,6 +80,9 @@ function ensurePopstateListener() {
     }
     entryPushed = false;
     const top = guardStack.pop();
+    // Something is still open underneath (e.g. a dialog was over the notifications panel):
+    // give it its own guard, or the next Back would leave the page.
+    if (guardStack.length > 0) pushGuard();
     top?.();
   });
 }
@@ -102,11 +115,7 @@ export function useModalBackClose(isOpen: boolean, onClose: () => void) {
       if (!backInFlight && !window.history.state?.__modalGuard) {
         // The guard gets its own key, so the router (and the scroll memory) treat it as a separate screen
         // instead of sharing one "default" key between every guard in the app.
-        window.history.pushState(
-          { __modalGuard: true, key: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` },
-          '',
-          window.location.href,
-        );
+        pushGuard();
       }
       entryPushed = true;
       guardReadyAt = performance.now();

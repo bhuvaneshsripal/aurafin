@@ -18,7 +18,7 @@ export default function FadeScrollRow({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative">
-      <div ref={ref} onScroll={check} className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:overflow-visible">
+      <div ref={ref} onScroll={check} className="no-scrollbar flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:overflow-visible">
         {children}
       </div>
       <div

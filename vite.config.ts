@@ -10,7 +10,7 @@ import { resolveQuote } from './api/_lib/quote.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { parseSymbols, resolveQuotes } from './api/_lib/batchQuotes.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
-import { fetchGoldDetails, fetchLiveGoldPricePerGram24k } from './api/_lib/gold.js'
+import { fetchLiveGoldPricePerGram24k } from './api/_lib/gold.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { fetchFundamentals } from './api/_lib/fundamentals.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
@@ -271,12 +271,6 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
 
     if (url.pathname === '/api/market/gold') {
       try {
-        if (url.searchParams.get('details')) {
-          const details = await fetchGoldDetails()
-          if (details) send(200, details)
-          else send(502, { error: 'Could not fetch gold details right now' })
-          return
-        }
         const result = await fetchLiveGoldPricePerGram24k()
         if (!result) {
           console.error('[dev/gold] every gold-price source failed (gold-api.com, Yahoo, frankfurter.dev) — check your network/firewall/proxy can reach external hosts')
@@ -285,6 +279,8 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
         }
         send(200, {
           pricePerGram24k: result.pricePerGram24k,
+          usdPerOz: result.usdPerOz,
+          usdInr: result.usdInr,
           currency: 'INR',
           basis: 'global-spot-estimate',
           asOf: result.asOf,

@@ -459,9 +459,11 @@ export default function Note() {
                           <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
                         </div>
                       )}
+                      {!n.sellPrice && !details && <p className="mt-2 text-xs text-muted xl:mt-0">Add a sold price to see your gain</p>}
                       {(n.sellPrice || details) && (
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 font-numeric text-xs text-muted">
                           <span>{[n.sellPrice ? `Sold ${money(n.sellPrice, n.market)}` : '', details].filter(Boolean).join(' · ')}</span>
+                          {!n.sellPrice && <span>Add a sold price to see your gain</span>}
                           {gain && gain.amount > 0 && (
                             <span className="font-medium text-positive">
                               Gain {money(gain.amount, n.market)}

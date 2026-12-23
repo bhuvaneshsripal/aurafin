@@ -79,31 +79,5 @@ export async function fetchUsdInrRate() {
 export async function fetchLiveGoldPricePerGram24k() {
   const [usdPerOz, usdInr] = await Promise.all([fetchGoldSpotUsdPerOz(), fetchUsdInrRate()]);
   if (!usdPerOz || !usdInr) return null;
-  return { pricePerGram24k: (usdPerOz / TROY_OZ_IN_GRAMS) * usdInr, asOf: Date.now() };
-}
-
-/** Extra numbers for the gold details popup: USD spot, USD/INR and a year of COMEX futures closes. */
-export async function fetchGoldDetails() {
-  const history = async () => {
-    try {
-      const res = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=1y', { headers: YAHOO_HEADERS });
-      if (!res.ok) return null;
-      const result = (await res.json())?.chart?.result?.[0];
-      const closes = (result?.indicators?.quote?.[0]?.close ?? []).filter((n) => typeof n === 'number' && n > 0);
-      if (closes.length < 2) return null;
-      const last = closes[closes.length - 1];
-      // % move against the close `days` trading days ago (or the oldest one we have).
-      const change = (days) => (last / closes[Math.max(0, closes.length - 1 - days)] - 1) * 100;
-      return {
-        change: { day: change(1), week: change(5), month: change(21), year: change(closes.length) },
-        low52: Math.min(...closes),
-        high52: Math.max(...closes),
-      };
-    } catch {
-      return null;
-    }
-  };
-  const [usdPerOz, usdInr, past] = await Promise.all([fetchGoldSpotUsdPerOz(), fetchUsdInrRate(), history()]);
-  if (!usdPerOz) return null;
-  return { usdPerOz, usdInr, history: past, asOf: Date.now() };
+  return { pricePerGram24k: (usdPerOz / TROY_OZ_IN_GRAMS) * usdInr, usdPerOz, usdInr, asOf: Date.now() };
 }

@@ -4,7 +4,7 @@ import { useAuthStore } from '../store/authStore';
 import { useAlertsStore, type AlertKind } from '../store/alertsStore';
 import { resolveLivePrice, resolvePreviousClose, useLivePricesStore } from '../store/livePricesStore';
 import { getIstDateInfo, getIstTimeOfDay, isMarketOpen, MARKET_HOLIDAYS } from '../utils/marketHours';
-import { formatCurrency } from '../utils/currency';
+import { formatPreciseCurrency } from '../utils/currency';
 import { fetchIndexQuotes, getRecentIndexQuotes, type IndexQuote } from '../utils/indexQuotes';
 import { drainPushInbox } from '../utils/pushInbox';
 import { useNotificationPreferencesStore, isInQuietHours } from '../store/notificationPreferencesStore';
@@ -216,9 +216,9 @@ export function useMarketAlerts() {
         `${sym}:${dir}${top}`,
         dir,
         `${name} ${dir === 'up' ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`,
-        `${dir === 'up' ? 'Up' : 'Down'} ${top}%+ today · now ${formatCurrency(price, currency)} (prev close ${formatCurrency(prev, currency)})`,
+        `${dir === 'up' ? 'Up' : 'Down'} ${top}%+ today · now ${formatPreciseCurrency(price, currency)} (prev close ${formatPreciseCurrency(prev, currency)})`,
         true, // listed in the bell as well as popping up
-        movePair(name, dir === 'up' ? '▲' : '▼', pct, formatCurrency(price, currency), formatCurrency(prev, currency)),
+        movePair(name, dir === 'up' ? '▲' : '▼', pct, formatPreciseCurrency(price, currency), formatPreciseCurrency(prev, currency)),
         url
       );
     };

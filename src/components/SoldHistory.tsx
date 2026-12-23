@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowUpRight, NotebookPen } from 'lucide-react';
 import { Button, Card, DateInput, EmptyState, IconButton, SegmentedControl, StatCard, cn, inputClasses } from './ui';
 import StockNameLink from './StockNameLink';
+import LoadingDots from './LoadingDots';
 import { useQuotesStatus } from '../hooks/useQuotes';
 import { useAssetsStore } from '../store/assetsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -121,6 +122,8 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
             <ul className="divide-y divide-line-soft px-5">
               {rows.map((t) => {
                 const later = after.get(t.key);
+                // Price still on its way: show dots where "Now" and "Saved / Missed" will appear.
+                const waiting = !later && quotesLoading && !!soldLookup(t.asset);
                 return (
                   <li key={t.key} className="space-y-1.5 py-4">
                     <div className="flex items-baseline justify-between gap-4">
@@ -137,10 +140,16 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
                     </div>
                     <div className="flex items-end justify-between gap-4">
                       <div className="min-w-0 space-y-1.5 font-numeric text-xs text-muted">
-                        {(!!t.costBasis || later) && (
+                        {(!!t.costBasis || later || waiting) && (
                           <p className="flex flex-wrap gap-x-4">
                             {!!t.costBasis && <span>Bought {money(t.costBasis, t.asset.currency)}</span>}
                             {later && <span>Now {money(later.price, t.asset.currency)}</span>}
+                            {waiting && <span className="inline-flex items-center gap-1.5">Now <LoadingDots /></span>}
+                          </p>
+                        )}
+                        {waiting && (
+                          <p className="flex items-center gap-1.5 font-medium">
+                            Saved / Missed <LoadingDots />
                           </p>
                         )}
                         {later && (

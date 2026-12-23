@@ -10,7 +10,7 @@ export interface Toast {
   tone: ToastTone;
   placement: ToastPlacement;
   /** Optional button on the right of the toast, e.g. { label: 'Undo', onClick }. */
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; pill?: boolean };
   /** How long the toast stays up (ms); the Undo countdown ring runs for exactly this long. */
   lifetimeMs: number;
 }
@@ -31,10 +31,12 @@ export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
   push: (message, tone, placement = 'top', lifetimeMs = TOAST_LIFETIME_MS, action) => {
     // Don't stack identical notices (e.g. several saves in a row).
-    if (get().toasts.some((t) => t.message === message && t.placement === placement)) return;
+    // A repeated Undo notice replaces the old one, so the latest delete can always be undone.
+    const same = (t: Toast) => t.message === message && t.placement === placement;
+    if (!action && get().toasts.some(same)) return;
     const id = nextId++;
     set((s) => {
-      const next = [...s.toasts, { id, message, tone, placement, action, lifetimeMs }];
+      const next = [...s.toasts.filter((t) => !same(t)), { id, message, tone, placement, action, lifetimeMs }];
       // Top toasts stack (newest 3). Bottom toasts queue and show one at a time,
       // so keep a longer backlog of those.
       const keep = (p: ToastPlacement, max: number) => {
@@ -67,6 +69,6 @@ export const toast = {
     info: (message: string, ms?: number) => useToastStore.getState().push(message, 'info', 'bottom', ms),
   },
   /** "Holding deleted · UNDO" — 4 seconds, with a circular seconds countdown. Sits above the nav bar. */
-  undo: (message: string, onUndo: () => void, ms = 4000) =>
-    useToastStore.getState().push(message, 'info', 'bottom', ms, { label: 'Undo', onClick: onUndo }),
+  undo: (message: string, onUndo: () => void, ms = 4000, pill = false) =>
+    useToastStore.getState().push(message, 'info', 'bottom', ms, { label: 'Undo', onClick: onUndo, pill }),
 };

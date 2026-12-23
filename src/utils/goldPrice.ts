@@ -20,6 +20,9 @@ export interface LiveGoldPrice {
   pricePerGram24k: number;
   currency: string;
   asOf: number;
+  /** The international (dollar) price and exchange rate the rupee figure was worked out from. */
+  usdPerOz?: number;
+  usdInr?: number;
 }
 
 /** `fresh` skips the CDN's 60-second cache (used by the manual refresh button). */
@@ -32,6 +35,8 @@ export async function fetchLiveGoldPrice(fresh = false): Promise<LiveGoldPrice |
     if (typeof price !== 'number' || !Number.isFinite(price)) return null;
     return {
       pricePerGram24k: price,
+      usdPerOz: typeof json?.usdPerOz === 'number' ? json.usdPerOz : undefined,
+      usdInr: typeof json?.usdInr === 'number' ? json.usdInr : undefined,
       currency: typeof json?.currency === 'string' ? json.currency : 'INR',
       asOf: typeof json?.asOf === 'number' ? json.asOf : Date.now(),
     };
