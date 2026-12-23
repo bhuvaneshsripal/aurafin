@@ -421,7 +421,7 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
-function TransactionForm({ type, onDone }: { type: TransactionType; onDone: () => void }) {
+export function TransactionForm({ type, onDone }: { type: TransactionType; onDone: () => void }) {
   const user = useAuthStore((s) => s.user);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
   const [category, setCategory] = useState('');

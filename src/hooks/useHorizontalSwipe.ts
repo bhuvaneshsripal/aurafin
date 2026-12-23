@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { isReordering } from './useCardReorder';
 
 interface Options {
   /** Called with 'next' for a swipe to the left (finger moves left) and 'prev' for a swipe right. */
@@ -65,7 +66,7 @@ export function useHorizontalSwipe(_ref: RefObject<HTMLElement | null> | undefin
       if (!s) return;
       const start = s;
       s = null;
-      if (e.touches.length > 0) return;
+      if (e.touches.length > 0 || isReordering()) return;
       const t = e.changedTouches[0];
       if (!t) return;
       const dx = t.clientX - start.x;

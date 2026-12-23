@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { isReordering } from '../hooks/useCardReorder';
 import { ArrowDown, Loader2, RefreshCw } from 'lucide-react';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { requestPriceRefresh } from '../utils/refreshPrices';
@@ -105,6 +106,7 @@ export default function PullToRefresh({ children, className }: { children: React
 
     const onMove = (e: TouchEvent) => {
       if (!armed) return;
+      if (isReordering()) return reset();
       const dy = e.touches[0].clientY - startY;
       const dx = e.touches[0].clientX - startX;
       if (!active) {

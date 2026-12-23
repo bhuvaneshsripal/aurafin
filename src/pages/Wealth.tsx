@@ -10897,8 +10897,11 @@ function PerformsList({
   allRows,
   onOpen,
   emptyText = 'Nothing to show yet.',
+  hit,
 }: {
   title: string;
+  /** The holding found by the search; a new object on every search so it blinks again. */
+  hit: { id: string } | null;
   tone: 'up' | 'down';
   /** Shown when the list has no holdings (e.g. nothing is down today). */
   emptyText?: string;
@@ -10914,6 +10917,22 @@ function PerformsList({
   const [expanded, setExpanded] = useState(false);
   const canExpand = allRows.length > topRows.length;
   const rows = expanded && canExpand ? allRows : topRows;
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!hit || !allRows.some((r) => r.asset.id === hit.id)) return;
+    if (!topRows.some((r) => r.asset.id === hit.id)) setExpanded(true);
+    // Wait for the list to open, then scroll to the row and blink it.
+    const timer = window.setTimeout(() => {
+      const el = Array.from(listRef.current?.children ?? []).find((c) => (c as HTMLElement).dataset.id === hit.id);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.animate(
+        [{ backgroundColor: 'rgba(245,180,30,0.45)' }, { backgroundColor: 'transparent' }],
+        { duration: 700, iterations: 4 },
+      );
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [hit]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Card padding="none">
       <div className="flex items-center gap-2 px-5 py-4 border-b border-line-soft">
@@ -10941,7 +10960,7 @@ function PerformsList({
       {rows.length === 0 ? (
         <p className="px-5 py-8 text-sm text-muted text-center">{emptyText}</p>
       ) : (
-        <ul className="divide-y divide-line-soft">
+        <ul ref={listRef} className="divide-y divide-line-soft">
           {rows.map((r) => {
             const a = r.asset;
             const up = r.percent >= 0;
@@ -10949,6 +10968,7 @@ function PerformsList({
             return (
               <li
                 key={a.id}
+                data-id={a.id}
                 role="button"
                 tabIndex={0}
                 onClick={() => onOpen(a)}
@@ -11103,6 +11123,25 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
     };
   }, [baseRows, activeFilter]);
 
+  const [query, setQuery] = useState('');
+  const [hit, setHit] = useState<{ id: string; n: number } | null>(null);
+  const [missing, setMissing] = useState(false);
+  // Enter jumps to the match; pressing it again moves to the next one.
+  const findStock = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = query.trim().toLowerCase();
+    if (!q) return;
+    const starts = (r: PerformRow) => (r.asset.name.toLowerCase().startsWith(q) ? 0 : 1);
+    const matches = baseRows
+      .filter((r) => r.asset.name.toLowerCase().includes(q) || (r.asset.symbol ?? '').toLowerCase().includes(q))
+      .sort((a, b) => starts(a) - starts(b));
+    setMissing(matches.length === 0);
+    if (matches.length === 0) return setHit(null);
+    const next = matches[(matches.findIndex((r) => r.asset.id === hit?.id) + 1) % matches.length];
+    if (activeFilter !== 'all' && performGroup(next.asset) !== activeFilter) setFilter('all');
+    setHit({ id: next.asset.id, n: (hit?.n ?? 0) + 1 });
+  };
+
   const totalTone = dayTotal > 0 ? 'text-positive' : dayTotal < 0 ? 'text-negative' : 'text-ink';
   const sign = dayTotal > 0 ? '+' : dayTotal < 0 ? '−' : '';
 
@@ -11167,14 +11206,33 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
             </div>
           )}
 
+          <form onSubmit={findStock} role="search">
+            <label className="relative block sm:max-w-sm">
+              <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                type="search"
+                enterKeyHint="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setMissing(false);
+                }}
+                placeholder="Search a stock and press Enter"
+                aria-label="Search a stock"
+                className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-500"
+              />
+            </label>
+            {missing && <p role="status" className="mt-1.5 text-xs text-muted">No stock in today’s list matches “{query.trim()}”.</p>}
+          </form>
+
           {count === 0 ? (
             <Card padding="none">
               <p className="px-5 py-8 text-sm text-muted text-center">Nothing to show for this filter yet.</p>
             </Card>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <PerformsList title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} emptyText="Nothing is up today." />
-              <PerformsList title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} emptyText="Nothing is down today." />
+              <PerformsList hit={hit} title={`Best performing today`} tone="up" topRows={best} allRows={bestAll} onOpen={openHoldingDetails} emptyText="Nothing is up today." />
+              <PerformsList hit={hit} title={`Worst performing today`} tone="down" topRows={worst} allRows={worstAll} onOpen={openHoldingDetails} emptyText="Nothing is down today." />
             </div>
           )}
         </>

@@ -3,8 +3,8 @@ import LoadingDots from '../components/LoadingDots';
 import FadeScrollRow from '../components/FadeScrollRow';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Search, NotebookPen, Pencil, Trash2, X } from 'lucide-react';
-import { Badge, Button, Card, IconButton, Input, LoadingState, PageHeader, SegmentedControl, cn, inputClassesFit } from '../components/ui';
+import { Loader2, Search, NotebookPen, Pencil, X } from 'lucide-react';
+import { Badge, Button, Card, Input, LoadingState, PageHeader, cn, inputClassesFit } from '../components/ui';
 import SoldHistory from '../components/SoldHistory';
 import { soldLookup } from '../utils/sinceSold';
 import type { ActivityEntry } from '../utils/investmentPnl';
@@ -13,7 +13,7 @@ import { useQuotesStatus } from '../hooks/useQuotes';
 import { confirmAction } from '../store/confirmStore';
 import { formatCurrency } from '../utils/currency';
 import { searchStockSymbols, type StockSearchResult } from '../utils/marketPrices';
-import { boughtPriceOf, buyNoteKey, buyStatus, fallProgress, latestSales, rebuyGain, sameStock, type BuyNote, type PastSale } from '../utils/buyNotes';
+import { boughtPriceOf, buyNoteKey, buyStatus, latestSales, rebuyGain, sameStock, type BuyNote, type PastSale } from '../utils/buyNotes';
 import { useAssetsStore } from '../store/assetsStore';
 
 type Hit = StockSearchResult & { market: 'IN' | 'US' };
@@ -25,6 +25,33 @@ interface Draft {
   buy: string;
   qty: string;
 }
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'reached', label: 'Reached' },
+  { key: 'waiting', label: 'Waiting' },
+];
+
+/** Same badge and text colours as the Valuation watchlist cards. */
+const TONE = {
+  reached: {
+    label: 'Price reached',
+    badge: '!bg-emerald-100 !text-emerald-700 dark:!bg-emerald-400/15 dark:!text-emerald-300',
+    text: 'text-emerald-700 dark:text-emerald-300',
+  },
+  near: {
+    label: 'Near target',
+    badge: '!bg-amber-100 !text-amber-700 dark:!bg-amber-400/15 dark:!text-amber-300',
+    text: 'text-amber-600 dark:text-amber-300',
+  },
+  waiting: {
+    label: 'Waiting',
+    badge: '!bg-red-100 !text-red-700 dark:!bg-red-400/15 dark:!text-red-300',
+    text: 'text-red-600 dark:text-red-400',
+  },
+};
+/** A stock this close (in %) to its target shows as "Near target". */
+const NEAR_PERCENT = 10;
 
 const optional = (text: string) => (Number(text) > 0 ? Number(text) : undefined);
 
@@ -209,11 +236,12 @@ export default function Note() {
       <div className="grid grid-cols-1 items-start gap-5">
       <Card padding="md" className="min-w-0">
         <form onSubmit={add} className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
-          <div className="min-w-0 lg:pt-5">
+          <div className="min-w-0">
+            <label htmlFor="note-stock-name" className="mb-1 block text-xs font-medium text-muted">Name</label>
             <div className="relative">
               <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-muted" />
               <Input
-                aria-label="Stock"
+                id="note-stock-name"
                 aria-busy={searching}
                 placeholder="Search a stock"
                 autoCapitalize="characters"
@@ -332,16 +360,25 @@ export default function Note() {
               ))}
             </dl>
           </Card>
-          <SegmentedControl<Filter>
-            size="sm"
-            value={filter}
-            onChange={setFilter}
-            items={[
-              { key: 'all', label: 'All' },
-              { key: 'reached', label: 'Reached' },
-              { key: 'waiting', label: 'Waiting' },
-            ]}
-          />
+          <div className="flex flex-nowrap items-center gap-2.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <h2 className="mr-1.5 shrink-0 text-[13px] font-semibold text-ink sm:text-sm">Notes</h2>
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => setFilter(f.key)}
+                className={cn(
+                  '!rounded-md inline-flex h-7 shrink-0 items-center border px-2 text-[11px] font-semibold transition-colors sm:h-8 sm:px-3.5 sm:text-xs',
+                  filter === f.key
+                    ? 'border-transparent bg-brand-600 text-white dark:bg-brand-500'
+                    : 'border-line bg-surface text-muted hover:bg-surface-hover',
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </>
       )}
 
@@ -366,56 +403,44 @@ export default function Note() {
           <p className="text-sm text-muted">No stocks in this view.</p>
         </Card>
       ) : (
-        <ul className="grid grid-cols-1 gap-3">
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {shown.map((n) => {
             const now = prices[buyNoteKey(n)];
             const status = now === undefined ? null : buyStatus(now, n.buyPrice);
+            const tone = !status ? null : TONE[status.reached ? 'reached' : status.percent <= NEAR_PERCENT ? 'near' : 'waiting'];
             const gain = n.sellPrice ? rebuyGain(n.sellPrice, n.buyPrice, n.quantity ?? 1) : null;
-            const progress = now !== undefined && n.sellPrice ? fallProgress(now, n.sellPrice, n.buyPrice) : null;
-            const details = [n.boughtPrice ? `Bought ${money(n.boughtPrice, n.market)}` : '', n.quantity ? `${n.quantity} qty` : ''].filter(Boolean).join(' · ');
+            const details = [
+              `Target ${money(n.buyPrice, n.market)}`,
+              n.sellPrice ? `Sold ${money(n.sellPrice, n.market)}` : '',
+              n.boughtPrice ? `Bought ${money(n.boughtPrice, n.market)}` : '',
+              n.quantity ? `${n.quantity} qty` : '',
+            ].filter(Boolean).join(' · ');
             return (
-              <li key={n.id} className="min-w-0">
-                <Card padding="md" className={cn('h-full', status?.reached && 'ring-1 ring-positive')}>
-                  <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1.5fr)_auto] xl:items-center xl:gap-6">
-                  <div className="flex items-start gap-2 xl:contents">
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <li key={n.id} className="relative min-w-0">
+                <div className="h-full rounded-2xl border border-line bg-surface p-4 shadow-card transition-colors hover:bg-surface-hover sm:pr-[4.5rem]">
+                  <div className="flex items-center justify-between gap-2 pr-14 sm:pr-0">
+                    {/* The link stretches over the whole card, so a tap anywhere opens the stock. */}
                     <Link
                       to={`/stock?symbol=${encodeURIComponent(n.symbol)}&market=${n.market}&name=${encodeURIComponent(n.name)}`}
-                      className="min-w-0 flex-1"
+                      className="min-w-0 truncate text-sm font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl"
                     >
-                      <p className="truncate text-sm font-semibold uppercase text-ink">{n.name}</p>
-                      <p className="text-xs text-muted">{n.symbol}</p>
+                      {n.name}
+                      {n.market === 'US' && <span className="ml-1.5 rounded border border-line px-1 py-px align-middle text-[10px] font-semibold text-muted">US</span>}
                     </Link>
-                    {status?.reached && <Badge variant="success">Price reached</Badge>}
-                    </div>
-                    <div className="-mr-1.5 -mt-1.5 flex items-center xl:order-last xl:m-0">
-                      <IconButton label={`Edit ${n.name}`} onClick={() => setEditing({ id: n.id, bought: String(n.boughtPrice ?? ''), sell: String(n.sellPrice ?? ''), buy: String(n.buyPrice), qty: String(n.quantity ?? '') })}>
-                        <Pencil size={15} />
-                      </IconButton>
-                      <IconButton label={`Delete ${n.name}`} onClick={() => remove(n)}>
-                        <Trash2 size={15} />
-                      </IconButton>
-                    </div>
+                    {tone && <Badge className={cn('!rounded-full px-2.5 shrink-0', tone.badge)}>{tone.label}</Badge>}
                   </div>
-
-                  <dl className="mt-3 grid grid-cols-3 gap-2 font-numeric xl:mt-0">
-                    <div>
-                      <dt className="text-xs text-muted">Now</dt>
-                      <dd className="text-base font-semibold text-ink">{now !== undefined ? money(now, n.market) : quotesLoading ? <LoadingDots /> : '—'}</dd>
-                    </div>
-                    <div className="text-center">
-                      <dt className="text-xs text-muted">Target</dt>
-                      <dd className="text-base font-semibold text-primary-ink">{money(n.buyPrice, n.market)}</dd>
-                    </div>
-                    <div className="text-right">
-                      <dt className="text-xs text-muted">To fall</dt>
-                      <dd className="text-base font-semibold text-ink">{status && !status.reached ? `${status.percent.toFixed(2)}%` : now === undefined && quotesLoading ? <LoadingDots /> : '—'}</dd>
-                    </div>
-                  </dl>
-
-                  <div className="min-w-0 [&>:first-child]:xl:mt-0">
+                  <div className="mt-2 flex items-end justify-between gap-2">
+                    <span className="text-lg font-semibold text-ink font-numeric">
+                      {now !== undefined ? money(now, n.market) : quotesLoading ? <LoadingDots /> : '—'}
+                    </span>
+                    {status && tone && (
+                      <span className={cn('text-xs font-semibold', tone.text)}>
+                        {status.reached ? 'At or below target' : `${status.percent.toFixed(status.percent < 10 ? 1 : 0)}% to fall`}
+                      </span>
+                    )}
+                  </div>
                   {editing?.id === n.id ? (
-              <form onSubmit={saveEdit} className="mt-3 flex flex-wrap items-center gap-2">
+              <form onSubmit={saveEdit} className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
                 {(
                   [
                     ['bought', 'Bought at'],
@@ -446,37 +471,36 @@ export default function Note() {
                 </Button>
               </form>
                   ) : (
-                    <>
-                      {progress !== null && (
-                        <div
-                          className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover"
-                          role="progressbar"
-                          aria-label={`Fall towards the target price of ${n.name}`}
-                          aria-valuenow={Math.round(progress)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                        >
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
-                        </div>
+                    <div className="mt-1 text-[11px] text-muted font-numeric">
+                      {details}
+                      {gain && gain.amount > 0 && (
+                        <span className="font-semibold text-positive">
+                          {' · '}Gain {money(gain.amount, n.market)}
+                          {n.quantity ? '' : ' per share'}
+                        </span>
                       )}
-                      {!n.sellPrice && !details && <p className="mt-2 text-xs text-muted xl:mt-0">Add a sold price to see your gain</p>}
-                      {(n.sellPrice || details) && (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 font-numeric text-xs text-muted">
-                          <span>{[n.sellPrice ? `Sold ${money(n.sellPrice, n.market)}` : '', details].filter(Boolean).join(' · ')}</span>
-                          {!n.sellPrice && <span>Add a sold price to see your gain</span>}
-                          {gain && gain.amount > 0 && (
-                            <span className="font-medium text-positive">
-                              Gain {money(gain.amount, n.market)}
-                              {n.quantity ? '' : ' per share'}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </>
+                      {!n.sellPrice && ' · Add a sold price to see your gain'}
+                    </div>
                   )}
-                  </div>
-                  </div>
-                </Card>
+                </div>
+                <div className="absolute right-1.5 top-1.5 z-10 flex">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${n.name}`}
+                    onClick={() => setEditing({ id: n.id, bought: String(n.boughtPrice ?? ''), sell: String(n.sellPrice ?? ''), buy: String(n.buyPrice), qty: String(n.quantity ?? '') })}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-ink"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${n.name}`}
+                    onClick={() => remove(n)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-ink"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
               </li>
             );
           })}

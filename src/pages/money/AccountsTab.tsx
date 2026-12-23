@@ -25,6 +25,7 @@ import { formatDate, toIsoDate } from '../../utils/date';
 import type { Asset, Liability } from '../../types';
 import { DateInput, inputClasses, RequiredMark } from '../../components/ui';
 import SuggestInput from '../../components/SuggestInput';
+import { useCardReorder } from '../../hooks/useCardReorder';
 
 const inputClass = inputClasses;
 
@@ -41,6 +42,7 @@ type AccountRow = {
   accountType: AccountType;
   balanceAsOf?: string;
   isDefault?: boolean;
+  accountOrder?: number;
 };
 
 interface AccountsTabProps {
@@ -82,6 +84,7 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
       accountType: a.accountType ?? 'bank',
       balanceAsOf: a.balanceAsOf,
       isDefault: a.isDefaultAccount,
+      accountOrder: a.accountOrder,
     }));
 
   const liabilityAccounts: AccountRow[] = liabilities
@@ -98,21 +101,37 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
       accountType: 'credit_card',
       balanceAsOf: l.balanceAsOf,
       isDefault: l.isDefaultAccount,
+      accountOrder: l.accountOrder,
     }));
 
-  // Default account shows first — everyone glances at "my main account" most
-  // often, so it shouldn't be buried wherever it happens to fall in creation
-  // order. Array.prototype.sort is stable, so non-default rows keep their
-  // existing relative order (assets before liabilities, each in the order
-  // they were created) — only the default one moves to the front.
-  const accounts = [...assetAccounts, ...liabilityAccounts].sort(
-    (a, b) => Number(b.isDefault) - Number(a.isDefault)
+  // Once the cards have been arranged by hand, that order wins (accounts added later go last).
+  // Until then the default account shows first and the rest keep creation order (sort is stable).
+  const allRows = [...assetAccounts, ...liabilityAccounts];
+  const arranged = allRows.some((a) => a.accountOrder !== undefined);
+  const last = Number.MAX_SAFE_INTEGER;
+  const accounts = [...allRows].sort((a, b) =>
+    arranged ? (a.accountOrder ?? last) - (b.accountOrder ?? last) : Number(b.isDefault) - Number(a.isDefault)
   );
   // With only one account there's nothing to distinguish it from, so treat
   // it as the default visually without needing anyone to have set the flag.
   const soloDefault = accounts.length === 1 ? accounts[0].id : null;
   const total =
     assetAccounts.reduce((sum, a) => sum + a.value, 0) - liabilityAccounts.reduce((sum, a) => sum + a.value, 0);
+
+  const keyOf = (row: AccountRow) => `${row.kind}-${row.id}`;
+  const saveOrder = (next: string[]) => {
+    if (!user || isViewOnly()) return Promise.resolve();
+    return Promise.all(
+      next.map((key, accountOrder) => {
+        const row = accounts.find((r) => keyOf(r) === key);
+        if (!row || row.accountOrder === accountOrder) return null;
+        const original = (row.kind === 'asset' ? assets : liabilities).find((x) => x.id === row.id);
+        return original ? upsertDoc(user, row.kind === 'asset' ? 'assets' : 'liabilities', { ...original, accountOrder }) : null;
+      })
+    );
+  };
+  const canReorder = accounts.length > 1 && !isViewOnly();
+  const { containerRef, dragKey, armedKey, cardProps } = useCardReorder(accounts.map(keyOf), saveOrder, canReorder);
 
   const handleDelete = async (row: AccountRow) => {
     if (!user) return;
@@ -252,6 +271,7 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
       <div>
         <p className="text-sm text-muted">Net balance</p>
         <p className="text-2xl font-bold text-ink">
@@ -264,19 +284,32 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
           )}
         </p>
       </div>
+        {canReorder && (
+          <p className="text-xs text-muted" aria-live="polite">
+            {armedKey ? 'Now drag the card. Tap elsewhere to cancel.' : 'Long press or double tap a card to move it.'}
+          </p>
+        )}
+      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div ref={containerRef} className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {accounts.map((row) => {
           const Icon = resolveAccountIcon(row.icon, row.accountType);
           const typeLabel = ACCOUNT_TYPES.find((t) => t.key === row.accountType)?.label ?? 'Account';
-          const rowKey = `${row.kind}-${row.id}`;
+          const rowKey = keyOf(row);
           const isDefault = row.isDefault || soloDefault === row.id;
           const isExpanded = expandedKey === rowKey;
           const colour = row.colour || '#334155';
           return (
             <div
               key={rowKey}
-              className="bg-surface rounded-2xl border border-line p-5"
+              {...cardProps(rowKey)}
+              className={`bg-surface rounded-2xl border p-5 transition-shadow ${canReorder ? 'select-none' : ''} ${
+                dragKey === rowKey
+                  ? 'border-brand-500 ring-2 ring-brand-500/30 shadow-2xl cursor-grabbing'
+                  : armedKey === rowKey
+                    ? 'border-brand-500 ring-2 ring-brand-500/40 shadow-lg cursor-grab'
+                    : 'border-line'
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">

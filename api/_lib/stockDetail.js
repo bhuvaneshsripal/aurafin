@@ -40,7 +40,7 @@ const pos = (v) => (typeof v === 'number' && v > 0 ? v : null);
 /** Yahoo tickers to try, best first. */
 export function yahooCandidates(rawSymbol, market, exchange) {
   const base = String(rawSymbol).trim().toUpperCase();
-  if (market === 'US') return [base];
+  if (market === 'US' || base.startsWith('^')) return [base]; // ^NSEI etc. are index tickers
   if (/\.(NS|BO)$/.test(base)) return [base];
   if (/^\d{5,6}$/.test(base)) return [`${base}.BO`];
   return exchange === 'BSE' ? [`${base}.BO`, `${base}.NS`] : [`${base}.NS`, `${base}.BO`];

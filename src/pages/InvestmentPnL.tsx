@@ -6,17 +6,12 @@ import { Link } from 'react-router-dom';
 import {
   TrendingUp,
   TrendingDown,
-  Wallet,
-  PiggyBank,
-  BarChart3,
   Search,
   Download,
   ChevronDown,
   ChevronRight,
   ArrowUpRight,
   ArrowDownRight,
-  Trophy,
-  ThumbsDown,
   FileText,
   Table as TableIcon,
   Loader,
@@ -60,6 +55,10 @@ import { exportToCsv } from '../utils/exportCsv';
 import { exportDomToPdf } from '../utils/exportPdf';
 import { formatDate, toIsoDate } from '../utils/date';
 import Modal from '../components/Modal';
+import PerformanceInsights from '../components/pnl/PerformanceInsights';
+import SoldList from '../components/pnl/SoldList';
+import { card, chip, chipRow } from '../components/pnl/styles';
+import { computePortfolioXirr } from '../utils/portfolioXirr';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import type { Asset } from '../types';
 import { Button, Input, PageHeader, SegmentedControl } from '../components/ui';
@@ -179,47 +178,58 @@ function activityRangeStart(key: (typeof DATE_FILTERS)[number]['key']): number |
 }
 
 // ---------------------------------------------------------------------------
-// Summary card
+// Summary
 // ---------------------------------------------------------------------------
 
-function SummaryCard({
-  label,
-  value,
-  sublabel,
-  tone,
-  percent,
-  tooltip,
-  icon,
-}: {
-  label: string;
-  value: string;
-  sublabel: string;
-  tone: 'neutral' | 'positive' | 'negative';
-  percent?: string;
-  tooltip?: string;
-  icon: React.ReactNode;
-}) {
-  const toneClass = tone === 'positive' ? 'text-positive' : tone === 'negative' ? 'text-negative' : 'text-ink';
+function Metric({ label, value, sub, tone = 'text-ink', tooltip }: { label: string; value: string; sub?: string; tone?: string; tooltip: string }) {
   return (
-    <div className="bg-surface rounded-2xl border border-line p-4 sm:p-5 shadow-xs flex flex-col gap-2 min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-muted flex items-center">
-          {label}
-          <InfoTip text={tooltip ?? sublabel} />
-        </span>
-        <span className="text-faint shrink-0">{icon}</span>
-      </div>
-      {/* Never truncated: long ₹ figures wrap instead of being cut to "₹21,75,…". */}
-      <div className={`font-numeric text-xl sm:text-[22px] leading-7 font-semibold break-words ${toneClass}`}>{value}</div>
-      {percent && <div className="flex items-center gap-2 text-xs">
-        {percent && (
-          <span className={`font-medium flex items-center gap-0.5 ${toneClass}`}>
-            {tone === 'positive' ? <ArrowUpRight size={13} /> : tone === 'negative' ? <ArrowDownRight size={13} /> : null}
-            {percent}
-          </span>
-        )}
-      </div>}
+    <div className={`${card} min-w-0 p-3.5 sm:p-4`}>
+      <p className="flex items-center text-[12.5px] text-muted">
+        {label}
+        <InfoTip text={tooltip} />
+      </p>
+      <p className={`mt-1 font-numeric text-[16px] sm:text-[19px] font-semibold break-words ${tone}`}>{value}</p>
+      {sub && <p className="text-[12px] text-muted">{sub}</p>}
     </div>
+  );
+}
+
+function SummaryPanel({ portfolio, currency, privacy, xirr }: { portfolio: PortfolioPnl; currency: string; privacy: boolean; xirr: ReturnType<typeof computePortfolioXirr> }) {
+  const up = portfolio.totalPnl >= 0;
+  return (
+    <section aria-label="Portfolio summary" className="space-y-2.5">
+      <div className={`${card} p-4 sm:p-6`}>
+        <p className="text-[13px] text-muted">Current value</p>
+        <p className="mt-0.5 font-numeric text-[32px] sm:text-[38px] leading-tight font-semibold tracking-tight text-ink break-words">
+          {fmt(portfolio.currentValue, currency, privacy)}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-numeric font-semibold ${up ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'}`}>
+            {up ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+            {moneyLabel(portfolio.totalPnl, currency, privacy)} ({pctLabel(portfolio.totalReturnPercent)})
+          </span>
+          <span className="text-muted">all-time profit &amp; loss</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <Metric label="Invested" value={fmt(portfolio.totalInvested, currency, privacy)} tooltip="Capital used to purchase your current and historical investments." />
+        <Metric
+          label="Unrealized"
+          value={moneyLabel(portfolio.unrealizedPnl, currency, privacy)}
+          sub={pctLabel(portfolio.unrealizedPnlPercent)}
+          tone={signClass(portfolio.unrealizedPnl)}
+          tooltip="Profit or loss on investments you currently hold, at their current value."
+        />
+        <Metric label="Realized" value={moneyLabel(portfolio.realizedPnl, currency, privacy)} tone={signClass(portfolio.realizedPnl)} tooltip="Profit or loss from investments you have already sold." />
+        <Metric
+          label="XIRR"
+          value={xirr.percent === null ? '—' : pctLabel(xirr.percent)}
+          sub={xirr.percent === null ? 'Needs more dated history' : xirr.excluded ? `a year · ${xirr.excluded} left out` : 'a year'}
+          tone={signClass(xirr.percent ?? undefined)}
+          tooltip="Your yearly return, taking into account when each rupee was put in and taken out."
+        />
+      </div>
+    </section>
   );
 }
 
@@ -366,43 +376,25 @@ function PortfolioPerformanceChart({
   }, [points, mode]);
 
   return (
-    <div className="bg-surface rounded-2xl border border-line p-5 shadow-soft">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h3 className="text-[15px] font-semibold text-ink flex items-center gap-1.5">
-            Portfolio Performance
-            <SharedInfoTip size={14}>
-              {mode === 'value' ? 'Capital deployed over time, from your actual buys & sells' : 'Realized + unrealized P&L over time'}
-            </SharedInfoTip>
-          </h3>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-line p-0.5 bg-slate-50 dark:bg-slate-800">
-            {(['value', 'pnl'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-2.5 py-1 rounded-md text-[12px] font-semibold transition-colors ${
-                  mode === m ? 'bg-surface text-brand-700 dark:text-brand-300 shadow-sm' : 'text-muted'
-                }`}
-              >
-                {m === 'value' ? 'Value' : 'P&L'}
-              </button>
-            ))}
-          </div>
-        </div>
+    <div className={`${card} p-4 sm:p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <h3 className="text-[15px] font-semibold text-ink flex items-center gap-1.5">
+          Performance
+          <SharedInfoTip size={14}>
+            {mode === 'value' ? 'Capital deployed over time, from your actual buys & sells' : 'Realized + unrealized P&L over time'}
+          </SharedInfoTip>
+        </h3>
+        <SegmentedControl<'value' | 'pnl'> value={mode} onChange={setMode} items={[{ key: 'value', label: 'Value' }, { key: 'pnl', label: 'P&L' }]} />
       </div>
 
-      <div className="flex flex-wrap gap-1.5 mb-4">
+      <div className={`${chipRow} mb-3 max-sm:gap-1.5 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-0`} role="group" aria-label="Chart period">
         {CHART_PERIODS.map((p) => (
           <button
             key={p.key}
+            type="button"
             onClick={() => setPeriod(p.key)}
-            className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
-              period === p.key
-                ? 'bg-brand-600 border-brand-600 text-white'
-                : 'border-line text-slate-600 dark:text-slate-300 hover:bg-surface-hover'
-            }`}
+            aria-pressed={period === p.key}
+            className={chip(period === p.key)}
           >
             {p.label}
           </button>
@@ -532,20 +524,20 @@ function SoldRow({
         <div className="flex items-center gap-2.5">
           <AssetBadge asset={h.asset} size={32} />
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold text-ink truncate">{h.asset.name}</p>
+            <p className="max-w-[120px] sm:max-w-[220px] text-[13.5px] font-semibold text-ink truncate">{h.asset.name}</p>
             <p className="text-[11.5px] text-slate-500 dark:text-slate-500">{ASSET_CLASS_LABELS[h.asset.assetClass]}</p>
           </div>
         </div>
       </td>
-      <td className="py-3 pr-3 text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">
+      <td className="py-3 pr-3 hidden md:table-cell text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">
         {hideNumber(h.totalSoldQty.toLocaleString(undefined, { maximumFractionDigits: 4 }))} {h.unitLabel}
       </td>
-      <td className="py-3 pr-3 text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">{fmt(h.totalCostOfSold, currency, privacy)}</td>
-      <td className="py-3 pr-3 text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">{fmt(h.totalSaleProceeds, currency, privacy)}</td>
+      <td className="py-3 pr-3 hidden md:table-cell text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">{fmt(h.totalCostOfSold, currency, privacy)}</td>
+      <td className="py-3 pr-3 hidden md:table-cell text-right font-numeric text-[13px] text-slate-700 dark:text-slate-300">{fmt(h.totalSaleProceeds, currency, privacy)}</td>
       <td className={`py-3 pr-3 text-right font-numeric text-[13px] font-semibold ${signClass(h.realizedPnl)}`}>{moneyLabel(h.realizedPnl, currency, privacy)}</td>
-      <td className={`py-3 pr-3 text-right font-numeric text-[13px] font-semibold ${signClass(h.realizedPnlPercent)}`}>{pctLabel(h.realizedPnlPercent)}</td>
-      <td className="py-3 pr-3 text-right text-[12.5px] text-muted">{formatShortDate(h.buyLots[0]?.date)}</td>
-      <td className="py-3 pl-3 text-[12.5px] text-muted">{formatShortDate(latestSaleDate(h) || undefined)}</td>
+      <td className={`py-3 pr-3 hidden sm:table-cell text-right font-numeric text-[13px] font-semibold ${signClass(h.realizedPnlPercent)}`}>{pctLabel(h.realizedPnlPercent)}</td>
+      <td className="py-3 pr-3 hidden md:table-cell text-right text-[12.5px] text-muted">{formatShortDate(h.buyLots[0]?.date)}</td>
+      <td className="hidden md:table-cell py-3 pl-3 text-[12.5px] text-muted">{formatShortDate(latestSaleDate(h) || undefined)}</td>
       <td className="py-3 pl-1 text-right">
         <button
           type="button"
@@ -575,26 +567,14 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
   privacy: boolean;
   emptyText?: string;
 }) {
-  // Always starts collapsed (plain state — not persisted), so a refresh
-  // brings it back closed.
-  const [open, setOpen] = useState(false);
   return (
-    <div className="bg-surface rounded-2xl border border-line p-5 shadow-soft">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="w-full flex items-center justify-between gap-2"
-      >
-        <span className="flex items-center gap-2">
-          {icon}
-          <h3 className="text-[14px] font-semibold text-ink">{title}</h3>
-        </span>
-        <ChevronDown size={16} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open &&
-        (items.length === 0 ? (
-          <p className="text-[12.5px] text-slate-400 py-3 mt-2">{emptyText}</p>
+    <div className={`${card} min-w-0 p-4 sm:p-5`}>
+      <div className="flex items-center gap-2">
+        {icon}
+        <h3 className="text-[14px] font-semibold text-ink">{title}</h3>
+      </div>
+      {items.length === 0 ? (
+          <p className="text-[12.5px] text-muted py-3 mt-2">{emptyText}</p>
         ) : (
           <div className="space-y-1 mt-3">
             {items.map((h, i) => {
@@ -607,7 +587,7 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
                 a.symbol && MARKET_SELECTABLE_CLASSES.has(a.assetClass)
                   ? `/stock?symbol=${encodeURIComponent(a.symbol)}&market=${market}&name=${encodeURIComponent(a.name)}&ex=${encodeURIComponent(exch)}`
                   : null;
-              const rowClass = 'flex items-center gap-2.5 py-1.5 -mx-2 px-2 rounded-lg';
+              const rowClass = 'flex items-center gap-2.5 py-2 -mx-2 px-2 rounded-lg';
               const Row = quoteTo ? Link : 'div';
               const rowProps = quoteTo ? { to: quoteTo, className: `${rowClass} hover:bg-surface-hover transition-colors`, 'aria-label': `Open ${a.name}` } : { className: rowClass };
               return (
@@ -632,7 +612,7 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
               );
             })}
           </div>
-        ))}
+        )}
       <p className="sr-only">Amounts shown in {currency}, {privacy ? 'masked' : 'visible'}.</p>
     </div>
   );
@@ -646,7 +626,7 @@ function ActivityRow({ entry, currency, privacy }: { entry: ActivityEntry; curre
   const [open, setOpen] = useState(false);
   const isBuy = entry.type === 'buy';
   return (
-    <div className="border-b border-line-soft last:border-0">
+    <div className="mb-2 rounded-xl border border-line bg-surface px-3 last:mb-0">
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 py-3 text-left">
         <span
           className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
@@ -672,7 +652,7 @@ function ActivityRow({ entry, currency, privacy }: { entry: ActivityEntry; curre
         <ChevronDown size={16} className={`text-slate-300 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="pb-3 pl-11 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px]">
+        <div className="border-t border-line-soft py-3 sm:pl-11 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px]">
           <DetailRow label="Type" value={isBuy ? 'Buy' : 'Sell'} />
           <DetailRow label="Symbol" value={entry.asset.symbol || '—'} />
           <DetailRow label="Quantity" value={`${hideNumber(entry.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 }))} ${entry.unitLabel}`} />
@@ -966,7 +946,9 @@ function ExportReportModal({
   portfolio,
   currency,
   activity,
+  onPrinting,
 }: {
+  onPrinting: (on: boolean) => void;
   open: boolean;
   onClose: () => void;
   reportRef: React.RefObject<HTMLDivElement | null>;
@@ -982,12 +964,16 @@ function ExportReportModal({
     setBusy('pdf');
     setError('');
     try {
+      onPrinting(true);
+      // Two frames so React has painted the expanded report before it is captured.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       await exportDomToPdf(reportRef.current, `Investment-PnL-Report-${toIsoDate()}`, 'AuraFin — Investment Profit & Loss Report');
       onClose();
     } catch (err) {
       console.error(err);
       setError('Could not generate the PDF. Please try again.');
     } finally {
+      onPrinting(false);
       setBusy(null);
     }
   };
@@ -1103,9 +1089,8 @@ export default function InvestmentPnL() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedHolding, setSelectedHolding] = useState<HoldingPnl | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [soldExpanded, setSoldExpanded] = useState(false);
-  // Collapsed on every load/refresh (intentionally not persisted).
-  const [activityOpen, setActivityOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useState(false);
   const [pendingDeleteSold, setPendingDeleteSold] = useState<HoldingPnl | null>(null);
   const [movingSoldBack, setMovingSoldBack] = useState(false);
 
@@ -1195,6 +1180,11 @@ export default function InvestmentPnL() {
   );
 
   const hasAnyInvestments = portfolio.holdings.length > 0;
+  // Annualised, money-weighted return — same engine as the Overview page.
+  const xirr = useMemo(
+    () => computePortfolioXirr(portfolio, livePrices, sipValues, goldPricePerGram),
+    [portfolio, livePrices, sipValues, goldPricePerGram]
+  );
 
   const matchesType = (h: HoldingPnl) => {
     if (typeFilter === 'all') return true;
@@ -1263,25 +1253,26 @@ export default function InvestmentPnL() {
     () =>
       [...portfolio.holdings]
         // Only holdings in profit can be "best"; a holding in loss never appears here.
-        .filter((h) => h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent > 0)
+        .filter((h) => h.status !== 'sold' && h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent > 0)
         .sort((a, b) => (b.lifetimeReturnPercent ?? 0) - (a.lifetimeReturnPercent ?? 0))
-        .slice(0, 5),
+        .slice(0, 6),
     [portfolio.holdings]
   );
   const worstPerformers = useMemo(
     () =>
       [...portfolio.holdings]
         // Only holdings in loss can be "worst"; a holding in profit never appears here.
-        .filter((h) => h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent < 0)
+        .filter((h) => h.status !== 'sold' && h.lifetimeReturnPercent !== undefined && h.lifetimeReturnPercent < 0)
         .sort((a, b) => (a.lifetimeReturnPercent ?? 0) - (b.lifetimeReturnPercent ?? 0))
-        .slice(0, 5),
+        .slice(0, 6),
     [portfolio.holdings]
   );
 
+  const activeFilters = [typeFilter, positionFilter, performanceFilter, dateFilter].filter((v) => v !== 'all').length;
   const reportRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full space-y-5">
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2">
@@ -1310,9 +1301,9 @@ export default function InvestmentPnL() {
         <EmptyState />
       ) : (
         <>
-          {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[180px] max-w-xs">
+          {/* Search + filters */}
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1 sm:max-w-sm">
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -1324,15 +1315,16 @@ export default function InvestmentPnL() {
             <Button
               variant="secondary"
               onClick={() => setFiltersOpen((o) => !o)}
+              aria-expanded={filtersOpen}
               className={filtersOpen ? '!border-brand-500 !text-primary-ink !bg-primary-soft' : ''}
               rightIcon={<ChevronDown size={14} className={`transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />}
             >
-              Filters
+              Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
             </Button>
           </div>
 
           {filtersOpen && (
-            <div className="bg-surface rounded-2xl border border-line p-4 space-y-3">
+            <div className={`${card} p-4 grid gap-4 md:grid-cols-2`}>
               <FilterGroup label="Type" options={TYPE_FILTERS} value={typeFilter} onChange={setTypeFilter} />
               <FilterGroup label="Position" options={POSITION_FILTERS} value={positionFilter} onChange={(v) => setPositionFilter(v as any)} />
               <FilterGroup label="Performance" options={PERFORMANCE_FILTERS} value={performanceFilter} onChange={(v) => setPerformanceFilter(v as any)} />
@@ -1341,60 +1333,8 @@ export default function InvestmentPnL() {
           )}
 
           <div ref={reportRef} id="investment-pnl-report" className="space-y-5">
-            {/* Summary cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-              <SummaryCard
-                label="Total Invested"
-                value={fmt(portfolio.totalInvested, activeCurrency, privacyMode)}
-                sublabel="Total money invested"
-                tone="neutral"
-                tooltip="Capital used to purchase your current and historical investments."
-                icon={<Wallet size={16} />}
-              />
-              <SummaryCard
-                label="Current Value"
-                value={fmt(portfolio.currentValue, activeCurrency, privacyMode)}
-                sublabel="Current portfolio value"
-                tone="neutral"
-                tooltip="What everything you still hold is worth today, at the latest prices."
-                icon={<BarChart3 size={16} />}
-              />
-              <SummaryCard
-                label="Unrealized P&L"
-                value={moneyLabel(portfolio.unrealizedPnl, activeCurrency, privacyMode)}
-                sublabel="On current holdings"
-                percent={pctLabel(portfolio.unrealizedPnlPercent)}
-                tone={portfolio.unrealizedPnl >= 0 ? 'positive' : 'negative'}
-                tooltip="Profit or loss on investments you currently hold, based on their current value."
-                icon={portfolio.unrealizedPnl >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-              />
-              <SummaryCard
-                label="Realized P&L"
-                value={moneyLabel(portfolio.realizedPnl, activeCurrency, privacyMode)}
-                sublabel="From sold investments"
-                tone={portfolio.realizedPnl >= 0 ? 'positive' : 'negative'}
-                tooltip="Profit or loss from investments you have already sold."
-                icon={<PiggyBank size={16} />}
-              />
-              <SummaryCard
-                label="Total P&L"
-                value={moneyLabel(portfolio.totalPnl, activeCurrency, privacyMode)}
-                sublabel="Lifetime investment profit"
-                tone={portfolio.totalPnl >= 0 ? 'positive' : 'negative'}
-                tooltip="Combined realized and unrealized profit or loss."
-                icon={portfolio.totalPnl >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-              />
-              <SummaryCard
-                label="Total Return"
-                value={pctLabel(portfolio.totalReturnPercent)}
-                sublabel="Lifetime return"
-                tone={(portfolio.totalReturnPercent ?? 0) >= 0 ? 'positive' : 'negative'}
-                tooltip="Total P&L measured against every rupee you've ever put into an investment, not just what's currently deployed."
-                icon={<Trophy size={16} />}
-              />
-            </div>
+            <SummaryPanel portfolio={portfolio} currency={activeCurrency} privacy={privacyMode} xirr={xirr} />
 
-            {/* Performance chart */}
             <PortfolioPerformanceChart
               holdings={portfolio.holdings}
               currency={activeCurrency}
@@ -1403,122 +1343,88 @@ export default function InvestmentPnL() {
               currentInvested={portfolio.totalInvested}
             />
 
-            {/* P&L Breakdown */}
-            <div className="bg-surface rounded-2xl border border-line p-5 shadow-soft">
-              <h3 className="text-[15px] font-semibold text-ink mb-4">P&amp;L Breakdown</h3>
-              <div className="grid grid-cols-3 gap-4 mb-5">
-                <BreakdownStat label="Unrealized Profit" value={moneyLabel(portfolio.unrealizedPnl, activeCurrency, privacyMode)} tone={signClass(portfolio.unrealizedPnl)} />
-                <BreakdownStat label="Realized Profit" value={moneyLabel(portfolio.realizedPnl, activeCurrency, privacyMode)} tone={signClass(portfolio.realizedPnl)} />
-                <BreakdownStat label="Total Profit" value={moneyLabel(portfolio.totalPnl, activeCurrency, privacyMode)} tone={signClass(portfolio.totalPnl)} />
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-line-soft">
-                <BreakdownStat label="Profitable (sold)" value={String(portfolio.profitableCount)} tone="text-positive" />
-                <BreakdownStat label="Loss-making (sold)" value={String(portfolio.lossMakingCount)} tone="text-negative" />
-                <BreakdownStat label="Completed Positions" value={String(portfolio.completedCount)} tone="text-ink" />
-                <BreakdownStat
-                  label="Win Rate"
-                  value={portfolio.winRatePercent !== undefined ? hideNumber(`${portfolio.winRatePercent.toFixed(1)}%`) : '—'}
-                  tone="text-ink"
-                  tooltip="Calculated only from fully-sold (closed) positions — active holdings aren't counted as a win or loss yet."
-                />
-              </div>
+            <div className="grid md:grid-cols-2 gap-4">
+              <PerformersCard title="Top gainers" icon={<TrendingUp size={16} className="text-positive" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." />
+              <PerformersCard title="Top losers" icon={<TrendingDown size={16} className="text-negative" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in loss." />
             </div>
 
-            {/* Current Holdings */}
-            <Link
-              to="/wealth"
-              className="block bg-surface rounded-2xl border border-line p-5 shadow-soft hover:border-brand-300 dark:hover:border-brand-700 transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-[15px] font-semibold text-ink">Current Holdings</h3>
-                <span className="flex items-center gap-1.5 text-[12px] text-slate-400">
-                  {filteredActive.length} holding{filteredActive.length === 1 ? '' : 's'}
-                  <ChevronRight size={14} />
-                </span>
-              </div>
-            </Link>
-
-            {/* Sold Investments */}
-            <div className="bg-surface rounded-2xl border border-line p-5 shadow-soft">
-              <button onClick={() => setSoldExpanded((o) => !o)} className="w-full flex items-center justify-between mb-1">
-                <h3 className="text-[15px] font-semibold text-ink">Sold Investments</h3>
-                <span className="flex items-center gap-2 text-[12px] text-slate-400">
-                  {filteredSold.length} sold
-                  <ChevronDown size={15} className={`transition-transform ${soldExpanded ? 'rotate-180' : ''}`} />
-                </span>
-              </button>
-              {(soldExpanded || filteredSold.length <= 5) &&
-                (filteredSold.length === 0 ? (
-                  <p className="text-[13px] text-slate-400 py-6 text-center">Nothing sold yet — realized gains and losses will show up here once you sell an investment down to zero.</p>
-                ) : (
-                  <div className="overflow-x-auto mt-2">
-                    <table className="w-full min-w-[760px] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap">
-                      <thead>
-                        <tr className="text-left text-xs font-medium text-slate-400 dark:text-slate-500 border-b border-line-soft">
-                          <th className="py-2 pr-3 font-semibold">Asset</th>
-                          <th className="py-2 pr-3 text-right font-semibold">Qty Sold</th>
-                          <th className="py-2 pr-3 text-right font-semibold">Total Cost</th>
-                          <th className="py-2 pr-3 text-right font-semibold">Sale Value</th>
-                          <th className="py-2 pr-3 text-right font-semibold">Realized P&amp;L</th>
-                          <th className="py-2 pr-3 text-right font-semibold">Return</th>
-                          <th className="py-2 pr-3 font-semibold">Buy Date</th>
-                          <th className="py-2 pr-3 font-semibold">Sell Date</th>
-                          <th className="py-2 pl-1"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredSold.map((h) => (
-                          <SoldRow
-                            key={h.asset.id}
-                            h={h}
-                            currency={h.asset.currency}
-                            privacy={privacyMode}
-                            onOpen={() => setSelectedHolding(h)}
-                            onDelete={() => setPendingDeleteSold(h)}
-                          />
+            <PerformanceInsights
+              holdings={portfolio.holdings}
+              openHoldings={filteredActive}
+              currency={activeCurrency}
+              privacy={privacyMode}
+              onOpen={setSelectedHolding}
+              printing={printing}
+              lists={[
+                {
+                  key: 'sold',
+                  label: 'Sold',
+                  count: filteredSold.length,
+                  content:
+                    filteredSold.length === 0 ? (
+                      <p className="py-8 text-center text-[13px] text-muted">Nothing sold yet — realized gains and losses will show up here.</p>
+                    ) : !printing ? (
+                      <SoldList
+                        items={filteredSold}
+                        currency={activeCurrency}
+                        privacy={privacyMode}
+                        onOpen={setSelectedHolding}
+                        onMoveBack={setPendingDeleteSold}
+                      />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap">
+                          <thead>
+                            <tr className="text-left text-xs text-muted border-b border-line-soft">
+                              <th className="py-2 pr-3 font-medium">Asset</th>
+                              <th className="hidden md:table-cell py-2 pr-3 text-right font-medium">Qty sold</th>
+                              <th className="hidden md:table-cell py-2 pr-3 text-right font-medium">Total cost</th>
+                              <th className="hidden md:table-cell py-2 pr-3 text-right font-medium">Sale value</th>
+                              <th className="py-2 pr-3 text-right font-medium">Realized P&amp;L</th>
+                              <th className="hidden sm:table-cell py-2 pr-3 text-right font-medium">Return</th>
+                              <th className="hidden md:table-cell py-2 pr-3 text-right font-medium">Buy date</th>
+                              <th className="hidden md:table-cell py-2 pl-3 font-medium">Sell date</th>
+                              <th className="py-2 pl-1"></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredSold.map((h) => (
+                              <SoldRow
+                                key={h.asset.id}
+                                h={h}
+                                currency={h.asset.currency}
+                                privacy={privacyMode}
+                                onOpen={() => setSelectedHolding(h)}
+                                onDelete={() => setPendingDeleteSold(h)}
+                              />
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ),
+                },
+                {
+                  key: 'activity',
+                  label: 'Activity',
+                  count: activity.length,
+                  content:
+                    activity.length === 0 ? (
+                      <p className="py-8 text-center text-[13px] text-muted">No transactions in this range.</p>
+                    ) : (
+                      <div>
+                        {activity.slice(0, printing || showAllActivity ? 100 : 10).map((e) => (
+                          <ActivityRow key={e.key} entry={e} currency={activeCurrency} privacy={privacyMode} />
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-              {!soldExpanded && filteredSold.length > 5 && (
-                <button onClick={() => setSoldExpanded(true)} className="text-[12.5px] font-semibold text-positive mt-2">
-                  Show all {filteredSold.length} sold investments →
-                </button>
-              )}
-            </div>
-
-            {/* Best / Worst performers */}
-            <div className="grid md:grid-cols-2 gap-4 items-start">
-              <PerformersCard title="Best Performers" icon={<Trophy size={16} className="text-brand-600" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." />
-              <PerformersCard title="Worst Performers" icon={<ThumbsDown size={16} className="text-red-500" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in loss. 🎉" />
-            </div>
-
-            {/* Investment Activity */}
-            <div className="bg-surface rounded-2xl border border-line p-5 shadow-soft">
-              <button
-                type="button"
-                onClick={() => setActivityOpen((o) => !o)}
-                aria-expanded={activityOpen}
-                className="w-full flex items-center justify-between mb-1"
-              >
-                <h3 className="text-[15px] font-semibold text-ink">Investment Activity</h3>
-                <span className="flex items-center gap-2 text-[12px] text-slate-400">
-                  {activity.length} transaction{activity.length === 1 ? '' : 's'}
-                  <ChevronDown size={15} className={`transition-transform ${activityOpen ? 'rotate-180' : ''}`} />
-                </span>
-              </button>
-              {activityOpen &&
-                (activity.length === 0 ? (
-                  <p className="text-[13px] text-slate-400 py-6 text-center">No transactions in this range.</p>
-                ) : (
-                  <div className="mt-1">
-                    {activity.slice(0, 100).map((e) => (
-                      <ActivityRow key={e.key} entry={e} currency={activeCurrency} privacy={privacyMode} />
-                    ))}
-                  </div>
-                ))}
-            </div>
+                        {!printing && !showAllActivity && activity.length > 10 && (
+                          <button type="button" onClick={() => setShowAllActivity(true)} className={`${chip(false)} mt-3 w-full justify-center`}>
+                            Show more activity
+                          </button>
+                        )}
+                      </div>
+                    ),
+                },
+              ]}
+            />
           </div>
         </>
       )}
@@ -1530,7 +1436,7 @@ export default function InvestmentPnL() {
         onClose={() => setSelectedHolding(null)}
         onDeleteSale={handleDeleteSale}
       />
-      <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} portfolio={portfolio} currency={activeCurrency} activity={activityAll} />
+      <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} portfolio={portfolio} currency={activeCurrency} activity={activityAll} onPrinting={setPrinting} />
       <ConfirmDeleteModal
         open={!!pendingDeleteSold}
         onClose={() => setPendingDeleteSold(null)}
@@ -1546,18 +1452,6 @@ export default function InvestmentPnL() {
         }
         confirmLabel="Move back"
       />
-    </div>
-  );
-}
-
-function BreakdownStat({ label, value, tone, tooltip }: { label: string; value: string; tone: string; tooltip?: string }) {
-  return (
-    <div>
-      <p className="text-[12px] text-muted flex items-center">
-        {label}
-        {tooltip && <InfoTip text={tooltip} />}
-      </p>
-      <p className={`font-numeric text-base sm:text-[18px] font-semibold whitespace-nowrap ${tone}`}>{value}</p>
     </div>
   );
 }
@@ -1581,11 +1475,7 @@ function FilterGroup<T extends string>({
           <button
             key={o.key}
             onClick={() => onChange(o.key)}
-            className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
-              value === o.key
-                ? 'bg-brand-600 border-brand-600 text-white'
-                : 'border-line text-slate-600 dark:text-slate-300 hover:bg-surface-hover'
-            }`}
+            className={chip(value === o.key)}
           >
             {o.label}
           </button>

@@ -12,7 +12,17 @@ import {
   Repeat,
   Zap,
   Info,
+  Plus,
+  Copy,
+  Wallet,
+  PiggyBank,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import Modal from '../../components/Modal';
+import { TransactionForm } from '../../components/QuickAddMenu';
+import { toast } from '../../store/toastStore';
+import { isViewOnly } from '../../utils/viewOnly';
+import { notifyViewOnly } from '../../utils/viewOnlyNotice';
 import {
   ResponsiveContainer,
   Tooltip,
@@ -53,7 +63,6 @@ import Amount from '../../components/Amount';
 import LoadingDots from '../../components/LoadingDots';
 import { chart } from '../../components/ui/chartTheme';
 import { cn } from '../../components/ui/cn';
-import { SegmentedControl } from '../../components/ui/Tabs';
 import ConcentricRings from '../../components/ui/ConcentricRings';
 import type { Transaction, TransactionType } from '../../types';
 
@@ -61,14 +70,58 @@ const COLORS = ['#16a35d', '#3b82f6', '#f5b942', '#f97316', '#8b5cf6', '#ef4444'
 const ORANGE = '#f97316';
 
 const MODE_ITEMS: { key: PeriodMode; label: string }[] = [
-  { key: 'month', label: 'Month' },
-  { key: '3m', label: '3M' },
-  { key: '6m', label: '6M' },
-  { key: '12m', label: '12M' },
-  { key: 'fy', label: 'FY' },
-  { key: 'ytd', label: 'YTD' },
-  { key: 'custom', label: 'Custom' },
+  { key: 'month', label: 'This Month' },
+  { key: '3m', label: 'Last 3 Months' },
+  { key: '6m', label: 'Last 6 Months' },
+  { key: '12m', label: 'Last 12 Months' },
+  { key: 'fy', label: 'Financial Year' },
+  { key: 'ytd', label: 'Year to Date' },
+  { key: 'custom', label: 'Custom Dates' },
 ];
+
+type Section = 'overview' | 'categories' | 'trends' | 'bills';
+const SECTIONS: { key: Section; label: string }[] = [
+  { key: 'overview', label: 'Money Overview' },
+  { key: 'categories', label: 'Spending Categories' },
+  { key: 'trends', label: 'Charts & Trends' },
+  { key: 'bills', label: 'Bills & Big Spends' },
+];
+
+const GOALS = [10, 20, 30, 50];
+const GOAL_KEY = 'aurafin.insights.savingsGoal';
+const readGoal = () => {
+  try {
+    const v = Number(localStorage.getItem(GOAL_KEY));
+    return GOALS.includes(v) ? v : 20;
+  } catch {
+    return 20;
+  }
+};
+
+/** Same filled buttons as the Note and Valuation filters. */
+function Chips<T extends string | number>({ items, value, onChange, label }: { items: { key: T; label: string }[]; value: T; onChange: (k: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex max-w-full items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {items.map((it) => (
+        <button
+          key={it.key}
+          type="button"
+          aria-pressed={value === it.key}
+          onClick={() => onChange(it.key)}
+          className={cn(
+            '!rounded-md inline-flex h-8 shrink-0 items-center border px-3.5 text-xs font-semibold transition-colors',
+            value === it.key ? 'border-transparent bg-brand-600 text-white dark:bg-brand-500' : 'border-line bg-surface text-muted hover:bg-surface-hover',
+          )}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const actionCls =
+  'tap-scale inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-center text-xs leading-tight sm:min-h-10 sm:text-sm [&>svg]:shrink-0 font-semibold text-ink shadow-card transition-colors hover:bg-surface-hover disabled:opacity-40';
 
 function monthLabel(month: string, short = false) {
   const [y, m] = month.split('-').map(Number);
@@ -113,7 +166,7 @@ function groupByCategory(list: Transaction[], type: TransactionType) {
 }
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('bg-surface rounded-2xl border border-line p-4 sm:p-6', className)}>{children}</div>;
+  return <div className={cn('bg-surface rounded-2xl border border-line p-4 shadow-card sm:p-5', className)}>{children}</div>;
 }
 
 function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
@@ -143,6 +196,11 @@ export default function InsightsTab() {
   const [flow, setFlow] = useState<TransactionType>('expense');
   const [drill, setDrill] = useState<string | null>(null);
   const [showAllCats, setShowAllCats] = useState(false);
+
+  const [section, setSection] = useState<Section>('overview');
+  const [goal, setGoal] = useState(readGoal);
+  const [adding, setAdding] = useState<TransactionType | null>(null);
+  const navigate = useNavigate();
 
   const money = (v: number) => maskAmount(v, 'INR', privacyMode);
 
@@ -367,34 +425,86 @@ export default function InsightsTab() {
     await exportToCsv(`insights-${period.start}-to-${period.end}`, rows);
   };
 
+  // Savings goal: the most you can spend and still keep `goal`% of this period's income.
+  const spendLimit = income * (1 - goal / 100);
+  const goalLeft = spendLimit - expense;
+
+  const pickGoal = (g: number) => {
+    setGoal(g);
+    try {
+      localStorage.setItem(GOAL_KEY, String(g));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const addEntry = (type: TransactionType) => (isViewOnly() ? notifyViewOnly('Adding entries') : setAdding(type));
+
+  const copySummary = async () => {
+    const lines = [
+      `Money summary: ${rangeLabel(period.start, period.end)}`,
+      `Income: ${money(income)}`,
+      `Spent: ${money(expense)}`,
+      `Net saved: ${net < 0 ? '−' : ''}${money(Math.abs(net))}`,
+      ...(savingsRate !== undefined ? [`Savings rate: ${hideNumber(`${savingsRate.toFixed(0)}%`)}`] : []),
+      ...highlights.map((h) => `- ${h.text}`),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      toast.success('Summary copied');
+    } catch {
+      toast.error('Could not copy the summary.');
+    }
+  };
+
+  const exportEntries = async () => {
+    await exportToCsv(
+      `entries-${period.start}-to-${period.end}`,
+      [...periodTx]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((t) => ({ Date: formatDate(t.date), Type: t.type, Category: t.category, Amount: t.amount, Note: t.note ?? '' }))
+    );
+  };
+
   const noTransactionsAtAll = dataKnown && transactions.length === 0;
   const periodEmpty = dataKnown && periodTx.length === 0;
 
   return (
     <div className="space-y-4">
+      {/* Main actions */}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        <button type="button" onClick={() => addEntry('expense')} className={cn(actionCls, '!border-transparent !bg-brand-600 !text-white dark:!bg-brand-500')}>
+          <Plus size={16} /> Add New Expense
+        </button>
+        <button type="button" onClick={() => addEntry('income')} className={actionCls}>
+          <Plus size={16} /> Add New Income
+        </button>
+        <button type="button" onClick={() => navigate('/transactions?tab=budget')} className={actionCls}>
+          <Wallet size={16} /> {planned > 0 ? 'Edit My Budget' : 'Set My Budget'}
+        </button>
+        <button type="button" onClick={copySummary} disabled={periodTx.length === 0} className={actionCls}>
+          <Copy size={16} /> Copy Summary
+        </button>
+        <button type="button" onClick={exportSummary} disabled={byCategory.length === 0} className={actionCls}>
+          <Download size={16} /> Download Category Report
+        </button>
+        <button type="button" onClick={exportEntries} disabled={periodTx.length === 0} className={actionCls}>
+          <Download size={16} /> Download All Entries
+        </button>
+      </div>
+
       {/* Period controls */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="max-w-full overflow-x-auto">
-            <SegmentedControl
-              items={MODE_ITEMS}
-              value={mode}
-              onChange={(k) => {
-                setMode(k);
-                setDrill(null);
-                if (k === 'month') setAnchor(thisMonth);
-              }}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={exportSummary}
-            disabled={byCategory.length === 0}
-            className="tap-scale inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-surface-hover disabled:opacity-40"
-          >
-            <Download size={14} /> Export CSV
-          </button>
-        </div>
+        <Chips
+          label="Time period"
+          items={MODE_ITEMS}
+          value={mode}
+          onChange={(k) => {
+            setMode(k);
+            setDrill(null);
+            if (k === 'month') setAnchor(thisMonth);
+          }}
+        />
 
         {single ? (
           <div className="flex items-center justify-center gap-4">
@@ -468,7 +578,7 @@ export default function InsightsTab() {
               <span className="text-muted">Nothing is logged for this period.</span>
               {latestDataMonth && !(single && anchor === latestDataMonth) && (
                 <button type="button" onClick={() => onPickMonth(latestDataMonth)} className="font-medium text-brand-600 hover:underline">
-                  Go to {monthLabel(latestDataMonth)}
+                  Go to latest entries: {monthLabel(latestDataMonth)}
                 </button>
               )}
             </div>
@@ -476,17 +586,17 @@ export default function InsightsTab() {
 
           {/* KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-surface rounded-2xl border border-line p-4">
+            <div className="bg-surface rounded-2xl border border-line p-4 shadow-card">
               <p className="text-sm text-muted">Income</p>
               <p className="text-xl font-bold text-brand-600 dark:text-brand-300">{dataKnown ? <Amount value={income} /> : <LoadingDots />}</p>
               <Delta pct={pctChange(income, prevIncome)} label={cmpLabel} />
             </div>
-            <div className="bg-surface rounded-2xl border border-line p-4">
+            <div className="bg-surface rounded-2xl border border-line p-4 shadow-card">
               <p className="text-sm text-muted">Spent</p>
               <p className="text-xl font-bold text-orange-500">{dataKnown ? <Amount value={expense} /> : <LoadingDots />}</p>
               <Delta pct={pctChange(expense, prevExpense)} goodWhenDown label={cmpLabel} />
             </div>
-            <div className="bg-surface rounded-2xl border border-line p-4">
+            <div className="bg-surface rounded-2xl border border-line p-4 shadow-card">
               <p className="text-sm text-muted">Net saved</p>
               <p className={cn('text-xl font-bold', net >= 0 ? 'text-ink' : 'text-negative')}>
                 {dataKnown ? (
@@ -510,7 +620,7 @@ export default function InsightsTab() {
                 </p>
               )}
             </div>
-            <div className="bg-surface rounded-2xl border border-line p-4">
+            <div className="bg-surface rounded-2xl border border-line p-4 shadow-card">
               <p className="text-sm text-muted">Budget</p>
               <p className="text-xl font-bold text-ink">{planned > 0 ? <Amount value={planned} /> : '—'}</p>
               {budgetUsedPct !== undefined ? (
@@ -540,8 +650,39 @@ export default function InsightsTab() {
             </div>
           </div>
 
+          <div className="border-t border-line-soft pt-4">
+            <Chips label="Section" items={SECTIONS} value={section} onChange={setSection} />
+          </div>
+
+          {section === 'overview' && (
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 font-semibold text-ink">
+                  <PiggyBank size={16} className="text-brand-600" /> My savings goal
+                </h2>
+                <Chips label="Savings goal" items={GOALS.map((g) => ({ key: g, label: `Save ${g}%` }))} value={goal} onChange={pickGoal} />
+              </div>
+              {income <= 0 ? (
+                <p className="mt-3 text-sm text-muted">Add your income for this period to see how much you can spend.</p>
+              ) : (
+                <>
+                  <p className={cn('mt-3 text-lg font-semibold font-numeric', goalLeft >= 0 ? 'text-positive' : 'text-negative')}>
+                    {goalLeft >= 0 ? `You can still spend ${money(goalLeft)}` : `You are ${money(-goalLeft)} over your limit`}
+                  </p>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-hover">
+                    <div className={cn('h-full rounded-full', goalLeft >= 0 ? 'bg-brand-600' : 'bg-negative')} style={{ width: `${Math.min(100, (expense / spendLimit) * 100)}%` }} />
+                  </div>
+                  <p className="mt-2 text-xs text-muted font-numeric">
+                    Spent {money(expense)} of a {money(spendLimit)} limit · keeps {money(income - spendLimit)} saved
+                    {single && period.partial && daysLeft > 0 && goalLeft > 0 ? ` · about ${money(goalLeft / daysLeft)} a day` : ''}
+                  </p>
+                </>
+              )}
+            </Card>
+          )}
+
           {/* Pace & forecast */}
-          {hasSpending && (
+          {section === 'overview' && hasSpending && (
             <Card>
               <h2 className="font-semibold text-ink mb-3">Pace &amp; forecast</h2>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -569,7 +710,7 @@ export default function InsightsTab() {
           )}
 
           {/* Highlights */}
-          {highlights.length > 0 && (
+          {section === 'overview' && highlights.length > 0 && (
             <Card className="sm:p-5">
               <h2 className="font-semibold text-ink mb-3 flex items-center gap-2">
                 <Sparkles size={16} className="text-brand-600" /> Highlights
@@ -592,7 +733,7 @@ export default function InsightsTab() {
           )}
 
           {/* Money health */}
-          {(savingsRate !== undefined || budgetedMonths.length > 0 || income > 0) && (
+          {section === 'overview' && (savingsRate !== undefined || budgetedMonths.length > 0) && (
             <Card>
               <h2 className="font-semibold text-ink mb-3">Money health</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -625,6 +766,7 @@ export default function InsightsTab() {
           )}
 
           {/* Cash-flow trend */}
+          {section === 'trends' && (
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h2 className="font-semibold text-ink">Income vs spending · {trend.length} months</h2>
@@ -660,8 +802,10 @@ export default function InsightsTab() {
             )}
             <p className="text-xs text-muted mt-2">Tap a month to open it.</p>
           </Card>
+          )}
 
           {/* Category breakdown */}
+          {section === 'categories' && (
           <Card>
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-semibold text-ink">{flow === 'expense' ? 'Spending' : 'Income'} by category</h2>
@@ -673,7 +817,7 @@ export default function InsightsTab() {
                     onClick={() => { setFlow(k); setDrill(null); setShowAllCats(false); }}
                     className={cn('px-3 py-1 text-xs font-medium rounded-md transition-colors', flow === k ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
                   >
-                    {k === 'expense' ? 'Spending' : 'Income'}
+                    {k === 'expense' ? 'Show Spending' : 'Show Income'}
                   </button>
                 ))}
               </div>
@@ -737,7 +881,7 @@ export default function InsightsTab() {
                   })}
                   {byCategory.length > 8 && (
                     <button type="button" onClick={() => setShowAllCats((v) => !v)} className="px-2 py-1 text-xs font-medium text-brand-600 hover:underline">
-                      {showAllCats ? 'Show fewer' : `Show all ${byCategory.length} categories`}
+                      {showAllCats ? 'Show fewer categories' : `Show all ${byCategory.length} categories`}
                     </button>
                   )}
                 </div>
@@ -770,9 +914,10 @@ export default function InsightsTab() {
               </div>
             )}
           </Card>
+          )}
 
           {/* What changed */}
-          {(movers.up.length > 0 || movers.down.length > 0) && (
+          {section === 'categories' && (movers.up.length > 0 || movers.down.length > 0) && (
             <Card>
               <h2 className="font-semibold text-ink mb-1">What changed</h2>
               <p className="text-xs text-muted mb-3">Biggest spending shifts compared with {cmpLabel}.</p>
@@ -784,7 +929,7 @@ export default function InsightsTab() {
           )}
 
           {/* Daily spending (single month) */}
-          {single && hasSpending && (
+          {section === 'trends' && single && hasSpending && (
             <Card>
               <h2 className="font-semibold text-ink mb-3">Daily spending</h2>
               <div className="h-40">
@@ -828,7 +973,7 @@ export default function InsightsTab() {
           )}
 
           {/* Weekday pattern */}
-          {hasSpending && period.elapsed >= 7 && (
+          {section === 'trends' && hasSpending && period.elapsed >= 7 && (
             <Card>
               <h2 className="font-semibold text-ink mb-1">When you spend</h2>
               <p className="text-xs text-muted mb-3">
@@ -850,7 +995,7 @@ export default function InsightsTab() {
           )}
 
           {/* Recurring */}
-          {recurring.length > 0 && (
+          {section === 'bills' && recurring.length > 0 && (
             <Card>
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                 <h2 className="font-semibold text-ink flex items-center gap-2">
@@ -882,7 +1027,7 @@ export default function InsightsTab() {
           )}
 
           {/* Unusual spending */}
-          {unusual.length > 0 && (
+          {section === 'bills' && unusual.length > 0 && (
             <Card>
               <h2 className="font-semibold text-ink mb-3 flex items-center gap-2">
                 <Zap size={16} className="text-amber-500" /> Unusual spending
@@ -904,7 +1049,7 @@ export default function InsightsTab() {
           )}
 
           {/* Largest expenses */}
-          {topExpenses.length > 0 && (
+          {section === 'bills' && topExpenses.length > 0 && (
             <Card>
               <h2 className="font-semibold text-ink mb-3">Largest expenses</h2>
               <ul className="divide-y divide-line-soft">
@@ -925,8 +1070,18 @@ export default function InsightsTab() {
               </ul>
             </Card>
           )}
+
+          {section === 'bills' && recurring.length === 0 && unusual.length === 0 && topExpenses.length === 0 && (
+            <Card>
+              <p className="text-sm text-muted">No bills or big spends to show yet. Add a few expenses to see them here.</p>
+            </Card>
+          )}
         </>
       )}
+
+      <Modal open={adding !== null} onClose={() => setAdding(null)} title={adding === 'income' ? 'Add Income' : 'Add Expense'}>
+        {adding && <TransactionForm type={adding} onDone={() => setAdding(null)} />}
+      </Modal>
     </div>
   );
 }

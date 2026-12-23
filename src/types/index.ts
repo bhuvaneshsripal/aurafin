@@ -427,6 +427,8 @@ export interface Asset {
   balanceAsOf?: string;
   /** Marks this as the account/card shown as "Default" on the Accounts tab. */
   isDefaultAccount?: boolean;
+  /** Position of the card on the Accounts tab, set by dragging it (0 = first). */
+  accountOrder?: number;
   /** Which household profile (see HouseholdProfile) this asset belongs to.
    *  Undefined means it isn't assigned to any specific member yet. */
   profileId?: string;
@@ -504,6 +506,8 @@ export interface Liability {
   balanceAsOf?: string;
   /** Marks this as the account/card shown as "Default" on the Accounts tab. */
   isDefaultAccount?: boolean;
+  /** Position of the card on the Accounts tab, set by dragging it (0 = first). */
+  accountOrder?: number;
   /** Which household profile this liability belongs to. */
   profileId?: string;
   /** True = the user chose to keep this in the common (All profiles) view only, so it is never claimed by a member. */
