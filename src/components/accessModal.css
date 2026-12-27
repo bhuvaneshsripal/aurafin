@@ -1,0 +1,95 @@
+/* Access password and Request access popups. Follows the app's light / dark theme. */
+.access-ui .lf { --lf-focus: var(--color-brand-600); }
+.access-ui .lf-input {
+  border-radius: 0.75em;
+  padding: 0.9em 1em;
+}
+.access-ui .lf-input.has-eye { padding-right: 2.9em; }
+.access-ui .lf-label { left: 0.75em; }
+.access-ui textarea.lf-input { display: block; resize: none; }
+.access-ui .login-btn {
+  border-radius: 0.75em;
+  padding-top: 0.8em;
+  padding-bottom: 0.8em;
+}
+.access-ui .access-foot {
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.9em;
+  text-align: center;
+  font-size: 0.875em;
+  color: var(--color-muted);
+}
+
+/* Icon inside a field. The label starts beside the icon and moves to the border when typing. */
+.access-ui .access-field { position: relative; }
+.access-ui .access-icon {
+  position: absolute;
+  left: 0.95em;
+  top: 1.05em;
+  color: var(--color-muted);
+  pointer-events: none;
+  transition: color 0.15s;
+}
+.access-ui .access-field:focus-within .access-icon { color: var(--color-brand-600); }
+.access-ui .has-icon .lf-input { padding-left: 2.75em; }
+.access-ui .has-icon .lf-label { left: 2.5em; }
+.access-ui .has-icon .lf-input:focus ~ .lf-label,
+.access-ui .has-icon .lf-input:not(:placeholder-shown) ~ .lf-label,
+.access-ui .has-icon .lf-input:-webkit-autofill ~ .lf-label { left: 0.75em; }
+
+/* Quick reasons */
+.access-ui .access-chips { display: flex; flex-wrap: wrap; gap: 0.45em; margin-bottom: 0.9em; }
+.access-ui .access-chips > span { width: 100%; font-size: 0.875em; color: var(--color-muted); }
+.access-ui .access-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.4em 0.8em;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: 0.8125em;
+  color: var(--color-ink);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.access-ui .access-chip[aria-pressed='true'] {
+  border-color: var(--color-brand-600);
+  background: color-mix(in srgb, var(--color-brand-600) 14%, transparent);
+}
+.access-ui .access-count { margin-top: 0.3em; text-align: right; font-size: 0.75em; color: var(--color-muted); }
+
+/* "You already asked" note */
+.access-ui .access-note {
+  display: flex;
+  gap: 0.6em;
+  margin-bottom: 1em;
+  padding: 0.75em 0.9em;
+  border-radius: 0.75em;
+  background: color-mix(in srgb, var(--color-brand-600) 12%, transparent);
+  font-size: 0.8125em;
+  color: var(--color-ink);
+}
+.access-ui .access-note svg { flex: none; color: var(--color-brand-600); }
+
+/* Success screen */
+.access-ui .access-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 999px;
+  background: var(--color-brand-600);
+  color: #fff;
+  animation: access-pop 0.4s ease-out;
+}
+.access-ui .access-steps {
+  list-style: decimal;
+  margin: 0.9em 0 1.1em;
+  padding-left: 1.4em;
+  text-align: left;
+  font-size: 0.875em;
+  line-height: 1.55;
+  color: var(--color-muted);
+}
+@keyframes access-pop { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .access-ui .access-tick { animation: none; } }
