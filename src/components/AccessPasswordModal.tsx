@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import Modal from './Modal';
+import RequestAccessForm from './RequestAccessForm';
 import { checkAccessPassword } from '../config/accessGate';
 import { CONTACT_URL, openContactLink, openSupportMail } from '../config/support';
 
@@ -20,6 +21,8 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
   const [value, setValue] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
+  // True while the "I don't have the password" form is showing.
+  const [requesting, setRequesting] = useState(false);
 
   // Start clean every time the dialog is opened.
   useEffect(() => {
@@ -27,6 +30,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
       setValue('');
       setShow(false);
       setError('');
+      setRequesting(false);
     }
   }, [open]);
 
@@ -43,9 +47,12 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Enter password" dark>
+    <Modal open={open} onClose={onClose} title={requesting ? 'Request access' : 'Enter password'} closeOnBackdrop={!requesting} dark>
+      {requesting ? (
+        <RequestAccessForm onBack={() => setRequesting(false)} />
+      ) : (
       <div className="login-modal-body">
-        <p className="text-ink-2 text-[0.875em] mb-[1em]">{contactOnly ? 'Sign-up needs an access password. Enter it below, or tap Contact us to get access.' : 'Enter the access password to continue.'}</p>
+        <p className="text-ink-2 text-[0.875em] mb-[1em]">{contactOnly ? 'Sign-up needs an access password. Enter it below, or request access.' : 'Enter the access password to continue.'}</p>
         <form
           className="login-fields"
           onSubmit={(e) => {
@@ -93,6 +100,12 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
           >
             Continue
           </button>
+          <p className="text-center text-[0.875em] text-muted">
+            Don’t have the password?{' '}
+            <button type="button" onClick={() => setRequesting(true)} className="text-primary-ink hover:underline font-medium">
+              Request access
+            </button>
+          </p>
           {contactOnly && (
             <p className="text-center text-xs text-muted mt-1">
               <button
@@ -114,6 +127,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
           )}
         </form>
       </div>
+      )}
     </Modal>
   );
 }

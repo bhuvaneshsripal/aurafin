@@ -37,14 +37,14 @@ const SUPPORT_EMAIL = 'aurafinsupport@gmail.com';
 // Pulls just the address out of "Name <a@b.com>" or "a@b.com".
 const addressOf = (v) => (String(v).match(/<([^>]+)>/)?.[1] ?? String(v)).trim();
 
-export async function sendMail({ to, subject, html, text }) {
+export async function sendMail({ to, subject, html, text, replyTo }) {
   const user = clean(process.env.SMTP_USER);
   const address = addressOf(clean(process.env.MAIL_FROM) || user);
   await getTransport().sendMail({
     // Inbox shows "Aurafin" as the sender name.
     from: { name: 'Aurafin', address },
-    // Replies go to the support inbox.
-    replyTo: { name: 'Aurafin', address: SUPPORT_EMAIL },
+    // Replies go to the support inbox, unless the caller names someone else.
+    replyTo: replyTo || { name: 'Aurafin', address: SUPPORT_EMAIL },
     to,
     subject,
     html,
