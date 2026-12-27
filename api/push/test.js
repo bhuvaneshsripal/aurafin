@@ -12,6 +12,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getApp } from 'firebase-admin/app';
 import { runWeeklyDigest } from '../_lib/digest.js';
 import { mailConfigured, sendMail } from '../_lib/mail.js';
+import { accessRequest } from '../_lib/accessRequest.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 // POST /api/push/test?resubscribe=1 is called by the service worker (public/notification-sw.js,
@@ -192,6 +193,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (req.query?.resubscribe) return resubscribe(req, res);
+  if (req.query?.access) return accessRequest(req, res);
   if (req.query?.pinreset) return resetFlow(req, res, RESET_KINDS.pin);
   if (req.query?.pwreset) return resetFlow(req, res, RESET_KINDS.password);
 

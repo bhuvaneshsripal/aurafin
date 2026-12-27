@@ -583,21 +583,35 @@ function SoldRow({
 // Best / Worst performers
 // ---------------------------------------------------------------------------
 
-function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'Not enough data yet.' }: {
+function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'Not enough data yet.', printing = false }: {
   title: string;
   icon: React.ReactNode;
   items: HoldingPnl[];
   currency: string;
   privacy: boolean;
   emptyText?: string;
+  /** While the PDF is being made the list shows even if the card is closed. */
+  printing?: boolean;
 }) {
+  // Starts expanded; each card opens and closes on its own.
+  const [open, setOpen] = useState(true);
+  const shown = open || printing;
   return (
-    <div className={`${card} min-w-0 p-4 sm:p-5`}>
-      <div className="flex items-center gap-2">
-        {icon}
-        <h3 className="text-[14px] font-semibold text-ink">{title}</h3>
-      </div>
-      {items.length === 0 ? (
+    // A collapsed card shrinks to its header instead of stretching to the height of the one beside it.
+    <div className={`${card} min-w-0 p-4 sm:p-5${shown ? '' : ' self-start'}`}>
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex w-full items-center gap-2 text-left text-[14px] font-semibold text-ink"
+        >
+          {icon}
+          <span className="min-w-0 flex-1">{title}</span>
+          <ChevronDown size={18} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      {!shown ? null : items.length === 0 ? (
           <p className="text-[12.5px] text-muted py-3 mt-2">{emptyText}</p>
         ) : (
           <div className="space-y-1 mt-3">
@@ -1369,8 +1383,8 @@ export default function InvestmentPnL() {
             />
 
             <div className="grid md:grid-cols-2 gap-4">
-              <PerformersCard title="Top gainers" icon={<TrendingUp size={16} className="text-positive" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." />
-              <PerformersCard title="Top losers" icon={<TrendingDown size={16} className="text-negative" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in loss." />
+              <PerformersCard title="Top gainers" icon={<TrendingUp size={16} className="text-positive" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." printing={printing} />
+              <PerformersCard title="Top losers" icon={<TrendingDown size={16} className="text-negative" />} items={worstPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in loss." printing={printing} />
             </div>
 
             <PerformanceInsights

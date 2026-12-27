@@ -35,14 +35,14 @@ export default function RequestAccessForm({ onBack }: { onBack: () => void }) {
 
     setBusy(true);
     try {
-      const res = await fetch('/api/access/request', {
+      const res = await fetch('/api/push/test?access=1', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, email, phone, purpose: values.purpose.trim(), website }),
       });
       const data = await res.json().catch(() => null);
       if (data?.ok) setSent(true);
-      else setFailed(data?.error ?? 'Could not send your request. Please try again.');
+      else setFailed(data?.error ?? `Could not send your request. Please try again. (error ${res.status})`);
     } catch {
       setFailed('No connection. Please check your internet and try again.');
     } finally {
