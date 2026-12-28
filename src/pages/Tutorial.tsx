@@ -477,7 +477,7 @@ const guides: Guide[] = [
       { title: 'Search', text: 'Search Aurafin for a stock, fund or one of your own assets. Press Ctrl+K from anywhere, and again to close it. Recent searches follow your account to your other devices.' },
       { title: 'Add (+)', text: 'The green + opens the quick-add menu so you can log something without leaving the page you are on. Shortcut for a new asset: Ctrl+A.' },
       { title: 'Eye', text: 'Hides or shows every amount in the app. Press Ctrl+M to switch it fast. Hidden amounts show as dots.' },
-      { title: 'Bell', text: 'Your notifications: price alerts, market summaries and budget alerts. Alt+N opens and closes it.' },
+      { title: 'Bell', text: 'Your notifications: price alerts and market summaries. Alt+N opens and closes it.' },
       { title: 'Quick-add choices', text: 'Expense, Income, Transfer, Asset, Liability and Snapshot. Snapshot saves today\'s net worth so your history chart has a point for today.' },
     ],
     advanced: [
@@ -633,9 +633,9 @@ const guides: Guide[] = [
     notes: [
       { title: 'Four tabs', text: 'Transactions (all income and expenses), Budget (plan the month, then watch how it goes), Accounts (bank, card, cash and wallet) and Insights (see where your money goes).' },
       { title: 'Transaction list', text: 'Green is income, red is spending. Each line shows which account it belongs to. Filter by Month, 3M, 6M, FY, All or a Custom range, and by category.' },
-      { title: 'Add', text: 'Log an expense, income or transfer. You can also use the green + in the top bar. Transactions can be exported to CSV.' },
+      { title: 'Add', text: 'Log an expense, income or transfer. You can also use the green + in the top bar. Transactions can be exported to Excel.' },
     ],
-    advanced: ['Set up accounts first so each transaction can be assigned to one.', 'Budget alerts can notify you in the app. Turn them on in Settings under Notifications.', 'Your monthly income and expenses feed the Income & expenses section on Overview and the Essentials health score.'],
+    advanced: ['Set up accounts first so each transaction can be assigned to one.', 'Your monthly income and expenses feed the Income & expenses section on Overview and the Essentials health score.'],
   },
   {
     id: 'essentials', group: GROUPS[2], title: 'Essentials', icon: <Target size={16} />, path: '/essentials',
@@ -758,10 +758,10 @@ const guides: Guide[] = [
   },
   {
     id: 'notifications', group: GROUPS[4], title: 'Notifications and alerts', icon: <Bell size={16} />,
-    summary: 'Price alerts, market summaries and budget alerts, in the bell and as phone pop-ups.',
+    summary: 'Price alerts and market summaries, in the bell and as phone pop-ups.',
     notes: [
       { title: 'Bell', text: 'A dot means something new. Open it to read your alerts. Use the ⋯ menu inside to send a test alert or Clear all (with undo).' },
-      { title: 'Alerts', text: 'Watchlist price alerts, daily market summaries, index and holding moves, and budget alerts all land here.' },
+      { title: 'Alerts', text: 'Watchlist price alerts, daily market summaries, and index and holding moves all land here.' },
       { title: 'Pop-ups', text: 'Turn on pop-up notifications to be told even when Aurafin is closed. If your browser blocks them, allow them in the browser\'s site settings.' },
       { title: 'Advanced notifications', text: 'In Settings under Notifications, choose Pre-market (9:00 AM), Market open (9:15 AM) and Market close (3:30 PM) summaries, index moves, holding move thresholds, and quiet hours (IST).' },
     ],

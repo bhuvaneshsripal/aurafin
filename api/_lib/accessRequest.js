@@ -1,6 +1,6 @@
 // "I don't have the password" form (Get Started / Try demo).
 //
-//   POST /api/push/test?access=1   { name, email, phone?, purpose?, website? }
+//   POST /api/push/test?access=1   { name, email, phone, reasons, purpose, website? }
 //
 // Served through api/push/test.js because Vercel's free plan allows only 12 serverless functions.
 //
@@ -48,6 +48,8 @@ export async function accessRequest(req, res) {
   if (!name) return res.status(400).json({ ok: false, error: 'Enter your name.' });
   // One plain address only, so Reply can never go to a list of people.
   if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) return res.status(400).json({ ok: false, error: 'Enter a valid email.' });
+  if (!/^\+?[\d\s()-]{7,20}$/.test(phone) || phone.replace(/\D/g, '').length < 7) return res.status(400).json({ ok: false, error: 'Enter a valid phone number.' });
+  if (!Array.isArray(body.reasons) || !body.reasons.length) return res.status(400).json({ ok: false, error: 'Pick why you need it.' });
   if (!mailConfigured()) return res.status(503).json({ ok: false, error: 'Requests cannot be sent right now.' });
 
   const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || 'unknown';
@@ -56,8 +58,8 @@ export async function accessRequest(req, res) {
   const rows = [
     ['Name', name],
     ['Email', email],
-    ['Phone', phone || 'Not given'],
-    ['Purpose', purpose || 'Not given'],
+    ['Phone', phone],
+    ['Purpose', purpose],
     ['Sent', `${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`],
   ];
 

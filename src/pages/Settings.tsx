@@ -1,4 +1,5 @@
 import LoadingDots from '../components/LoadingDots';
+import { openContactLink, openSupportMail } from '../config/support';
 import { useState, useEffect, useRef, Suspense, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -972,17 +973,12 @@ function Toggle({
 
 type NotificationChannel = { key: NotificationChannelKey; label: string; icon: typeof Mail };
 
-// Weekly digest and budget alerts are the only notification types the
-// free plan sends — no subscription/recurring-payment reminders since
+// The weekly digest is the only notification type listed here — no subscription/recurring-payment reminders since
 // this app has no billing to remind anyone about.
 const NOTIFICATION_ROWS: { title: string; channels: NotificationChannel[] }[] = [
   {
     title: 'Weekly portfolio digest',
     channels: [{ key: 'weeklyDigestEmail', label: 'Email', icon: Mail }],
-  },
-  {
-    title: 'Budget alerts',
-    channels: [{ key: 'budgetAlertsInApp', label: 'In-app', icon: Bell }],
   },
 ];
 
@@ -1035,22 +1031,57 @@ function ClosedAppAlertsCard() {
     message = 'Registered.';
   }
 
+  const blocked = !!blocker || permission === 'denied';
+  const allowed = !blocked && (permission === 'granted' || enabledNow);
+  const delivered = !enableError && !blocker && (result ? result.sent > 0 : enabledNow);
+  const status = blocked
+    ? { label: 'Blocked', pill: 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', dot: 'bg-amber-500' }
+    : allowed
+      ? { label: 'Allowed', pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200', dot: 'bg-emerald-500' }
+      : { label: 'Off', pill: 'bg-surface-hover text-muted', dot: 'bg-slate-400' };
+  const NoteIcon = delivered ? Check : AlertTriangle;
+
   return (
     <Card>
-      <h2 className="text-sm font-semibold text-ink mb-1">Alerts when the app is closed</h2>
-      <p className="text-xs text-muted mb-4">
-        {permission === 'granted' ? 'Notifications are allowed on this device.' : 'Tap the button to allow notifications on this phone.'}
-      </p>
+      <div className="flex items-start gap-3">
+        <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
+          <Bell size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="text-sm font-semibold text-ink">Alerts when the app is closed</h2>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.pill}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
+              {status.label}
+            </span>
+          </div>
+          <p className="text-xs text-muted mt-1">
+            {permission === 'granted' ? 'Notifications are allowed on this device.' : 'Tap the button to allow notifications on this phone.'}
+          </p>
+        </div>
+      </div>
       <button
         type="button"
         onClick={run}
         disabled={busy || !uid}
-        className="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 h-10 text-sm font-medium text-ink disabled:opacity-60"
+        className="btn-press mt-4 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 px-5 h-11 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-60"
       >
-        <Bell size={14} />
+        <Bell size={15} />
         {busy ? 'Working…' : permission === 'granted' ? 'Register this phone & send a test' : 'Turn on notifications'}
       </button>
-      {message && <p className="text-xs text-muted mt-3">{message}</p>}
+      {message && (
+        <div
+          role="status"
+          className={`mt-3 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed ${
+            delivered
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-900/20 dark:text-emerald-200'
+              : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-900/20 dark:text-amber-200'
+          }`}
+        >
+          <NoteIcon size={15} className="shrink-0 mt-px" />
+          <span className="min-w-0 break-words">{message}</span>
+        </div>
+      )}
     </Card>
   );
 }
@@ -1067,7 +1098,6 @@ function NotificationsCard() {
     'Weekly portfolio digest': email
       ? `Every Saturday at 10:00 AM IST to ${email}: portfolio value, week's gainers and losers, allocation.`
       : 'Every Saturday at 10:00 AM IST, sent to your account email.',
-    'Budget alerts': 'A bell notification when a category reaches 80% and again at 100% of its monthly budget.',
   };
 
   const sendNow = async () => {
@@ -1114,10 +1144,10 @@ function NotificationsCard() {
             type="button"
             onClick={sendNow}
             disabled={digestBusy}
-            className="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 h-10 text-sm font-medium text-ink disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 dark:text-brand-300 hover:underline disabled:opacity-60"
           >
             <Mail size={14} />
-            {digestBusy ? 'Sending…' : 'Email me this week\u2019s digest now'}
+            {digestBusy ? 'Sending…' : 'Send digest now'}
           </button>
           {digestMsg && <p className={`text-xs mt-3 ${digestMsg.ok ? 'text-muted' : 'text-red-500'}`}>{digestMsg.text}</p>}
         </div>
@@ -1780,49 +1810,6 @@ function ProfilesTab() {
           </div>
         )}
 
-        {commonCount > 0 && (
-          <div className="mb-4 rounded-xl border border-line bg-surface-muted px-4 py-3">
-            <div className="flex items-start gap-2">
-              <Users size={15} className="mt-0.5 shrink-0 text-slate-600" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-ink-2">
-                  <span className="font-semibold text-ink">Common data ({commonCount}).</span> These items stay in "All profiles" only and are never moved to a member by "Claim this data".
-                </p>
-                <div className="mt-1.5 flex items-center gap-3">
-                  <button type="button" onClick={() => setShowCommon((v) => !v)} className="text-xs font-semibold text-ink underline underline-offset-2">
-                    {showCommon ? 'Hide items' : 'Show which items'}
-                  </button>
-                  <button type="button" disabled={commonBusy} onClick={() => void handleCommonAll(false)} className="text-xs font-semibold text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50">
-                    Undo all
-                  </button>
-                </div>
-                {showCommon && (
-                  <div className="mt-3 space-y-3">
-                    {commonGroups.map((g) => (
-                      <div key={g.label}>
-                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g.label} ({g.rows.length})</p>
-                        <ul className="divide-y divide-line-soft rounded-lg bg-surface">
-                          {g.rows.map((r) => (
-                            <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-ink">
-                              <span className="truncate">{r.title}</span>
-                              <span className="flex shrink-0 items-center gap-2">
-                                {r.detail && <span className="tabular-nums text-muted">{r.detail}</span>}
-                                <button type="button" disabled={commonBusy} onClick={() => void handleCommon(g.col, [r.key], false)} className="rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold hover:bg-surface-muted disabled:opacity-50">
-                                  Undo
-                                </button>
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
         <Reorder.Group as="div" axis="y" values={viewIds} onReorder={onReorder} className="space-y-2.5 mb-5">
           {viewIds.map((vid) => {
             const p = vid === 'ALL' ? null : profiles.find((x) => x.id === vid);
@@ -1977,6 +1964,49 @@ function ProfilesTab() {
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 You've reached the {maxProfiles}-profile limit for a single account.
               </p>
+            </div>
+          </div>
+        )}
+
+        {commonCount > 0 && (
+          <div className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3">
+            <div className="flex items-start gap-2">
+              <Users size={15} className="mt-0.5 shrink-0 text-slate-600" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-ink-2">
+                  <span className="font-semibold text-ink">Common data ({commonCount}).</span> These items stay in "All profiles" only and are never moved to a member by "Claim this data".
+                </p>
+                <div className="mt-1.5 flex items-center gap-3">
+                  <button type="button" onClick={() => setShowCommon((v) => !v)} className="text-xs font-semibold text-ink underline underline-offset-2">
+                    {showCommon ? 'Hide items' : 'Show which items'}
+                  </button>
+                  <button type="button" disabled={commonBusy} onClick={() => void handleCommonAll(false)} className="text-xs font-semibold text-muted underline underline-offset-2 hover:text-ink disabled:opacity-50">
+                    Undo all
+                  </button>
+                </div>
+                {showCommon && (
+                  <div className="mt-3 space-y-3">
+                    {commonGroups.map((g) => (
+                      <div key={g.label}>
+                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{g.label} ({g.rows.length})</p>
+                        <ul className="divide-y divide-line-soft rounded-lg bg-surface">
+                          {g.rows.map((r) => (
+                            <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-ink">
+                              <span className="truncate">{r.title}</span>
+                              <span className="flex shrink-0 items-center gap-2">
+                                {r.detail && <span className="tabular-nums text-muted">{r.detail}</span>}
+                                <button type="button" disabled={commonBusy} onClick={() => void handleCommon(g.col, [r.key], false)} className="rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold hover:bg-surface-muted disabled:opacity-50">
+                                  Undo
+                                </button>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -2455,41 +2485,6 @@ export default function Settings() {
   );
 
   // Phones show the menu first and one section at a time; desktop shows both side by side.
-  // Desktop: the menu (left) and the section (right) are two separate scroll
-  // areas that together fill exactly the space under the heading, so the page
-  // itself never scrolls here. Wheeling over the left moves only the menu;
-  // over the right, only the section. The height is measured (not assumed) so
-  // it stays exact under the Screen size zoom and when the window resizes.
-  const gridRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const apply = () => {
-      if (!window.matchMedia('(min-width: 768px)').matches) {
-        el.style.height = '';
-        return;
-      }
-      const z = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1;
-      const top = el.getBoundingClientRect().top + window.scrollY; // as if scrolled to the very top
-      const main = document.getElementById('main-content');
-      const padBottom = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
-      const h = (window.innerHeight - top) / z - padBottom - 4;
-      el.style.height = `${Math.max(320, Math.floor(h))}px`;
-    };
-    apply();
-    const raf = requestAnimationFrame(apply);
-    const t = window.setTimeout(apply, 400); // after the page-in animation / fonts settle
-    window.addEventListener('resize', apply);
-    const mo = new MutationObserver(apply); // Screen size / Font size changes
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(t);
-      window.removeEventListener('resize', apply);
-      mo.disconnect();
-    };
-  }, []);
-
   // Phones: the menu and an open section are two separate history entries,
   // told apart by `open=1` in the URL. Opening a row pushes a new entry, so the
   // phone's Back button (or the arrow at the top) returns to the menu instead of
@@ -2557,10 +2552,9 @@ export default function Settings() {
       />
       </div>
 
-      <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-[340px_1fr] md:grid-rows-[minmax(0,1fr)] gap-6 items-start md:items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-6 items-start">
         <div
-          className={`min-w-0 max-w-full md:min-h-0 md:h-full md:overflow-y-auto md:overscroll-contain ${mobileOpen ? 'hidden md:block' : 'menu-slide-in'}`}
-          style={{ scrollbarWidth: 'thin' }}
+          className={`min-w-0 max-w-full ${mobileOpen ? 'hidden md:block' : 'menu-slide-in'}`}
         >
           <nav className="bg-surface rounded-2xl border border-line overflow-hidden flex flex-col w-full">
             <ProfileHeader />
@@ -2618,8 +2612,7 @@ export default function Settings() {
         </div>
 
         <div
-          className={`space-y-6 min-w-0 md:min-h-0 md:h-full md:overflow-y-auto md:overscroll-contain ${mobileOpen ? 'section-slide-in' : 'hidden md:block'}`}
-          style={{ scrollbarWidth: 'thin' }}
+          className={`space-y-6 min-w-0 ${mobileOpen ? 'section-slide-in' : 'hidden md:block'}`}
         >
           <button
             type="button"
@@ -2641,6 +2634,16 @@ export default function Settings() {
           {tab === 'shortcuts' && <ShortcutsTab />}
         </div>
       </div>
+
+      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-line-soft pt-4 text-xs text-faint">
+        <span>Developed by Bhuvanesh S</span>
+        <button type="button" onClick={() => openContactLink()} className="text-muted hover:text-ink hover:underline">
+          Contact us
+        </button>
+        <button type="button" onClick={() => openSupportMail('Aurafin support')} className="text-muted hover:text-ink hover:underline">
+          Support
+        </button>
+      </footer>
     </div>
   );
 }

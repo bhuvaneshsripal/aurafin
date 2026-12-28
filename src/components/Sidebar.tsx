@@ -28,7 +28,6 @@ import ProfileSwitcher from './ProfileSwitcher';
 import AppLogo from './AppLogo';
 import LockButton from './LockButton';
 import FeedbackModal from './FeedbackModal';
-import { openContactLink, openSupportMail } from '../config/support';
 import UpdateDot from './UpdateDot';
 import NoteDot from './NoteDot';
 
@@ -205,24 +204,6 @@ export default function Sidebar() {
           <span className="sb-label">Collapse</span>
         </button>
 
-        <p className="sb-label px-2.5 pt-3 text-xs text-faint leading-relaxed">
-          Developed by Bhuvanesh S ·{' '}
-          <button
-            type="button"
-            onClick={() => openContactLink()}
-            className="text-primary-ink hover:underline font-medium"
-          >
-            Contact us
-          </button>
-          ,{' '}
-          <button
-            type="button"
-            onClick={() => openSupportMail('Aurafin support')}
-            className="text-primary-ink hover:underline font-medium"
-          >
-            Support
-          </button>
-        </p>
       </div>
       {!VIEW_ONLY && <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </aside>

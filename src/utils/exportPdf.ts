@@ -1,6 +1,6 @@
 /**
  * PDF Export utility for portfolio reports
- * Uses html2canvas and jspdf to generate PDF files
+ * Uses html2canvas-pro (reads oklab/oklch colours) and jspdf to generate PDF files
  */
 import { formatDateTime } from './date';
 
@@ -236,7 +236,7 @@ export async function exportDomToPdf(
     const pages = planPages(rootHeight, pageContentHeightPx, allowedBreaks(atoms));
 
     // Dynamically import the required libraries
-    const html2canvas = (await import('html2canvas')).default;
+    const html2canvas = (await import('html2canvas-pro')).default;
     const jsPDF = (await import('jspdf')).jsPDF;
 
     // Keep the bitmap under browsers' canvas size limits for long reports.

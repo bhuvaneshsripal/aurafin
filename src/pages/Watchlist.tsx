@@ -1,3 +1,4 @@
+import { exportSheet } from '../utils/exportSheet';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Bookmark, Check, ChevronRight, Copy, Download, ListPlus, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
@@ -11,7 +12,7 @@ import { fetchLiveQuotes, searchStockSymbols, type LiveQuoteDetail } from '../ut
 import { MAX_SAVED, readSavedStocks, readStockAlerts, toggleSavedStock, type SavedStock } from '../utils/savedStocks';
 import { toast } from '../store/toastStore';
 import { WATCHLIST_REMOTE_EVENT } from '../utils/watchlistSync';
-import { csvCell, safeFilename, triggerDownload } from '../utils/exportCsv';
+import { safeFilename } from '../utils/exportCsv';
 import { fmtNum, fmtPrice } from '../utils/stockDetail';
 import { SHAPE_RETRY, SHAPE_TTL, bare, loadShape, quoteKey, shapeCache, skey, watchlistQuoteCache, type Shape } from '../utils/appWarmup';
 import {
@@ -477,17 +478,16 @@ export default function Watchlist() {
     refreshLocal();
   };
 
-  const exportCsv = () => {
-    const rows = visible.map((s) => {
-      const q = quotes.get(quoteKey(s));
-      const p = pctOf(s);
-      return [s.name, bare(s.symbol), s.market, q ? q.price : '', p !== null ? p.toFixed(2) : '', notes[skey(s)] ?? ''].map(csvCell).join(',');
-    });
-    const header = ['Name', 'Symbol', 'Market', 'Price', 'Change %', 'Note'].map(csvCell).join(',');
-    // BOM so Excel reads ₹ and non-English names correctly; shared helper delays revoking the URL (Safari).
-    const blob = new Blob(['\uFEFF', [header, ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    triggerDownload(blob, `${safeFilename(activeList ? activeList.name : 'watchlist', 'watchlist')}.csv`);
-  };
+  const exportList = () =>
+    void exportSheet(
+      safeFilename(activeList ? activeList.name : 'watchlist', 'watchlist'),
+      visible.map((s) => {
+        const q = quotes.get(quoteKey(s));
+        const p = pctOf(s);
+        return { Name: s.name, Symbol: bare(s.symbol), Market: s.market, Price: q ? q.price : '', 'Change %': p !== null ? Math.round(p * 100) / 100 : '', Note: notes[skey(s)] ?? '' };
+      }),
+      'Watchlist'
+    );
 
   const manualMovable = !!activeList && sort.key === 'manual' && !query;
 
@@ -698,7 +698,7 @@ export default function Watchlist() {
         actions={
           <div className="flex items-center gap-4">
             {items.length > 0 && (
-              <IconButton label="Export CSV" variant="secondary" onClick={exportCsv}>
+              <IconButton label="Export Excel" variant="secondary" onClick={exportList}>
                 <Download size={16} />
               </IconButton>
             )}

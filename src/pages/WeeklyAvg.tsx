@@ -196,8 +196,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
     <PageHeader
       title="Weekly AVG"
       description={
-        stocks.length > 0 ? (
-          <HeaderPills
+        <HeaderPills
             singleLine
             pills={[
               { value: stocks.length, label: stocks.length === 1 ? 'stock' : 'stocks' },
@@ -205,7 +204,6 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
               { value: redDays, label: 'red days', tone: 'amber' },
             ]}
           />
-        ) : undefined
       }
     />
   );

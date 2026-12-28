@@ -50,7 +50,6 @@ import { useLiveSipValues } from './hooks/useLiveSipValues';
 import { useLiveGoldPrice } from './hooks/useLiveGoldPrice';
 import { useDigestSync } from './hooks/useDigestSync';
 import { useNotificationPrefsSync } from './hooks/useNotificationPrefsSync';
-import { useBudgetAlerts } from './hooks/useBudgetAlerts';
 import { useIpoAllotmentAlerts } from './hooks/useIpoAllotmentAlerts';
 import { useMarketAlerts } from './hooks/useMarketAlerts';
 import { useBuyAlerts } from './hooks/useBuyAlerts';
@@ -317,8 +316,6 @@ function WeeklyDigestSync() {
   useNotificationPrefsSync();
   // The Saturday email itself is sent by the server; this keeps its data and on/off switch current.
   useDigestSync();
-  // In-app budget alerts (80% / 100% of a category's monthly budget).
-  useBudgetAlerts();
   // IPO allotment day: ask whether shares were allotted.
   useIpoAllotmentAlerts();
   return null;

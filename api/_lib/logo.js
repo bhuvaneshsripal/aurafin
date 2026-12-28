@@ -127,11 +127,29 @@ export async function resolveDomainLogo(domains) {
   return null;
 }
 
-// Try every source at once and keep the best-ranked hit (earlier in the list
-// wins), so one slow or dead source never delays or blocks the others.
-async function firstByPriority(tasks) {
-  const results = await Promise.all(tasks.map((t) => t().catch(() => null)));
-  return results.find(Boolean) ?? null;
+// Try every source at once. The best-ranked hit (earlier in the list) wins and
+// is returned as soon as nothing above it is still pending. Once any source has
+// answered with a logo, better-ranked ones get only a short grace period, so one
+// slow or dead source never holds the logo back.
+const PRIORITY_GRACE_MS = 700;
+function firstByPriority(tasks) {
+  return new Promise((resolve) => {
+    const results = Array.from({ length: tasks.length }); // undefined = still pending
+    let timer = null;
+    const finish = (value) => { clearTimeout(timer); resolve(value); };
+    const check = () => {
+      for (const r of results) {
+        if (r === undefined) break;
+        if (r) return finish(r);
+      }
+      if (results.every((r) => r !== undefined)) return finish(null);
+      if (!timer && results.some(Boolean)) timer = setTimeout(() => resolve(results.find(Boolean)), PRIORITY_GRACE_MS);
+    };
+    if (!tasks.length) return resolve(null);
+    tasks.forEach((task, i) => {
+      task().catch(() => null).then((r) => { results[i] = r ?? null; check(); });
+    });
+  });
 }
 
 // NSE rate-limits and drops its cookie when hit by many parallel requests,
@@ -158,7 +176,25 @@ async function lookupIsin(base) {
   });
 }
 
-export async function resolveLogo(rawSymbol, market = 'IN', knownIsin, trace, name) {
+// Logos already found (or being fetched) by this server instance. Repeat and
+// simultaneous requests share one lookup. Misses are dropped so they can retry.
+const logoCache = new Map();
+const LOGO_CACHE_MAX = 400;
+
+export function resolveLogo(rawSymbol, market = 'IN', knownIsin, trace, name) {
+  if (trace) return findLogo(rawSymbol, market, knownIsin, trace, name);
+  const id = [market, rawSymbol, knownIsin ?? '', name ?? ''].join('|').toUpperCase();
+  let pending = logoCache.get(id);
+  if (!pending) {
+    pending = findLogo(rawSymbol, market, knownIsin, undefined, name);
+    logoCache.set(id, pending);
+    if (logoCache.size > LOGO_CACHE_MAX) logoCache.delete(logoCache.keys().next().value);
+    pending.then((logo) => { if (!logo) logoCache.delete(id); }, () => logoCache.delete(id));
+  }
+  return pending;
+}
+
+async function findLogo(rawSymbol, market, knownIsin, trace, name) {
   const raw = String(rawSymbol).trim().toUpperCase();
   const base = raw.replace(/\.(NS|BO)$/i, '');
   const key = `${market}:${raw}`;
@@ -167,23 +203,22 @@ export async function resolveLogo(rawSymbol, market = 'IN', knownIsin, trace, na
   // Only *successful* lookups are remembered. A miss (NSE hiccup, rate limit)
   // must not stick, or that stock would show no logo until the server restarts.
   let isin = /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(String(knownIsin ?? '').toUpperCase()) ? String(knownIsin).toUpperCase() : isinCache.get(key);
-  if (market === 'IN' && !isin && !/^\d+$/.test(base)) {
-    isin = await lookupIsin(base);
-    if (isin) isinCache.set(key, isin);
-  }
-  trace?.push({ step: 'isin', isin: isin ?? null });
+  // The ISIN lookup is queued and can be slow, so it runs alongside the sources
+  // that only need the ticker instead of in front of them.
+  const isinReady = market === 'IN' && !isin && !/^\d+$/.test(base)
+    ? lookupIsin(base).then((found) => { if (found) isinCache.set(key, found); return found; })
+    : Promise.resolve(isin);
+  const byIsin = (url, minBytes, headers) => () => isinReady.then((i) => (i ? fetchImage(url(i), minBytes, headers) : null));
 
   // 1) Stock-logo CDNs, all tried together; the order below is the priority.
   const direct = [];
   if (market === 'IN') {
-    if (isin) {
-      const g = { Referer: 'https://groww.in/' };
-      direct.push(
-        () => fetchImage(`https://assets-netstorage.groww.in/stock-assets/logos/${isin}.png`, 100, g),
-        () => fetchImage(`https://assets-netstorage.groww.in/stock-assets/logos2/${isin}.png`, 100, g),
-        () => fetchImage(`https://assets.parqet.com/logos/isin/${isin}?format=png`, 100),
-      );
-    }
+    const g = { Referer: 'https://groww.in/' };
+    direct.push(
+      byIsin((i) => `https://assets-netstorage.groww.in/stock-assets/logos/${i}.png`, 100, g),
+      byIsin((i) => `https://assets-netstorage.groww.in/stock-assets/logos2/${i}.png`, 100, g),
+      byIsin((i) => `https://assets.parqet.com/logos/isin/${i}?format=png`, 100),
+    );
     direct.push(
       () => fetchImage(`https://financialmodelingprep.com/image-stock/${base}.${isBse ? 'BO' : 'NS'}.png`),
       () => fetchImage(`https://images.dhan.co/symbol/${base}.png`),

@@ -1,3 +1,4 @@
+import { exportSheet } from '../../utils/exportSheet';
 import { useState } from 'react';
 import { Download, RotateCcw, Search } from 'lucide-react';
 import DateInput from '../ui/DateInput';
@@ -11,7 +12,6 @@ import { ASSET_CLASS_LABELS } from '../../utils/taxonomy';
 import { maskAmount } from '../../utils/currency';
 import { hideNumber } from '../../utils/privateFormat';
 import { formatDate, formatLocaleDate, toIsoDate } from '../../utils/date';
-import { exportToCsv } from '../../utils/exportCsv';
 
 type Result = 'all' | 'profit' | 'loss';
 type Sort = 'latest' | 'profit' | 'loss' | 'return' | 'name';
@@ -144,7 +144,7 @@ export default function SoldList({
   };
 
   const download = () =>
-    void exportToCsv(
+    void exportSheet(
       'sold-investments',
       shown.map((h) => ({
         Name: h.asset.name,

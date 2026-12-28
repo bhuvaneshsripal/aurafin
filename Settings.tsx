@@ -1129,17 +1129,12 @@ function Toggle({
 
 type NotificationChannel = { key: NotificationChannelKey; label: string; icon: typeof Mail };
 
-// Weekly digest and budget alerts are the only notification types the
-// free plan sends — no subscription/recurring-payment reminders since
+// The weekly digest is the only notification type listed here — no subscription/recurring-payment reminders since
 // this app has no billing to remind anyone about.
 const NOTIFICATION_ROWS: { title: string; channels: NotificationChannel[] }[] = [
   {
     title: 'Weekly portfolio digest',
     channels: [{ key: 'weeklyDigestEmail', label: 'Email', icon: Mail }],
-  },
-  {
-    title: 'Budget alerts',
-    channels: [{ key: 'budgetAlertsInApp', label: 'In-app', icon: Bell }],
   },
 ];
 

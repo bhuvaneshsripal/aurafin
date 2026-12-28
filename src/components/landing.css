@@ -354,3 +354,20 @@ html { scroll-behavior: smooth; }
 .fb-stars { display: flex; gap: 1px; margin-top: 2px; }
 .fb-stars svg { color: var(--color-line); }
 .fb-stars svg.on { color: #f5b301; fill: #f5b301; }
+
+/* Landing header: links grouped in a soft pill, round buttons to match. */
+.lp-header .fb-nav-links {
+  gap: 0.15rem; padding: 0.25rem; margin-right: 0.25rem; border-radius: 9999px;
+  background: var(--color-surface-muted); border: 1px solid var(--color-line);
+}
+.lp-header .fb-nav-links a {
+  padding: 0.4rem 0.85rem; border-radius: 9999px; white-space: nowrap; text-decoration: none;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.lp-header .fb-nav-links a:hover,
+.lp-header .fb-nav-links a:focus-visible { background: var(--color-surface); color: var(--color-brand-600); box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
+/* display is left to .fb-nav-links, so the pill still hides on phones. */
+@media (min-width: 761px) and (max-width: 980px) { .lp-header .fb-nav-links a { padding-inline: 0.5rem; } }
+.lp-header .lp-nav-btn { border-radius: 9999px; }
+.lp-header .lp-theme-btn:hover,
+.lp-header .lp-nav-outline:hover { background: var(--color-surface-muted); }

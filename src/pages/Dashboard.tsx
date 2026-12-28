@@ -715,6 +715,7 @@ export default function Dashboard() {
 
       <PriceUpdatedLine />
 
+
       {/* PDF Export Modal — renders its own live preview of the report internally */}
     </div>
   );

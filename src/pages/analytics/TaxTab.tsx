@@ -8,14 +8,9 @@ import { computeHoldingPnl, isInvestmentHolding } from '../../utils/investmentPn
 import { resolveAssetValues } from '../../utils/assetValues';
 import { currentFinancialYear, fifoMatch, LTCG_EXEMPTION, summariseFy, TAX_RULES, unrealisedLots, type GainSlice } from '../../utils/capitalGains';
 import { toIsoDate, formatDate } from '../../utils/date';
-import { csvCell, triggerDownload } from '../../utils/exportCsv';
+import { exportSheet } from '../../utils/exportSheet';
 import { ASSET_CLASS_LABELS } from '../../utils/currency';
 import type { AnalyticsData } from './useAnalyticsData';
-
-function downloadCsv(name: string, rows: (string | number)[][]) {
-  const blob = new Blob(['\uFEFF', rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  triggerDownload(blob, name);
-}
 
 export default function TaxTab({ data }: { data: AnalyticsData }) {
   const { taxAssets, currency, livePrices, sipValues, gold } = data;
@@ -63,11 +58,24 @@ export default function TaxTab({ data }: { data: AnalyticsData }) {
     );
   }
 
-  const exportCsv = () =>
-    downloadCsv(`aurafin-capital-gains-${fy.replace(/\s/g, '')}.csv`, [
-      ['Asset', 'Type', 'Buy date', 'Sell date', 'Qty', 'Cost', 'Proceeds', 'Gain', 'Days held', 'Term', 'Tax bucket'],
-      ...fySlices.map((s: GainSlice) => [s.assetName, ASSET_CLASS_LABELS[s.assetClass] ?? s.assetClass, s.buyDate ?? '', s.sellDate ?? '', s.qty, s.cost.toFixed(2), s.proceeds.toFixed(2), s.gain.toFixed(2), s.daysHeld ?? '', s.term === 'long' ? 'LTCG' : 'STCG', TAX_RULES[s.group].label]),
-    ]);
+  const exportGains = () =>
+    void exportSheet(
+      `aurafin-capital-gains-${fy.replace(/\s/g, '')}`,
+      fySlices.map((s: GainSlice) => ({
+        Asset: s.assetName,
+        Type: ASSET_CLASS_LABELS[s.assetClass] ?? s.assetClass,
+        'Buy date': s.buyDate ?? '',
+        'Sell date': s.sellDate ?? '',
+        Qty: s.qty,
+        Cost: Math.round(s.cost * 100) / 100,
+        Proceeds: Math.round(s.proceeds * 100) / 100,
+        Gain: Math.round(s.gain * 100) / 100,
+        'Days held': s.daysHeld ?? '',
+        Term: s.term === 'long' ? 'LTCG' : 'STCG',
+        'Tax bucket': TAX_RULES[s.group].label,
+      })),
+      `Capital gains ${fy}`
+    );
 
   return (
     <div className="space-y-5">
@@ -78,8 +86,8 @@ export default function TaxTab({ data }: { data: AnalyticsData }) {
             Your slab rate %
             <Input type="number" min={0} max={45} value={slabRate} onChange={(e) => setSlabRate(Math.max(0, Math.min(45, Number(e.target.value) || 0)))} className="!w-20" />
           </label>
-          <Button size="sm" variant="secondary" onClick={exportCsv} disabled={fySlices.length === 0}>
-            <Download size={14} /> CSV
+          <Button size="sm" variant="secondary" onClick={exportGains} disabled={fySlices.length === 0}>
+            <Download size={14} /> Excel
           </Button>
         </div>
       </div>

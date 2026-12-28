@@ -60,7 +60,7 @@ export async function exportHoldingsXlsx(
 ): Promise<void> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Holdings', { views: [{ state: 'frozen', ySplit: 0 }] });
+  const ws = wb.addWorksheet('Holdings');
 
   const COLS = 12;
   // Rows that span the whole sheet (title, section bars, empty notes) must not drive column widths.

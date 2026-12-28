@@ -184,7 +184,7 @@ export default function Login() {
   };
 
   // Login opens straight away (no access password). Create-new asks for the
-  // access password and offers only "Contact us" (opens LinkedIn).
+  // access password, or lets the visitor request it (it is sent by email).
   const openAuth = (m: 'login' | 'register') => {
     if (m === 'register') {
       setOpen(false);

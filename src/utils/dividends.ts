@@ -69,3 +69,69 @@ export function summarizeDividends(data: DividendData, price: number | null): Di
     last: data.dividends[0] ?? null,
   };
 }
+
+/** Calendar year and month (0 = Jan) of an ex-date, read on the exchange's own clock. */
+function exYearMonth(ms: number, market: Market): { year: number; month: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'numeric',
+    timeZone: market === 'US' ? 'America/New_York' : 'Asia/Kolkata',
+  }).formatToParts(new Date(ms));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: get('year'), month: get('month') - 1 };
+}
+
+export interface DividendMonth {
+  /** 0 = Jan */
+  month: number;
+  /** In how many of the last years this month had a dividend */
+  times: number;
+  /** The latest year this month had one (null if none) */
+  lastYear: number | null;
+  /** Total per share paid in this month of that latest year */
+  lastAmount: number;
+}
+export interface DividendYear {
+  year: number;
+  total: number;
+  /** Oldest first */
+  payments: DividendPayment[];
+}
+
+/** Past dividends arranged by calendar month and by year, over the last `years` years.
+ *  The window is whole months, so every month appears exactly `years` times in it. */
+export function dividendCalendar(data: DividendData, market: Market, years = 5, now = Date.now()) {
+  const today = exYearMonth(now, market);
+  const index = (d: { year: number; month: number }) => d.year * 12 + d.month;
+  const first = index(today) - years * 12 + 1;
+
+  const months: DividendMonth[] = Array.from({ length: 12 }, (_, month) => ({ month, times: 0, lastYear: null, lastAmount: 0 }));
+  const seen = new Set<number>();
+  const byYear = new Map<number, DividendYear>();
+
+  for (const p of [...data.dividends].sort((a, b) => a.date - b.date)) {
+    const when = exYearMonth(p.date, market);
+    if (index(when) < first) continue;
+
+    const m = months[when.month];
+    if (!seen.has(index(when))) {
+      seen.add(index(when));
+      m.times += 1;
+    }
+    // Oldest first, so a newer year replaces the amount and a second payment in the same month adds to it.
+    m.lastAmount = m.lastYear === when.year ? m.lastAmount + p.amount : p.amount;
+    m.lastYear = when.year;
+
+    const y = byYear.get(when.year) ?? { year: when.year, total: 0, payments: [] };
+    y.total += p.amount;
+    y.payments.push(p);
+    byYear.set(when.year, y);
+  }
+
+  return {
+    months,
+    years: [...byYear.values()].sort((a, b) => b.year - a.year),
+    currentYear: today.year,
+    currentMonth: today.month,
+  };
+}

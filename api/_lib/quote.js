@@ -8,8 +8,10 @@
 //    code) skip NSE's API entirely: it can't know them, and asking it for
 //    "NSE" (from "NSE.BO") was the reason National Stock Exchange's own
 //    shares never got a live price. Try Yahoo, then BSE's own API.
-//  - Everything else      -> NSE API first, then Yahoo (.NS then .BO).
+//  - Everything else      -> Groww and NSE API first, then Yahoo (.NS then .BO),
+//    then NSE's MCP server as a delayed backup.
 import { fetchNseQuote } from './nse.js';
+import { fetchNseMcpQuote } from './nseMcp.js';
 
 import { fetch } from './fetchTimeout.js';
 // Tickers people commonly type that Yahoo/BSE know under a numeric BSE
@@ -183,5 +185,7 @@ async function resolveQuoteUncached(rawSymbol, market = 'IN') {
     const q = await fetchYahooQuote(c).catch(() => null);
     if (q) return { ...q, source: 'yahoo' };
   }
-  return null;
+  // Last resort: NSE's MCP server (delayed by a few minutes).
+  const backup = await fetchNseMcpQuote(bare);
+  return backup ? { ...backup, source: 'nse-mcp' } : null;
 }

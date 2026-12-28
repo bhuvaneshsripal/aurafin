@@ -13,6 +13,7 @@ import { getApp } from 'firebase-admin/app';
 import { runWeeklyDigest } from '../_lib/digest.js';
 import { mailConfigured, sendMail } from '../_lib/mail.js';
 import { accessRequest } from '../_lib/accessRequest.js';
+import { checkDigestApproval, digestApprovalPage } from '../_lib/digestApproval.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 // POST /api/push/test?resubscribe=1 is called by the service worker (public/notification-sw.js,
@@ -191,13 +192,15 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json({ publicKey: serverPublicKey() });
   }
+  if (req.query?.digestapprove) return digestApprovalPage(req, res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (req.query?.resubscribe) return resubscribe(req, res);
   if (req.query?.access) return accessRequest(req, res);
   if (req.query?.pinreset) return resetFlow(req, res, RESET_KINDS.pin);
   if (req.query?.pwreset) return resetFlow(req, res, RESET_KINDS.password);
 
-  // POST /api/push/test?digest=1  ->  emails the signed-in person their weekly digest right now.
+  // POST /api/push/test?digest=1  ->  emails the signed-in person their weekly digest right now,
+  // once the owner has approved them (see _lib/digestApproval.js).
   if (req.query?.digest) {
     try {
       if (!process.env.FIREBASE_SERVICE_ACCOUNT) return res.status(200).json({ ok: false, error: 'FIREBASE_SERVICE_ACCOUNT is not set on Vercel.' });
@@ -206,7 +209,10 @@ export default async function handler(req, res) {
       const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
       if (!token) return res.status(401).json({ ok: false, error: 'Log in first' });
       const { uid } = await getAuth().verifyIdToken(token);
-      const out = await runWeeklyDigest(getFirestore(), { onlyUid: uid, test: true });
+      const db = getFirestore();
+      const approval = await checkDigestApproval(db, await getAuth().getUser(uid), appOrigin(req));
+      if (!approval.allowed) return res.status(200).json({ ok: false, waiting: true, error: approval.message });
+      const out = await runWeeklyDigest(db, { onlyUid: uid, test: true });
       const reason = Object.keys(out.skipped)[0];
       return res.status(200).json({ ok: out.sent > 0, sent: out.sent, error: out.errors[0]?.error ?? (out.sent ? undefined : reason) });
     } catch (err) {

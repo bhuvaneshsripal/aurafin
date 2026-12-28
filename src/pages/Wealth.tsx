@@ -1,3 +1,4 @@
+import { exportSheet } from '../utils/exportSheet';
 import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
@@ -88,6 +89,7 @@ import SuggestInput from '../components/SuggestInput';
 import MarketCapCard from '../components/MarketCapCard';
 import PortfolioScoreCard from '../components/PortfolioScoreCard';
 import HeaderPills from '../components/HeaderPills';
+import { computeIpo } from '../utils/ipo';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 import { motion } from 'framer-motion';
 import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
@@ -98,7 +100,6 @@ import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfiles
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
-import { exportToCsv } from '../utils/exportCsv';
 import { useHoldingsExport } from '../hooks/useHoldingsExport';
 import ExportButton from '../components/ExportButton';
 import { combineAcrossProfiles, crossProfileKeys, holdingKeys, sameStockHoldings } from '../utils/mergeHoldings';
@@ -10429,7 +10430,7 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   }, [cleanAsc, netWorth]);
 
   const exportHistory = () => {
-    exportToCsv(
+    exportSheet(
       'net-worth-history',
       historyDesc.map((sn) => ({
         Date: sn.date,
@@ -10494,16 +10495,12 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <PageHeader
         title="Net worth"
         description={
-          snapshots.length > 0 ? (
-            <HeaderPills
-              pills={[
-                { value: sortedAsc.length, label: sortedAsc.length === 1 ? 'snapshot' : 'snapshots' },
-                { prefix: 'Tracking since', value: trackingSinceLabel, noDot: true },
-              ]}
-            />
-          ) : (
-            'Everything you own and owe, in one view.'
-          )
+          <HeaderPills
+            pills={[
+              { value: sortedAsc.length, label: sortedAsc.length === 1 ? 'snapshot' : 'snapshots' },
+              ...(snapshots.length > 0 ? [{ prefix: 'Tracking since', value: trackingSinceLabel, noDot: true }] : []),
+            ]}
+          />
         }
         actions={
           <Button variant="primary" size="sm" leftIcon={<Camera size={15} />} loading={savingSnapshot} onClick={takeSnapshot}>
@@ -10790,7 +10787,7 @@ function NetWorthTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           actions={
             historyDesc.length > 0 ? (
               <Button variant="secondary" size="sm" leftIcon={<Download size={14} />} onClick={exportHistory}>
-                Export CSV
+                Export Excel
               </Button>
             ) : undefined
           }
@@ -11239,6 +11236,21 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
     <PullToRefresh className="space-y-4">
       <PageHeader
         title="Performance"
+        description={
+          <HeaderPills
+            pills={[
+              { value: count, label: activeNoun },
+              { value: bestAll.filter((r) => r.percent > 0).length, label: 'up' },
+              { value: worstAll.length, label: 'down', tone: 'red' },
+              {
+                value: privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(dayTotal, 'INR', 0)} (${rawPercentMagnitude(dayPercent)})`,
+                label: 'today',
+                tone: dayTotal < 0 ? 'red' : 'brand',
+                valueTone: dayTotal > 0 ? 'positive' : dayTotal < 0 ? 'negative' : undefined,
+              },
+            ]}
+          />
+        }
         actions={<UpdatedStamp />}
         actionsInline
       />
@@ -11353,16 +11365,13 @@ function AnalyticsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <PageHeader
         title="Analytics"
         description={
-          allocItems.length > 0 ? (
-            <HeaderPills
-              singleLine
-              pills={[
-                { value: allocItems.length, label: allocItems.length === 1 ? 'holding' : 'holdings' },
-                { value: maskPreciseAmount(totalValue, currency, privacyMode), label: 'analysed', tone: 'neutral' },
-                { value: currency, label: 'view', tone: 'amber' },
-              ]}
-            />
-          ) : undefined
+          <HeaderPills
+            pills={[
+              { value: allocItems.length, label: allocItems.length === 1 ? 'holding' : 'holdings' },
+              { value: maskPreciseAmount(totalValue, currency, privacyMode), label: 'analysed', tone: 'neutral' },
+              { value: currency, label: 'view', tone: 'amber' },
+            ]}
+          />
         }
       />
       <TabNav tab={tab} setTab={setTab} />
@@ -11374,9 +11383,31 @@ function AnalyticsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
 }
 
 function IpoTabPage({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  const { assets, currency } = useAnalyticsData();
+  const privacyMode = useUiStore((s) => s.privacyMode);
+  const ipos = assets.flatMap((a) => (a.ipo ? [computeIpo(a.ipo)] : []));
+  const blocked = ipos.reduce((s, c) => s + c.blocked, 0);
+  const gain = ipos.reduce((s, c) => s + (c.gain ?? 0), 0);
   return (
     <div className="space-y-4">
-      <PageHeader title="IPO" />
+      <PageHeader
+        title="IPO"
+        description={
+          <HeaderPills
+            pills={[
+              { value: ipos.length, label: ipos.length === 1 ? 'IPO' : 'IPOs' },
+              { value: maskPreciseAmount(blocked, currency, privacyMode), label: 'blocked in bids', shortLabel: 'blocked', tone: 'neutral' },
+              {
+                value: maskPreciseAmount(gain, currency, privacyMode),
+                label: 'gain on held',
+                shortLabel: 'gain',
+                tone: gain < 0 ? 'red' : 'brand',
+                valueTone: gain > 0 ? 'positive' : gain < 0 ? 'negative' : undefined,
+              },
+            ]}
+          />
+        }
+      />
       <TabNav tab={tab} setTab={setTab} />
       <Suspense fallback={<ContentSkeleton />}>
         <IpoContent />
@@ -11399,7 +11430,6 @@ function AllocationTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) 
       <PageHeader
         title="Allocation"
         description={
-          categories.length > 0 ? (
             <HeaderPills
               singleLine
               pills={[
@@ -11410,7 +11440,6 @@ function AllocationTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) 
                   : []),
               ]}
             />
-          ) : undefined
         }
       />
 

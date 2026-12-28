@@ -1,3 +1,5 @@
+import { useHoverMenu } from '../hooks/useHoverMenu';
+import { exportSheet } from '../utils/exportSheet';
 import { toast } from '../store/toastStore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SharedInfoTip from '../components/ui/InfoTip';
@@ -51,7 +53,6 @@ import { resolveAssetValues } from '../utils/assetValues';
 import { ASSET_CLASS_LABELS, ASSET_CLASS_COLORS, MARKET_SELECTABLE_CLASSES } from '../utils/taxonomy';
 import { maskAmount, maskPreciseAmount, CURRENCY_SYMBOLS, PRIVACY_DOTS } from '../utils/currency';
 import { formatCurrency, formatAxisAmount, hideNumber } from '../utils/privateFormat';
-import { exportToCsv } from '../utils/exportCsv';
 import { exportDomToPdf } from '../utils/exportPdf';
 import { formatDate, toIsoDate } from '../utils/date';
 import Modal from '../components/Modal';
@@ -593,8 +594,8 @@ function PerformersCard({ title, icon, items, currency, privacy, emptyText = 'No
   /** While the PDF is being made the list shows even if the card is closed. */
   printing?: boolean;
 }) {
-  // Starts expanded; each card opens and closes on its own.
-  const [open, setOpen] = useState(true);
+  // Starts collapsed on every visit; each card opens and closes on its own.
+  const [open, setOpen] = useState(false);
   const shown = open || printing;
   return (
     // A collapsed card shrinks to its header instead of stretching to the height of the one beside it.
@@ -981,7 +982,6 @@ function ExportReportModal({
   open,
   onClose,
   reportRef,
-  portfolio,
   currency,
   activity,
   onPrinting,
@@ -990,7 +990,6 @@ function ExportReportModal({
   open: boolean;
   onClose: () => void;
   reportRef: React.RefObject<HTMLDivElement | null>;
-  portfolio: PortfolioPnl;
   currency: string;
   activity: ActivityEntry[];
 }) {
@@ -1019,7 +1018,7 @@ function ExportReportModal({
   const handleCsv = () => {
     setBusy('csv');
     try {
-      exportToCsv(
+      exportSheet(
         `investment-transactions-${toIsoDate()}`,
         activity.map((e) => ({
           Date: e.date ? formatDate(e.date) : '',
@@ -1045,9 +1044,6 @@ function ExportReportModal({
   return (
     <Modal open={open} onClose={onClose} title="Export Report">
       <div className="space-y-3">
-        <p className="text-[13px] text-muted">
-          Includes your summary totals, current holdings, sold investments, and full transaction history{portfolio.holdings.length === 0 ? ' (once you have investments to show).' : '.'}
-        </p>
         {error && <p className="text-[12.5px] text-red-600">{error}</p>}
         <button
           onClick={handlePdf}
@@ -1071,7 +1067,7 @@ function ExportReportModal({
             {busy === 'csv' ? <Loader size={16} className="animate-spin" /> : <TableIcon size={16} />}
           </span>
           <span>
-            <span className="block text-[13.5px] font-semibold text-ink">Download as CSV</span>
+            <span className="block text-[13.5px] font-semibold text-ink">Download as Excel</span>
             <span className="block text-[12px] text-slate-500 dark:text-slate-500">Complete transaction-level data</span>
           </span>
         </button>
@@ -1125,6 +1121,7 @@ export default function InvestmentPnL() {
   const [performanceFilter, setPerformanceFilter] = useState<(typeof PERFORMANCE_FILTERS)[number]['key']>('all');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_FILTERS)[number]['key']>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersHover = useHoverMenu(setFiltersOpen);
   const [selectedHolding, setSelectedHolding] = useState<HoldingPnl | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -1352,7 +1349,8 @@ export default function InvestmentPnL() {
             </div>
             <Button
               variant="secondary"
-              onClick={() => setFiltersOpen((o) => !o)}
+              {...filtersHover.trigger}
+              onClick={filtersHover.onClick}
               aria-expanded={filtersOpen}
               className={filtersOpen ? '!border-brand-500 !text-primary-ink !bg-primary-soft' : ''}
               rightIcon={<ChevronDown size={14} className={`transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />}
@@ -1362,7 +1360,7 @@ export default function InvestmentPnL() {
           </div>
 
           {filtersOpen && (
-            <div className={`${card} p-4 grid gap-4 md:grid-cols-2`}>
+            <div {...filtersHover.panel} className={`${card} p-4 grid gap-4 md:grid-cols-2`}>
               <FilterGroup label="Type" options={TYPE_FILTERS} value={typeFilter} onChange={setTypeFilter} />
               <FilterGroup label="Position" options={POSITION_FILTERS} value={positionFilter} onChange={(v) => setPositionFilter(v as any)} />
               <FilterGroup label="Performance" options={PERFORMANCE_FILTERS} value={performanceFilter} onChange={(v) => setPerformanceFilter(v as any)} />
@@ -1475,7 +1473,7 @@ export default function InvestmentPnL() {
         onClose={() => setSelectedHolding(null)}
         onDeleteSale={handleDeleteSale}
       />
-      <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} portfolio={portfolio} currency={activeCurrency} activity={activityAll} onPrinting={setPrinting} />
+      <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} currency={activeCurrency} activity={activityAll} onPrinting={setPrinting} />
       <ConfirmDeleteModal
         open={!!pendingDeleteSold}
         onClose={() => setPendingDeleteSold(null)}

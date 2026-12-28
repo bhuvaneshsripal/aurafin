@@ -23,11 +23,12 @@ import { useHouseholdProfilesStore } from '../../store/householdProfilesStore';
 import { useSyncStatusStore } from '../../store/syncStatusStore';
 import { upsertDoc, removeDoc } from '../../hooks/useFirestoreSync';
 import { toast } from '../../store/toastStore';
-import { exportToCsv, exportToXlsx } from '../../utils/exportCsv';
+import { exportSheet } from '../../utils/exportSheet';
 import { formatDate, formatLocaleDate, toIsoDate } from '../../utils/date';
 import Modal from '../../components/Modal';
 import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
 import Amount from '../../components/Amount';
+import MoneyOverview from '../../components/money/MoneyOverview';
 import type { Transaction, TransactionType } from '../../types';
 import CurrencySelect from '../../components/CurrencySelect';
 import CustomSelect from '../../components/CustomSelect';
@@ -37,7 +38,6 @@ import {
   Card,
   EmptyState,
   IconButton,
-  StatCard,
   cn,
   inputClasses,
   inputClassesFit,
@@ -175,10 +175,8 @@ export default function TransactionsTab() {
   const [modalType, setModalType] = useState<TransactionType>('expense');
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
-  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   // Filters
   const [period, setPeriod] = useState<Period>('all');
@@ -214,7 +212,6 @@ export default function TransactionsTab() {
     const onClickOutside = (e: MouseEvent) => {
       if (inToast(e.target)) return;
       if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) setAddMenuOpen(false);
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) setExportMenuOpen(false);
     };
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
@@ -232,8 +229,6 @@ export default function TransactionsTab() {
     list.filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
   const income = sum(periodTx, 'income');
   const expense = sum(periodTx, 'expense');
-  const net = income - expense;
-  const savingsRate = income > 0 ? (net / income) * 100 : undefined;
   const incomeDelta = prev ? pctChange(income, sum(prevTx, 'income')) : undefined;
   const expenseDelta = prev ? pctChange(expense, sum(prevTx, 'expense')) : undefined;
 
@@ -250,17 +245,6 @@ export default function TransactionsTab() {
   }, [transactions]);
 
   // Top expense categories for the current period.
-  const topExpense = useMemo(() => {
-    const map = new Map<string, { name: string; total: number }>();
-    for (const t of periodTx) {
-      if (t.type !== 'expense') continue;
-      const k = catKey(t.category);
-      const e = map.get(k);
-      if (e) e.total += t.amount;
-      else map.set(k, { name: t.category, total: t.amount });
-    }
-    return [...map.entries()].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.total - a.total).slice(0, 5);
-  }, [periodTx]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -403,11 +387,7 @@ export default function TransactionsTab() {
       Currency: t.currency,
       Note: t.note ?? '',
     }));
-  const handleExport = (kind: 'csv' | 'xlsx') => {
-    setExportMenuOpen(false);
-    if (kind === 'csv') exportToCsv('transactions', exportRows());
-    else exportToXlsx('transactions', exportRows(), 'Transactions');
-  };
+  const handleExport = () => void exportSheet('transactions', exportRows());
 
   const fmtDate = (iso: string) => formatDate(iso) || iso;
 
@@ -534,77 +514,28 @@ export default function TransactionsTab() {
         )}
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <StatCard
-          dense
-          label="Income"
-          tone="positive"
-          loading={!cashflowDataKnown}
-          value={<Amount value={income} />}
-          delta={incomeDelta ? { value: incomeDelta.value, positive: incomeDelta.up } : undefined}
-        />
-        <StatCard
-          dense
-          label="Expenses"
-          loading={!cashflowDataKnown}
-          value={<Amount value={expense} />}
-          // More spending than last period is the "bad" direction.
-          delta={expenseDelta ? { value: expenseDelta.value, positive: !expenseDelta.up } : undefined}
-        />
-        <StatCard
-          dense
-          label="Net"
-          loading={!cashflowDataKnown}
-          tone={net >= 0 ? 'default' : 'negative'}
-          value={<Amount value={net} />}
-          sublabel={savingsRate !== undefined ? `Savings rate ${hideNumber(`${savingsRate.toFixed(0)}%`)}` : undefined}
-        />
-      </div>
-
-      {/* Top spending categories */}
-      {topExpense.length > 0 && (
-        <Card>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-ink">Top spending · {periodLabel}</h3>
-            {categoryFilter && (
-              <button type="button" onClick={() => setCategoryFilter('')} className="text-xs text-brand-600 hover:underline">
-                Clear category filter
-              </button>
-            )}
-          </div>
-          <ul className="space-y-2.5">
-            {topExpense.map((c) => {
-              const pct = expense > 0 ? (c.total / expense) * 100 : 0;
-              return (
-                <li key={c.key}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCategoryFilter((cur2) => (cur2 === c.key ? '' : c.key));
-                      setTypeFilter('expense');
-                    }}
-                    className="w-full text-left"
-                  >
-                    <div className="flex items-center justify-between text-sm mb-1">
-                      <span className={cn('font-medium', categoryFilter === c.key ? 'text-brand-700' : 'text-ink')}>{c.name}</span>
-                      <span className="font-numeric text-muted">
-                        <Amount value={c.total} /> · {hideNumber(`${pct.toFixed(0)}%`)}
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.max(2, pct)}%` }} />
-                    </div>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
+      <MoneyOverview
+        all={transactions}
+        period={periodTx}
+        periodLabel={periodLabel}
+        income={income}
+        expense={expense}
+        incomeDelta={incomeDelta}
+        expenseDelta={expenseDelta}
+        loading={!cashflowDataKnown}
+        categoryFilter={categoryFilter}
+        onCategory={(key, type) => {
+          setCategoryFilter((c) => (c === key ? '' : key));
+          setTypeFilter(type);
+        }}
+        onMonth={(month) => {
+          setAnchor(month);
+          setPeriod('month');
+        }}
+      />
 
       {/* Toolbar: search + filters + actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3 rounded-2xl border border-line bg-surface p-3">
         <div className="relative flex-1 min-w-0">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
           <input
@@ -684,27 +615,9 @@ export default function TransactionsTab() {
           )}
         </p>
         <div className="flex items-center gap-2">
-          <div className="relative" ref={exportMenuRef}>
-            <Button
-              variant="secondary"
-              onClick={() => setExportMenuOpen((o) => !o)}
-              disabled={visible.length === 0}
-              leftIcon={<Download size={15} />}
-              rightIcon={<ChevronDown size={14} className="opacity-70" />}
-            >
-              Export
-            </Button>
-            {exportMenuOpen && (
-              <div className="animate-menu-in absolute right-0 mt-2 w-44 bg-surface border border-line rounded-xl shadow-lg overflow-hidden z-10 py-1">
-                <button onClick={() => handleExport('csv')} className="w-full text-left px-4 py-2.5 text-sm font-medium text-ink-2 hover:bg-surface-hover">
-                  CSV (.csv)
-                </button>
-                <button onClick={() => handleExport('xlsx')} className="w-full text-left px-4 py-2.5 text-sm font-medium text-ink-2 hover:bg-surface-hover">
-                  Excel (.xlsx)
-                </button>
-              </div>
-            )}
-          </div>
+          <Button variant="secondary" onClick={handleExport} disabled={visible.length === 0} leftIcon={<Download size={15} />}>
+            Export
+          </Button>
           <div className="relative" ref={addMenuRef}>
             <Button
               onClick={() => setAddMenuOpen((o) => !o)}

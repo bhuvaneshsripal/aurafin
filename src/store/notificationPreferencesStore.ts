@@ -2,11 +2,10 @@ import { create } from 'zustand';
 
 /** Every togglable notification channel shown on the Settings ▸
  *  Preferences ▸ Notifications card. Not every notification type has
- *  every channel — e.g. "Weekly portfolio digest" is email-only and
- *  "Budget alerts" is in-app-only — so this is a flat set of keys rather
+ *  every channel — e.g. "Weekly portfolio digest" is email-only — so this is a flat set of keys rather
  *  than a nested { type: { email, inApp } } shape; the UI only renders
  *  the keys it actually has a toggle for. */
-export type NotificationChannelKey = 'weeklyDigestEmail' | 'budgetAlertsInApp';
+export type NotificationChannelKey = 'weeklyDigestEmail';
 
 /** Advanced notification controls shown on Settings ▸ Notifications ▸ Advanced.
  *  They apply to alerts raised while the app is running and, once saved to the cloud
@@ -81,11 +80,10 @@ const UPDATED_AT_KEY = 'aurafin-notification-prefs-at';
 const OWNER_KEY = 'aurafin-notification-prefs-uid';
 const LAST_SENT_KEY = 'aurafin-weekly-digest-last-sent';
 
-// Both channels default to on, matching what a newly signed-up person
+// Channels default to on, matching what a newly signed-up person
 // would expect (opted in, not opted out).
 const DEFAULT_PREFS: Record<NotificationChannelKey, boolean> = {
   weeklyDigestEmail: true,
-  budgetAlertsInApp: true,
 };
 
 function loadStoredPrefs(): Record<NotificationChannelKey, boolean> {

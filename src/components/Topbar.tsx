@@ -7,6 +7,7 @@ import { useUiStore } from '../store/uiStore';
 import Modal from './Modal';
 import QuickAddMenu from './QuickAddMenu';
 import ProfileSwitcher from './ProfileSwitcher';
+import { useHoverMenu } from '../hooks/useHoverMenu';
 import AppLogo from './AppLogo';
 import GlobalSearch from './GlobalSearch';
 import { inToast } from '../utils/toastGuard';
@@ -21,6 +22,7 @@ export default function Topbar() {
   const navigate = useNavigate();
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const accountHover = useHoverMenu(setProfileOpen, 0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -114,9 +116,9 @@ export default function Topbar() {
             <QuickAddMenu />
           </div>
 
-          <div className="relative shrink-0" ref={profileRef}>
+          <div className="relative shrink-0" ref={profileRef} {...accountHover.trigger}>
             <button
-              onClick={() => setProfileOpen((o) => !o)}
+              onClick={accountHover.onClick}
               className="tap-scale flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {avatarUrl ? (
@@ -133,7 +135,8 @@ export default function Topbar() {
             </button>
 
             {profileOpen && (
-              <div className="animate-menu-in absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden z-20">
+              <div className="absolute right-0 top-full pt-2 w-56 z-20">
+              <div className="animate-menu-in bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
                     {user?.displayName ?? 'Your Account'}
@@ -157,6 +160,7 @@ export default function Topbar() {
                 >
                   Log Out
                 </button>
+              </div>
               </div>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { exportSheet } from '../../utils/exportSheet';
 import { useMemo, useState } from 'react';
 import { hideNumber } from '../../utils/privateFormat';
 import {
@@ -43,7 +44,6 @@ import { useHouseholdProfilesStore } from '../../store/householdProfilesStore';
 import { useUiStore } from '../../store/uiStore';
 import { maskAmount, PRIVACY_DOTS } from '../../utils/currency';
 import { formatDate, formatLocaleDate, toIsoMonth } from '../../utils/date';
-import { exportToCsv } from '../../utils/exportCsv';
 import { savingsRateStatus, RISK_STYLES } from '../../utils/financialHealth';
 import {
   buildPeriod,
@@ -422,7 +422,7 @@ export default function InsightsTab() {
         Budget: c.budget ?? '',
       })),
     ];
-    await exportToCsv(`insights-${period.start}-to-${period.end}`, rows);
+    await exportSheet(`insights-${period.start}-to-${period.end}`, rows);
   };
 
   // Savings goal: the most you can spend and still keep `goal`% of this period's income.
@@ -458,7 +458,7 @@ export default function InsightsTab() {
   };
 
   const exportEntries = async () => {
-    await exportToCsv(
+    await exportSheet(
       `entries-${period.start}-to-${period.end}`,
       [...periodTx]
         .sort((a, b) => a.date.localeCompare(b.date))

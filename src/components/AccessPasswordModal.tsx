@@ -5,14 +5,14 @@ import RequestAccessForm from './RequestAccessForm';
 import './accessModal.css';
 import { recentRequest } from '../utils/accessRequestStore';
 import { checkAccessPassword } from '../config/accessGate';
-import { CONTACT_URL, openContactLink, openSupportMail } from '../config/support';
+import { CONTACT_URL } from '../config/support';
 
 interface AccessPasswordModalProps {
   open: boolean;
   onClose: () => void;
   /** Called once the correct password has been entered. */
   onUnlock: () => void;
-  /** When true, "Contact us" (LinkedIn) and "Support" (email) links are shown below Continue, for people who don't have the password. */
+  /** When true, the text explains that sign-up needs an access password, which is sent by email on request. */
   contactOnly?: boolean;
 }
 
@@ -65,12 +65,15 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
     <Modal
       open={open}
       onClose={onClose}
-      closeOnBackdrop={!requesting}
-      widthClassName="max-w-[25rem]"
+      widthClassName={`max-w-[25rem] access-modal${requesting ? ' access-modal-request' : ''}`}
       title={
         <span className="flex items-center gap-2.5">
           <img src="/logo-icon.png" alt="" className="h-8 w-8" />
-          <span className="font-brand text-[1.25rem]">{requesting ? 'Request access' : 'Enter password'}</span>
+          <span className="access-title font-brand text-[1.25rem]">{requesting ? 'Request access' : 'Enter password'}</span>
+          {/* Laptop only: fills the green side panel. */}
+          <span className="access-side">
+            {requesting ? 'Share your details and we will email you the password.' : 'All your money in one place.'}
+          </span>
         </span>
       }
     >
@@ -96,6 +99,9 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
           }}
         >
           <div ref={fieldRef} className={`lf has-icon${error ? ' lf-err' : ''}`}>
+            <label htmlFor="access-password" className="access-label">
+              Password<b className="access-req" aria-hidden="true"> *</b>
+            </label>
             <div className="access-field">
             <Lock size={17} aria-hidden="true" className="access-icon" />
             <input
@@ -105,7 +111,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder=" "
+              placeholder="Type the password here"
               value={value}
               onChange={(e) => {
                 setValue(e.target.value);
@@ -114,7 +120,6 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
               aria-invalid={!!error}
               className="lf-input has-eye"
             />
-            <label htmlFor="access-password" className="lf-label">Password</label>
             <button
               type="button"
               onClick={() => setShow((v) => !v)}
@@ -143,25 +148,6 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
               Request access
             </button>
           </p>
-          {contactOnly && (
-            <p className="text-center text-xs text-muted mt-1">
-              <button
-                type="button"
-                onClick={() => { onClose(); openContactLink(); }}
-                className="text-primary-ink hover:underline font-medium"
-              >
-                Contact us
-              </button>
-              ,{' '}
-              <button
-                type="button"
-                onClick={() => { onClose(); openSupportMail('Aurafin support'); }}
-                className="text-primary-ink hover:underline font-medium"
-              >
-                Support
-              </button>
-            </p>
-          )}
         </form>
       </div>
       )}

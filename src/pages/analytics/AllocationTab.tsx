@@ -1,3 +1,4 @@
+import { exportSheet } from '../../utils/exportSheet';
 import { useMemo, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from 'recharts';
 import { Check, Download, RotateCcw } from 'lucide-react';
@@ -5,7 +6,6 @@ import { Badge, Button, Card, CardHeader, Input, SegmentedControl, ConcentricRin
 import Amount from '../../components/Amount';
 import { hideNumber } from '../../utils/privateFormat';
 import { useAnalyticsSettingsStore } from '../../store/analyticsSettingsStore';
-import { exportToCsv } from '../../utils/exportCsv';
 import {
   allocateNewMoney,
   buildCategoryBreakdown,
@@ -64,7 +64,7 @@ export default function AllocationTab({ data }: { data: AnalyticsData }) {
       Action: r.status === 'on_track' ? 'Hold' : r.adjust > 0 ? 'Buy' : 'Sell',
       [`Amount (${currency})`]: Math.round(Math.abs(r.adjust)),
     }));
-    void exportToCsv('aurafin-rebalance-plan.csv', out);
+    void exportSheet('aurafin-rebalance-plan.csv', out);
   };
 
   if (allocItems.length === 0) return null;

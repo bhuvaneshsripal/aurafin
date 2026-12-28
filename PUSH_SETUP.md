@@ -98,7 +98,8 @@ arrives whether or not the app is open.
 2. `.github/workflows/weekly-digest.yml` calls the server at 10:00 AM IST every
    Saturday (plus two later safety-net runs; each person gets it once per Saturday).
    It uses the same `APP_URL` and `CRON_SECRET` GitHub secrets as the other workflows.
-3. Test it: Settings > Notifications > **Email me this week's digest now**, or run
+3. Test it: Settings > Notifications > **Send digest now** (the first use by anyone other than the owner sends an Accept / Reject
+   email to `ACCESS_REQUEST_TO`, default `aurafinsupport@gmail.com`; the Saturday email needs no approval), or run
    the "Weekly digest email" workflow from the Actions tab.
 
 Where the numbers come from:
@@ -112,15 +113,10 @@ Where the numbers come from:
   during the week.
 - The email is only sent to the account's sign-in email. Guest accounts get none.
 
-## Budget alerts
-Settings > Notifications > "Budget alerts" adds a bell notification inside the app when a
-category reaches 80% and 100% of its monthly budget (checked while the app is open).
-
 ## Notification switches sync across devices
 The Settings > Notifications switches (and the Advanced options) are saved to Firestore at
 `users/{uid}/meta/notificationPrefs`, so a change on one device appears on the others live. The most
 recent change wins. No new rules or env vars are needed (the existing `users/{uid}/...` rule covers it).
-Budget alerts use a fixed id per category / level / month, so each device shows an alert once.
 
 ## If alerts still don't arrive with the app closed
 - Every push must show a notification. The service worker now always does (before, pushes that

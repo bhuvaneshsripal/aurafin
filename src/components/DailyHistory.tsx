@@ -1,3 +1,4 @@
+import { exportSheet } from '../utils/exportSheet';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Lock, Pencil, RotateCcw } from 'lucide-react';
 import { Button, Card, IconButton, cn, inputClasses } from './ui';
@@ -39,15 +40,8 @@ export default function DailyHistory({ days, privacyMode, canRecalculate, onOver
   const day = selected ? byIso.get(selected) : undefined;
   const show = (n: number) => (privacyMode ? '••••' : `${sign(n)}${formatPreciseCurrency(Math.abs(n))}`);
 
-  const download = () => {
-    const lines = ['Date,Profit or loss', ...inMonth.map((d) => `${d.iso},${d.total.toFixed(2)}`)];
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `daily-pnl-${current}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () =>
+    void exportSheet(`daily-pnl-${current}`, inMonth.map((d) => ({ Date: d.iso, 'Profit or loss': Math.round(d.total * 100) / 100 })), 'Daily profit and loss');
 
   return (
     <Card>
@@ -63,7 +57,7 @@ export default function DailyHistory({ days, privacyMode, canRecalculate, onOver
           <IconButton size="sm" label="Next month" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1])}>
             <ChevronRight size={16} />
           </IconButton>
-          <IconButton size="sm" label="Download this month (CSV)" onClick={download}>
+          <IconButton size="sm" label="Download this month (Excel)" onClick={download}>
             <Download size={15} />
           </IconButton>
         </div>

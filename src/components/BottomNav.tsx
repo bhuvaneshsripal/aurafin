@@ -27,7 +27,6 @@ import { APP_VERSION } from '../config/version';
 import UpdateDot from './UpdateDot';
 import NoteDot from './NoteDot';
 import FeedbackModal from './FeedbackModal';
-import { openContactLink, openSupportMail } from '../config/support';
 import { useUiStore } from '../store/uiStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalBackClose } from '../hooks/useModalBackClose';
@@ -532,23 +531,7 @@ export default function BottomNav() {
               </button>
             </div>
             <div className="px-5 pb-6 pt-2 text-center text-xs text-muted">
-              <p className="mb-1 font-medium">Aurafin v{APP_VERSION}</p>
-              Developed by Bhuvanesh S ·{' '}
-              <button
-                type="button"
-                onClick={() => { setMoreOpen(false); openContactLink(); }}
-                className="text-primary-ink hover:underline font-medium"
-              >
-                Contact us
-              </button>
-              ,{' '}
-              <button
-                type="button"
-                onClick={() => { setMoreOpen(false); openSupportMail('Aurafin support'); }}
-                className="text-primary-ink hover:underline font-medium"
-              >
-                Support
-              </button>
+              <p className="font-medium">Aurafin v{APP_VERSION}</p>
             </div>
           </div>
         </div>

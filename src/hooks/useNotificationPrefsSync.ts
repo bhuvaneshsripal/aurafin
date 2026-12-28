@@ -6,7 +6,7 @@ import { useNotificationPreferencesStore } from '../store/notificationPreference
 import { isAnonymousUser } from './useFirestoreSync';
 
 /**
- * Keeps the Settings > Notifications switches (weekly digest, budget alerts and the Advanced options)
+ * Keeps the Settings > Notifications switches (weekly digest and the Advanced options)
  * the same on every device, through users/{uid}/meta/notificationPrefs.
  *
  * localStorage stays the instant, offline copy the rest of the app reads. A change made on any device is
