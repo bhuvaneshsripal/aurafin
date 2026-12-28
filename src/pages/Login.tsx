@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from '../components/SocialLoginButtons';
 import { friendlyAuthError } from '../utils/authErrors';
 import LoginLanding from '../components/LoginLanding';
+import DemoVideoModal from '../components/DemoVideoModal';
 import Modal from '../components/Modal';
 import SignUpScreen from '../components/SignUpScreen';
 import InstallBanner from '../components/InstallBanner';
@@ -29,6 +30,7 @@ export default function Login() {
   const { loginWithGoogle, loginWithEmail, registerWithEmail, loginAsGuest, resetPassword } = useAuthStore();
   const [demoLoading, setDemoLoading] = useState(false);
   const [fullSignup, setFullSignup] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const theme = useUiStore((st) => st.theme);
   const toggleTheme = useUiStore((st) => st.toggleTheme);
   const [demoError, setDemoError] = useState('');
@@ -283,11 +285,20 @@ export default function Login() {
       <main className="lp-main lp-main-landing">
         <LoginLanding
           onSignup={() => openAuth('register')}
-          onDemo={() => requireAccess(tryDemo)}
+          onDemo={() => setVideoOpen(true)}
           demoLoading={demoLoading}
           demoError={demoError}
         />
       </main>
+
+      <DemoVideoModal
+        open={videoOpen}
+        onClose={() => setVideoOpen(false)}
+        onTryDemo={() => {
+          setVideoOpen(false);
+          requireAccess(tryDemo);
+        }}
+      />
 
       <InstallBanner />
       <InstallPromptModal />

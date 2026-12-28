@@ -371,3 +371,16 @@ html { scroll-behavior: smooth; }
 .lp-header .lp-nav-btn { border-radius: 9999px; }
 .lp-header .lp-theme-btn:hover,
 .lp-header .lp-nav-outline:hover { background: var(--color-surface-muted); }
+
+/* Demo video dialog. Width is also capped by height so it never needs scrolling. */
+.dv { margin: auto; padding: 0; width: min(64rem, calc(100vw - 2rem), calc((100dvh - 12rem) * 2.215)); min-width: min(20rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); border: 1px solid var(--color-line); border-radius: 0.75rem; background: var(--color-surface); color: var(--color-ink); box-shadow: 0 24px 64px rgba(0,0,0,.35); }
+.dv::backdrop { background: rgba(0,0,0,.65); }
+.dv-head, .dv-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; }
+.dv-head h2 { margin: 0; font-size: 1.25rem; }
+.dv-close { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 0.35rem; background: transparent; color: inherit; cursor: pointer; }
+.dv-close:hover { background: var(--color-surface-hover); }
+.dv-video { display: block; width: 100%; aspect-ratio: 1280 / 578; background: #000; }
+.dv-foot { flex-wrap: wrap; }
+.dv-foot p { margin: 0; }
+.dv-foot .fb-btn { padding: 0.65rem 1.2rem; }
+@media (max-width: 640px) { .dv-foot .fb-btn { width: 100%; } }
