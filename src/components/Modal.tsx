@@ -46,6 +46,8 @@ interface ModalProps {
   closeOnBackdrop?: boolean;
   /** Centered dialog only: always draw the box in the dark theme, whatever the app theme is. */
   dark?: boolean;
+  /** Centered dialog only: replaces the usual dim + blur behind the box. */
+  backdropClassName?: string;
 }
 
 /** True on phone-width screens; follows rotation/resize. */
@@ -320,6 +322,7 @@ export default function Modal({
   flush = false,
   closeOnBackdrop = true,
   dark = false,
+  backdropClassName = 'bg-slate-900/60 backdrop-blur-[3px]',
 }: ModalProps) {
   const isMobile = useIsMobile();
   const barsBottom = useBarsBottom(open && fullScreenOnMobile && isMobile);
@@ -407,7 +410,7 @@ export default function Modal({
   // from competing with the dialog.
   return createPortal(
     <div
-      className={`${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'} fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[3px] px-4 py-4`}
+      className={`${closing ? 'animate-backdrop-out' : 'animate-backdrop-in'} fixed inset-0 z-50 flex items-center justify-center ${backdropClassName} px-4 py-4`}
       style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
       onClick={closeOnBackdrop ? onClose : undefined}
     >

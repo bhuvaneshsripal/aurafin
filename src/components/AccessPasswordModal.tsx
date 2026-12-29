@@ -77,13 +77,14 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
     onUnlock();
   };
 
-  // "Try demo" (not sign-up) shows the preview video beside the password box.
+  // "Try demo" (not sign-up) is a full sandal screen with the preview video beside the password box.
   const demo = !contactOnly && !requesting;
 
   return (
     <Modal
       open={open}
       onClose={onClose}
+      backdropClassName={demo ? 'access-sandal' : undefined}
       widthClassName={`max-w-[25rem] ${demo ? 'access-demo' : `access-modal${requesting ? ' access-modal-request' : ''}`}`}
       footer={
         demo ? (

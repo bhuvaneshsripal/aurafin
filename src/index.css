@@ -1311,6 +1311,7 @@ input.global-search-input:focus,
 }
 /* Google button: outline painted in the four Google colours. */
 .login-btn-google {
+  border-radius: 0.35rem; /* same corners as "Get Started" */
   border-color: transparent;
   background:
     linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
@@ -1623,7 +1624,7 @@ input.global-search-input:focus,
   justify-content: center;
   gap: 0.6rem;
   padding: 0.8rem 1rem;
-  border-radius: 0.9rem;
+  border-radius: 0.35rem;
   border: 1px solid var(--su-line);
   background: #fff;
   color: var(--su-ink);
