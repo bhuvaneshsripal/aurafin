@@ -175,6 +175,8 @@ export interface RealizedPlan {
   added: number;
   /** Already imported, or already recorded as a sale in the app. */
   skipped: number;
+  /** The trades that will be added. */
+  fresh: Set<RealizedTrade>;
 }
 
 const slug = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '-');
@@ -187,6 +189,7 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
   }
 
   const assets: Asset[] = [];
+  const fresh = new Set<RealizedTrade>();
   let added = 0;
   let skipped = 0;
   for (const [k, list] of groups) {
@@ -202,6 +205,13 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
     const recorded = existing
       .filter((a) => !a.id.startsWith(CLOSED_PREFIX) && ((first.isin && a.isin === first.isin) || (first.symbol && a.symbol?.toUpperCase().replace(/\.(NS|BO)$/, '') === first.symbol)))
       .flatMap((a) => a.saleLots ?? []);
+    // Brokers split one sale into several rows (14 + 35 + 8), while the app holds it as one:
+    // so compare the quantity sold per day, not row against row.
+    const inAppQty = new Map<string, number>();
+    for (const s of recorded) if (s.date) inAppQty.set(s.date, (inAppQty.get(s.date) ?? 0) + s.quantity);
+    const fileQty = new Map<string, number>();
+    for (const t of list) if (t.sellDate) fileQty.set(t.sellDate, (fileQty.get(t.sellDate) ?? 0) + t.qty);
+    const covered = new Set([...fileQty].filter(([d, q]) => q <= (inAppQty.get(d) ?? 0) + 1e-4).map(([d]) => d));
     const seen = new Map<string, number>();
     let changed = false;
 
@@ -210,7 +220,13 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const lotId = `${base}_${n}`;
-      const inApp = t.sellDate && recorded.some((s) => s.date === t.sellDate && Math.abs(s.quantity - t.qty) < 1e-4);
+      let inApp = !!t.sellDate && covered.has(t.sellDate);
+      // Only part of that day is in the app: use up the recorded quantity row by row.
+      const left = t.sellDate ? (inAppQty.get(t.sellDate) ?? 0) : 0;
+      if (!inApp && t.sellDate && t.qty <= left + 1e-4) {
+        inApp = true;
+        inAppQty.set(t.sellDate, left - t.qty);
+      }
       // A summary report on top of a trade-wise one (or the reverse) would count the same sale twice.
       const mixed = t.sellDate ? oldUndated : oldDated;
       if (known.has(lotId) || inApp || mixed) {
@@ -228,6 +244,7 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
         costBasis: t.buyValue / t.qty,
         realizedPnlOverride: t.pnl,
       } as NonNullable<Asset['saleLots']>[number]);
+      fresh.add(t);
       added++;
       changed = true;
     }
@@ -250,5 +267,5 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
       ...(profileId ? { profileId } : {}),
     });
   }
-  return { assets, added, skipped };
+  return { assets, added, skipped, fresh };
 }

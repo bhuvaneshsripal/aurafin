@@ -112,6 +112,7 @@ if (typeof window !== 'undefined') {
   else setTimeout(warm, 1500);
 }
 const Import = lazyWithRetry(() => import('./pages/Import'));
+const ImportRealizedPnl = lazyWithRetry(() => import('./pages/ImportRealizedPnl'));
 const Valuation = lazyWithRetry(() => import('./pages/Valuation'));
 const StockQuote = lazyWithRetry(() => import('./pages/StockQuote'));
 const Calculators = lazyWithRetry(() => import('./pages/Calculators'));
@@ -244,6 +245,7 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
                   <Route path="/essentials" element={<Essentials />} />
                   <Route path="/transactions" element={<Transactions />} />
                   <Route path="/import" element={<Import />} />
+                  <Route path="/wealth/performance/import" element={<ImportRealizedPnl />} />
                   <Route path="/analytics" element={<Navigate to="/wealth?tab=analytics" replace />} />
                   <Route path="/valuation" element={<Valuation />} />
                   <Route path="/stock" element={<StockQuote />} />

@@ -4,7 +4,7 @@ import { toast } from '../store/toastStore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SharedInfoTip from '../components/ui/InfoTip';
 import CompanyLogo from '../components/CompanyLogo';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   TrendingUp,
   TrendingDown,
@@ -57,7 +57,6 @@ import { formatCurrency, formatAxisAmount, hideNumber } from '../utils/privateFo
 import { exportDomToPdf } from '../utils/exportPdf';
 import { formatDate, toIsoDate } from '../utils/date';
 import Modal from '../components/Modal';
-import RealizedImportModal from '../components/pnl/RealizedImportModal';
 import FyRealizedCard from '../components/pnl/FyRealizedCard';
 import PerformanceInsights from '../components/pnl/PerformanceInsights';
 import SoldList from '../components/pnl/SoldList';
@@ -1108,6 +1107,7 @@ function EmptyState() {
 // ---------------------------------------------------------------------------
 
 export default function InvestmentPnL() {
+  const navigate = useNavigate();
   const allAssets = useAssetsStore((s) => s.assets);
   const addOrUpdateAsset = useAssetsStore((s) => s.addOrUpdate);
   const activeProfileId = useHouseholdProfilesStore((s) => s.activeProfileId);
@@ -1127,7 +1127,6 @@ export default function InvestmentPnL() {
   const filtersHover = useHoverMenu(setFiltersOpen);
   const [selectedHolding, setSelectedHolding] = useState<HoldingPnl | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false);
   const [pendingDeleteSold, setPendingDeleteSold] = useState<HoldingPnl | null>(null);
@@ -1328,7 +1327,7 @@ export default function InvestmentPnL() {
                 items={currencies.map((c) => ({ key: c, label: CURRENCY_SYMBOLS[c] ?? c }))}
               />
             )}
-            <Button variant="secondary" leftIcon={<Upload size={15} />} onClick={() => setImportOpen(true)}>
+            <Button variant="secondary" leftIcon={<Upload size={15} />} onClick={() => navigate('/wealth/performance/import')}>
               <span className="hidden sm:inline">Import realized P&amp;L</span>
               <span className="sm:hidden">Import</span>
             </Button>
@@ -1483,7 +1482,6 @@ export default function InvestmentPnL() {
         onClose={() => setSelectedHolding(null)}
         onDeleteSale={handleDeleteSale}
       />
-      <RealizedImportModal open={importOpen} onClose={() => setImportOpen(false)} />
       <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} currency={activeCurrency} activity={activityAll} onPrinting={setPrinting} />
       <ConfirmDeleteModal
         open={!!pendingDeleteSold}
