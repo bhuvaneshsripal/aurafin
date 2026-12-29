@@ -158,9 +158,9 @@ export default function Sidebar() {
       <div className="mb-2">{hasProfiles ? <ProfileSwitcher /> : <AccountChip />}</div>
 
       {/* Navigation */}
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar -mx-1 px-1 space-y-1.5">
+      <div className="sb-main min-h-0 overflow-y-auto no-scrollbar -mx-1 px-1">
         {navGroups.map((g) => (
-          <nav key={g.label} aria-label={g.label}>
+          <nav key={g.label} aria-label={g.label} style={{ flexGrow: g.links.length }}>
             <p className="sb-label px-2.5 text-xs font-medium text-faint">{g.label}</p>
             <div className="sb-rail-only h-px bg-line-soft mx-2 mb-1" />
             <div className="flex flex-col">
@@ -173,7 +173,7 @@ export default function Sidebar() {
       </div>
 
       {/* Account */}
-      <div className="shrink-0 pt-1 mt-1 border-t border-line-soft">
+      <div className="sb-foot pt-1 mt-1 border-t border-line-soft">
         <nav aria-label="Account" className="flex flex-col">
           {accountLinks.map((link) => (
             <NavItem key={link.to} {...link} />

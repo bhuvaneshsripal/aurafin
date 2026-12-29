@@ -2231,14 +2231,18 @@ html[data-hide-bottom-nav] nav[aria-label="Primary"] {
 .ov-draw { animation: ov-draw 1.2s ease-out 0.2s backwards; }
 @media (prefers-reduced-motion: reduce) { .ov-rise, .ov-draw { animation: none; } }
 
-/* Side navigation: every item fits on one screen without scrolling. The 15 rows share the height
-   that is left after the logo, profile and group names. */
-.sb-fit .sb-item {
-  height: clamp(1.5rem, calc((100dvh - 12rem) / 15), 2.25rem);
-  flex-shrink: 0;
-}
+/* Side navigation: every item fits on one screen without scrolling, and the rows share the whole
+   height evenly, so there is no empty block above Settings. 12 rows on top, 3 at the bottom. */
+.sb-fit .sb-main { display: flex; flex: 12.8 1 0; flex-direction: column; gap: 0.25rem; }
+.sb-fit .sb-main > nav { display: flex; flex-basis: auto; flex-direction: column; }
+.sb-fit .sb-main > nav > div:last-child { flex: 1; }
+.sb-fit .sb-foot { display: flex; flex: 3 1 0; flex-direction: column; }
+.sb-fit .sb-foot > nav { display: flex; flex: 2; flex-direction: column; }
+.sb-fit .sb-item { flex: 1 0 auto; height: auto; min-height: 1.5rem; }
+/* The Collapse button only exists on wide screens (display is set by its own classes). */
+.sb-fit .sb-foot > .sb-item { flex: 1 0 0; }
 /* Short windows: the group names give up their space to the items. */
 @media (max-height: 600px) {
   .sb-fit nav > p { display: none; }
-  .sb-fit .sb-item { height: clamp(1.5rem, calc((100dvh - 9rem) / 15), 2.25rem); font-size: 13px; }
+  .sb-fit .sb-item { font-size: 13px; }
 }

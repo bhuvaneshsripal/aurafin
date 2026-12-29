@@ -225,3 +225,16 @@
   .access-demo > div:first-child button { background: var(--color-surface); border-radius: 999px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
   .access-demo .access-video { border-width: 6px; border-radius: 1rem; }
 }
+
+/* Try demo on laptops: the password card and the green panel behind the video are the same height,
+   and the panel is solid (hides the page behind it) and sits a little to the right. */
+@media (min-width: 768px) {
+  .access-demo { grid-template-rows: auto minmax(0, 1fr); height: min(29rem, 88vh); }
+  .access-demo > div:first-child { grid-area: 1 / 1; }
+  .access-demo > div:nth-child(2) { grid-area: 2 / 1; display: flex; flex-direction: column; }
+  .access-demo .login-modal-body { margin-block: auto; width: 100%; }
+  .access-demo > div:nth-child(3) { grid-area: 1 / 2 / -1 / 3; align-items: stretch; padding: 0; }
+  .access-demo .access-stage { display: flex; align-items: center; padding: 0 3.5rem 0 2.5rem; }
+  .access-demo .access-stage::before { inset: 0 0 0 3.5rem; border-radius: 1.5rem; opacity: 1; }
+  .dark .access-demo .access-stage::before { opacity: 1; }
+}
