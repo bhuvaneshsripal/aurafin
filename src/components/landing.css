@@ -365,7 +365,8 @@ html { scroll-behavior: smooth; }
   transition: background 0.18s ease, color 0.18s ease;
 }
 .lp-header .fb-nav-links a:hover,
-.lp-header .fb-nav-links a:focus-visible { background: var(--color-surface); color: var(--color-brand-600); box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
+.lp-header .fb-nav-links a:focus-visible,
+.lp-header .fb-nav-links a[aria-current] { background: var(--color-surface); color: var(--color-brand-600); box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
 /* display is left to .fb-nav-links, so the pill still hides on phones. */
 @media (min-width: 761px) and (max-width: 980px) { .lp-header .fb-nav-links a { padding-inline: 0.5rem; } }
 .lp-header .lp-nav-btn { border-radius: 9999px; }

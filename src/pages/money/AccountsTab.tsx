@@ -284,9 +284,9 @@ export default function AccountsTab({ open, onOpenChange }: AccountsTabProps) {
           )}
         </p>
       </div>
-        {canReorder && (
+        {canReorder && armedKey && (
           <p className="text-xs text-muted" aria-live="polite">
-            {armedKey ? 'Now drag the card. Tap elsewhere to cancel.' : 'Long press or double tap a card to move it.'}
+            Now drag the card. Tap elsewhere to cancel.
           </p>
         )}
       </div>

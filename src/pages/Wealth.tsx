@@ -92,7 +92,6 @@ import SwipePager from '../components/SwipePager';
 import { computeIpo } from '../utils/ipo';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 import { motion } from 'framer-motion';
-import MoveRowHint from '../components/MoveRowHint';
 import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
 import LastUpdated from '../components/ui/LastUpdated';
 import MiniPriceChart from '../components/stock/MiniPriceChart';
@@ -3548,7 +3547,6 @@ function AssetsTab({
                 Sort
                 <ListFilter size={15} strokeWidth={2.25} />
               </button>
-              {!isViewOnly() && displayRows.length > 1 && <MoveRowHint className="ml-auto mr-3" />}
               {showResetOrder && (
                 <button
                   type="button"

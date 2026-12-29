@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, MailCheck } from 'lucide-react';
 import Modal from './Modal';
 import RequestAccessForm from './RequestAccessForm';
+import DemoPreview from './DemoPreview';
 import './accessModal.css';
 import { recentRequest } from '../utils/accessRequestStore';
 import { checkAccessPassword } from '../config/accessGate';
@@ -103,18 +104,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
       footer={
         demo ? (
           <div className="access-stage">
-            <video
-              className="access-video"
-              src="/demo/aurafin-demo.mp4"
-              poster="/demo/aurafin-demo.jpg"
-              autoPlay
-              muted
-              loop
-              playsInline
-              disablePictureInPicture
-              tabIndex={-1}
-              aria-label="Aurafin app preview with sample data"
-            />
+            <DemoPreview />
           </div>
         ) : undefined
       }

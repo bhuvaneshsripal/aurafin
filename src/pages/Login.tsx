@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Menu, Moon, Sun, X } from 'lucide-react';
 import { useUiStore } from '../store/uiStore';
 import { useAuthStore } from '../store/authStore';
@@ -354,6 +354,33 @@ export default function Login() {
     </div>
   );
 
+  // The header highlights whichever section is being read.
+  const [activeSection, setActiveSection] = useState('');
+  useEffect(() => {
+    if (fullSignup) return;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const line = window.innerHeight * 0.4;
+      const here = ['features', 'reviews', 'privacy', 'faq'].find((id) => {
+        const box = document.getElementById(id)?.getBoundingClientRect();
+        return box && box.top <= line && box.bottom > line;
+      });
+      setActiveSection(here ?? '');
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [fullSignup]);
+
   if (fullSignup) {
     return (
       <SignUpScreen
@@ -377,10 +404,10 @@ export default function Login() {
         </div>
         <nav className="lp-nav">
           <div className="fb-nav-links">
-            <a href="#features">Features</a>
-            <a href="#reviews">Reviews</a>
-            <a href="#privacy">Privacy</a>
-            <a href="#faq">FAQ</a>
+            <a href="#features" aria-current={activeSection === 'features' ? 'location' : undefined}>Features</a>
+            <a href="#reviews" aria-current={activeSection === 'reviews' ? 'location' : undefined}>Reviews</a>
+            <a href="#privacy" aria-current={activeSection === 'privacy' ? 'location' : undefined}>Privacy</a>
+            <a href="#faq" aria-current={activeSection === 'faq' ? 'location' : undefined}>FAQ</a>
             <a href="/calculators">Calculators</a>
           </div>
           <button
