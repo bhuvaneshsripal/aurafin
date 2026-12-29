@@ -27,6 +27,7 @@ const NAME_HEADERS = [
   'script name',
   'security name',
   'name of the security',
+  'isin name',
   'instrument name',
   'stock/fund',
   'stock name(s)',
@@ -107,6 +108,12 @@ const QTY_HEADERS = [
   'quantity available',
   'net quantity',
   'shares',
+  'shares held',
+  'total shares',
+  'total units',
+  'current bal',
+  'current balance',
+  'closing unit balance',
   'units',
   'no. of units',
   'no of units',
@@ -132,6 +139,7 @@ const PRICE_HEADERS = [
   'current nav',
   'nav',
   'market price',
+  'market price/face value',
 ];
 
 const AVG_PRICE_HEADERS = [
@@ -680,14 +688,24 @@ function extractIbkrOpenPositions(aoa: unknown[][]): unknown[][] | null {
 export async function parseSpreadsheetFile(file: File, options: ParseOptions = {}): Promise<ParsedRow[]> {
   const XLSX = await import('xlsx');
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  let workbook: ReturnType<typeof XLSX.read>;
+  try {
+    workbook = XLSX.read(buffer, { type: 'array' });
+  } catch (e) {
+    if (e instanceof Error && /password|encrypt/i.test(e.message)) {
+      throw new Error('This file is password-protected. Open it in Excel, save a copy without the password, and upload that.');
+    }
+    throw new Error('Could not read that file. Download it again from your broker as Excel or CSV.');
+  }
 
   // Broker exports sometimes put the actual holdings on a sheet other
   // than the first (e.g. a "Summary" sheet first, "Holdings" second), and
   // the real header row is often a few rows down (title/date lines above
-  // it). Try each sheet, detect its header row, and use the first sheet
-  // that yields at least one usable data row.
+  // it). Try each sheet, detect its header row, and use the sheet with the
+  // most recognised columns, so a cover or summary sheet never wins.
   let rows: Record<string, unknown>[] = [];
+  let bestMatches = -1;
+  const holdingSheets: Record<string, unknown>[][] = [];
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
@@ -719,12 +737,31 @@ export async function parseSpreadsheetFile(file: File, options: ParseOptions = {
       Object.values(r).some((v) => String(v ?? '').trim().length > 0)
     );
 
-    if (cleaned.length > 0) {
+    if (cleaned.length === 0) continue;
+    const matches = Object.keys(cleaned[0]).filter((h) => ALL_HEADER_CANDIDATES.has(squashHeader(h))).length;
+    if (matches > bestMatches) {
+      bestMatches = matches;
       rows = cleaned;
-      break;
     }
+    const cols = Object.keys(cleaned[0]);
+    if (findHeaderKey(cols, NAME_HEADERS) && findHeaderKey(cols, QTY_HEADERS)) holdingSheets.push(cleaned);
   }
 
+  if (holdingSheets.length < 2) return mapRows(rows, options);
+
+  // Keep every holding once: a later sheet (e.g. "Combined") only adds what earlier ones did not have.
+  const seen = new Set<string>();
+  const merged: ParsedRow[] = [];
+  for (const sheetRows of holdingSheets) {
+    const parsed = mapRows(sheetRows, options);
+    const fresh = parsed.filter((r) => !seen.has(r.isin || r.symbol || r.name.toUpperCase()));
+    fresh.forEach((r) => seen.add(r.isin || r.symbol || r.name.toUpperCase()));
+    merged.push(...fresh);
+  }
+  return merged;
+}
+
+function mapRows(rows: Record<string, unknown>[], options: ParseOptions): ParsedRow[] {
   if (rows.length === 0) return [];
 
   const headers = Object.keys(rows[0]);
@@ -803,7 +840,13 @@ export async function parseSpreadsheetFile(file: File, options: ParseOptions = {
     // Sheets with only a symbol column: show the symbol rather than dropping the row.
     if (!name && symbol) name = symbol;
 
-    const quantity = qtyKey ? toNumber(raw[qtyKey]) : undefined;
+    let quantity = qtyKey ? toNumber(raw[qtyKey]) : undefined;
+    if (qtyKey && normalizeHeader(qtyKey) === 'quantity available') {
+      // Zerodha lists pledged units in separate columns; they are still owned.
+      quantity = headers
+        .filter((h) => normalizeHeader(h).startsWith('quantity pledged'))
+        .reduce((sum, h) => sum + toNumber(raw[h]), quantity ?? 0);
+    }
     const avgCost = avgPriceKey ? toNumber(raw[avgPriceKey]) : undefined;
     const currentPrice = ltpKey ? toNumber(raw[ltpKey]) : undefined;
 
@@ -818,9 +861,22 @@ export async function parseSpreadsheetFile(file: File, options: ParseOptions = {
     const isinRaw = isinKey ? String(raw[isinKey] ?? '').trim().toUpperCase() : '';
     const detectedClass = classKey ? guessAssetClass(raw[classKey]) : undefined;
     let assetClass: AssetClass;
-    if (detectedClass) {
+    if (detectedClass === 'stock' && looksLikeMfExport && /\s/.test(name)) {
+      // Fund statements (e.g. Groww) put "Equity"/"Debt" in a Category column: that is the fund's type.
+      assetClass = 'equity_mutual_fund';
+    } else if (looksLikeMfExport && classKey && /^debt\b/i.test(String(raw[classKey] ?? '').trim())) {
+      assetClass = 'debt_mutual_fund';
+    } else if (looksLikeMfExport && classKey && /^hybrid\b/i.test(String(raw[classKey] ?? '').trim())) {
+      assetClass = 'hybrid_mutual_fund';
+    } else if (detectedClass === 'stock' && isinRaw.startsWith('INF') && /\s/.test(name)) {
+      // Zerodha marks equity funds "Equity"; a fund ISIN with a scheme name is a mutual fund.
+      assetClass = /\bETF\b/i.test(name) ? 'etf' : 'equity_mutual_fund';
+    } else if (detectedClass) {
       assetClass = detectedClass;
     } else if (/\b(etf|bees)\b|bees$/i.test(name) || /\bETF\b/i.test(name)) {
+      assetClass = 'etf';
+    } else if (isinRaw.startsWith('INF') && !classKey && !looksLikeMfExport && /^\S+$/.test(name)) {
+      // A fund ISIN listed under a ticker (GOLDCASE, LIQUIDCASE) trades on the exchange: an ETF.
       assetClass = 'etf';
     } else if (isinRaw.startsWith('INF') || looksLikeMfExport) {
       assetClass = 'equity_mutual_fund';
@@ -893,6 +949,8 @@ export interface ImportMergeResult {
  * "HDFC" mutual fund are never confused for each other.
  */
 export function findMatchingAsset(row: ParsedRow, existingAssets: Asset[]): Asset | undefined {
+  // Closed records from a realized P&L import are history: a holdings import must not reuse them.
+  existingAssets = existingAssets.filter((a) => !a.id.startsWith('rpl-'));
   const symbol = row.symbol?.trim().toUpperCase();
   if (symbol) {
     const bySymbol = existingAssets.find(

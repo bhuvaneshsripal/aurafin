@@ -20,6 +20,7 @@ import {
   Sparkles,
   Trash2,
   RotateCcw,
+  Upload,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -56,6 +57,8 @@ import { formatCurrency, formatAxisAmount, hideNumber } from '../utils/privateFo
 import { exportDomToPdf } from '../utils/exportPdf';
 import { formatDate, toIsoDate } from '../utils/date';
 import Modal from '../components/Modal';
+import RealizedImportModal from '../components/pnl/RealizedImportModal';
+import FyRealizedCard from '../components/pnl/FyRealizedCard';
 import PerformanceInsights from '../components/pnl/PerformanceInsights';
 import SoldList from '../components/pnl/SoldList';
 import { card, chip, chipRow } from '../components/pnl/styles';
@@ -1124,6 +1127,7 @@ export default function InvestmentPnL() {
   const filtersHover = useHoverMenu(setFiltersOpen);
   const [selectedHolding, setSelectedHolding] = useState<HoldingPnl | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false);
   const [pendingDeleteSold, setPendingDeleteSold] = useState<HoldingPnl | null>(null);
@@ -1324,6 +1328,10 @@ export default function InvestmentPnL() {
                 items={currencies.map((c) => ({ key: c, label: CURRENCY_SYMBOLS[c] ?? c }))}
               />
             )}
+            <Button variant="secondary" leftIcon={<Upload size={15} />} onClick={() => setImportOpen(true)}>
+              <span className="hidden sm:inline">Import realized P&amp;L</span>
+              <span className="sm:hidden">Import</span>
+            </Button>
             <Button variant="secondary" leftIcon={<Download size={15} />} onClick={() => setExportOpen(true)}>
               <span className="hidden sm:inline">Export report</span>
               <span className="sm:hidden">Export</span>
@@ -1379,6 +1387,8 @@ export default function InvestmentPnL() {
               currentInvested={portfolio.totalInvested}
               realizedPnl={portfolio.realizedPnl}
             />
+
+            <FyRealizedCard holdings={portfolio.holdings} currency={activeCurrency} privacy={privacyMode} />
 
             <div className="grid md:grid-cols-2 gap-4">
               <PerformersCard title="Top gainers" icon={<TrendingUp size={16} className="text-positive" />} items={bestPerformers} currency={activeCurrency} privacy={privacyMode} emptyText="No holdings in profit yet." printing={printing} />
@@ -1473,6 +1483,7 @@ export default function InvestmentPnL() {
         onClose={() => setSelectedHolding(null)}
         onDeleteSale={handleDeleteSale}
       />
+      <RealizedImportModal open={importOpen} onClose={() => setImportOpen(false)} />
       <ExportReportModal open={exportOpen} onClose={() => setExportOpen(false)} reportRef={reportRef} currency={activeCurrency} activity={activityAll} onPrinting={setPrinting} />
       <ConfirmDeleteModal
         open={!!pendingDeleteSold}

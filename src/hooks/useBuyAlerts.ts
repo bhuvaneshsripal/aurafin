@@ -38,7 +38,8 @@ async function alreadyPushed(uid: string, n: BuyNote) {
  *  down to it. With the app closed, api/_lib/noteAlerts.js does the same by push. */
 export function useBuyAlerts() {
   const user = useAuthStore((s) => s.user);
-  const enabled = useAlertsStore((s) => s.enabled);
+  const onboarding = useAuthStore((s) => s.needsOnboarding);
+  const enabled = useAlertsStore((s) => s.enabled) && !onboarding;
   const { notes } = useBuyNotes();
   const list = notes ?? [];
   // Kept checking in a background tab, so the pop-up arrives while the person is elsewhere.

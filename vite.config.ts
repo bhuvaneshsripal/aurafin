@@ -391,7 +391,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Google profile photos: show the saved copy at once, refresh it quietly.
-            urlPattern: ({ url }) => url.hostname.endsWith('.googleusercontent.com'),
+            urlPattern: ({ url }) => url.hostname.endsWith('.googleusercontent.com') || url.hostname === 'www.gravatar.com',
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'profile-photos',

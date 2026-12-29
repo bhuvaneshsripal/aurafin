@@ -1,5 +1,5 @@
 import LoadingDots from '../components/LoadingDots';
-import { openContactLink, openSupportMail } from '../config/support';
+import SettingsFooter from '../components/SettingsFooter';
 import { useState, useEffect, useRef, Suspense, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -2556,7 +2556,7 @@ export default function Settings() {
   }, [tab]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex-1 flex flex-col gap-5">
       <div className={mobileOpen ? 'hidden md:block' : ''}>
       <PageHeader
         title="Settings"
@@ -2651,15 +2651,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-line-soft pt-4 text-xs text-faint">
-        <span>Developed by Bhuvanesh S</span>
-        <button type="button" onClick={() => openContactLink()} className="text-muted hover:text-ink hover:underline">
-          Contact us
-        </button>
-        <button type="button" onClick={() => openSupportMail('Aurafin support')} className="text-muted hover:text-ink hover:underline">
-          Support
-        </button>
-      </footer>
+      <SettingsFooter />
     </div>
   );
 }

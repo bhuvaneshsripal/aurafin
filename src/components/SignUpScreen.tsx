@@ -144,7 +144,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
               aria-invalid={!!passErr}
               className="lf-input has-eye"
             />
-            <label htmlFor="su-password" className="lf-label">Password<span className="lf-star" aria-hidden="true">*</span></label>
+            <label htmlFor="su-password" className="lf-label">Create password<span className="lf-star" aria-hidden="true">*</span></label>
 <span className="lf-req" aria-hidden="true">*</span>
             <button
               type="button"
@@ -157,6 +157,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
             </button>
             {passErr && <FieldError message={passErr} />}
           </div>
+          <p className="text-[0.8125em] text-ink-2">A new password just for Aurafin, not your Gmail password. We will email a link to confirm your address.</p>
 
           {error && <p className="su-error" role="alert">{error}</p>}
 

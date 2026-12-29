@@ -12,23 +12,15 @@ import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { bulkUpsertDocs } from '../hooks/useFirestoreSync';
 import { parseSpreadsheetFile, rowsToAssets, type ParsedRow, type ParseOptions } from '../utils/importParser';
 import { fetchLiveQuotes, type LiveQuoteDetail } from '../utils/marketPrices';
-import { formatCurrency, formatPreciseCurrency, hideNumber } from '../utils/privateFormat';
-import { ASSET_TAXONOMY } from '../utils/taxonomy';
+import { formatCurrency } from '../utils/privateFormat';
 import { withDefaultKnown } from '../utils/holdingKnown';
 import { exportToCsv, exportToXlsx, IMPORT_TEMPLATE_ROWS } from '../utils/exportCsv';
-import { takePendingImportFile } from '../utils/pendingImportFile';
+import { SPREADSHEET_ACCEPT, takePendingImportFile } from '../utils/pendingImportFile';
 import type { AssetClass } from '../types';
+import ImportReview from '../components/ImportReview';
+import { Link } from 'react-router-dom';
 import BrokerLogo from '../components/BrokerLogo';
-import CustomSelect from '../components/CustomSelect';
 import { PageHeader, SegmentedControl } from '../components/ui';
-import { confirmAction } from '../store/confirmStore';
-
-// Flattened once for the row-level Asset Class picker below — each option
-// carries its category name as `group` so CustomSelect renders the same
-// section headers a native <optgroup> would have.
-const ASSET_CLASS_OPTIONS = ASSET_TAXONOMY.flatMap((cat) =>
-  cat.types.map((t) => ({ value: t.value, label: t.label, group: cat.label }))
-);
 
 interface Broker {
   key: string;
@@ -39,44 +31,23 @@ interface Broker {
 }
 
 
-const COLUMN_TIP =
-  'Make sure the file has the stock/fund name or symbol, quantity, and average cost or invested value (current price/value is a bonus)';
+const UPLOAD = 'Upload the downloaded file below';
 const FALLBACK_TIP =
-  "Can't find an export option? Download the sample on the Standard import tab, paste your holdings in, and upload that";
+  'No Excel/CSV download (or only a PDF)? Open the Standard import tab, download the template, fill in your holdings and upload it';
 
-/** Broker-specific export steps. `web` and `app` are the menu paths; either may be omitted. */
-function exportSteps(
-  name: string,
-  opts: { web?: { url: string; path: string }; app?: string; file?: string }
-): { title: string; items: string[] }[] {
-  const file = opts.file ?? 'Excel/CSV';
-  const out: { title: string; items: string[] }[] = [];
-  if (opts.web) {
-    out.push({
-      title: `Option 1: ${name} website (${file})`,
-      items: [
-        `Login to ${opts.web.url}`,
-        opts.web.path,
-        `Choose ${file} as the format and download it`,
-        COLUMN_TIP,
-        'Upload the downloaded file below',
-      ],
-    });
-  }
-  if (opts.app) {
-    out.push({
-      title: `${opts.web ? 'Option 2' : 'Option 1'}: ${name} mobile app`,
-      items: [
-        `Open the ${name} app and log in`,
-        opts.app,
-        `Download as ${file}, then share/save it to your phone or email it to yourself`,
-        'Upload the downloaded file below',
-      ],
-    });
-  }
-  out.push({ title: 'Not finding it?', items: [FALLBACK_TIP] });
-  return out;
-}
+type Steps = Broker['steps'];
+const guide = (title: string, ...items: string[]) => ({ title, items: [...items, UPLOAD] });
+const fallback = { title: 'If the file does not import', items: [FALLBACK_TIP] };
+
+/** For brokers whose export menu we could not confirm: no made-up menu paths. */
+const unconfirmed = (name: string): Steps => [
+  guide(
+    `${name}: exact menu not confirmed`,
+    `Log in to ${name} and look in Reports or Portfolio for a holdings statement`,
+    'Download it as Excel or CSV, if offered'
+  ),
+  fallback,
+];
 
 // Exports that carry no currency / asset-class column get sensible defaults per broker.
 const BROKER_PARSE_HINTS: Record<string, ParseOptions> = {
@@ -95,24 +66,25 @@ const BROKERS: Broker[] = [
     initial: 'Z',
     color: '#387ed1',
     steps: [
-      {
-        title: 'Option 1: Kite Web (CSV)',
-        items: [
-          'Login to kite.zerodha.com',
-          'Go to Holdings',
-          'Click the download icon to download the CSV file',
-          'Upload the downloaded file below',
-        ],
-      },
-      {
-        title: 'Option 2: Console (XLSX)',
-        items: [
-          'Login to console.zerodha.com',
-          'Go to Portfolio → Holdings',
-          'Click Export',
-          'Upload the downloaded file below',
-        ],
-      },
+      guide(
+        'Option 1: Console website (XLSX)',
+        'Log in to console.zerodha.com',
+        'Click Portfolio, then Holdings',
+        'Click XLSX beside Download'
+      ),
+      guide(
+        'Option 2: Kite mobile app (XLSX)',
+        'Tap the profile icon at the top right',
+        'Under Console, find Portfolio',
+        'Tap XLSX'
+      ),
+      guide(
+        'Option 3: Kite website (CSV)',
+        'Log in to kite.zerodha.com',
+        'Go to Holdings',
+        'Click Download to save the CSV'
+      ),
+      fallback,
     ],
   },
   {
@@ -121,25 +93,19 @@ const BROKERS: Broker[] = [
     initial: 'G',
     color: '#00d09c',
     steps: [
-      {
-        title: 'Stocks (Excel/CSV)',
-        items: [
-          'Login to groww.in',
-          'Go to Profile → Reports (Stocks)',
-          'Download the Holdings Statement (or Stocks Order History) as Excel/CSV',
-          'Upload the downloaded file below',
-        ],
-      },
-      {
-        title: 'Mutual Funds',
-        items: [
-          'Login to groww.in',
-          'Go to Mutual Funds → Dashboard → Reports / Download',
-          'Download your holdings or order history as Excel/CSV',
-          'Upload the downloaded file below',
-        ],
-      },
-      { title: 'Not finding it?', items: [FALLBACK_TIP] },
+      guide(
+        'Stocks: groww.in or app',
+        'Open your profile, then Reports',
+        'Under Holdings, choose the Stocks holdings statement (not order history)',
+        'Pick the date and click Download'
+      ),
+      guide(
+        'Mutual funds',
+        'Open your profile, then Reports',
+        'Under Holdings, choose the Mutual Funds holdings statement',
+        'Download it (upload it separately from the stocks file)'
+      ),
+      fallback,
     ],
   },
   {
@@ -147,84 +113,151 @@ const BROKERS: Broker[] = [
     name: 'INDmoney',
     initial: 'I',
     color: '#00b386',
-    steps: exportSteps('INDmoney', {
-      web: { url: 'indmoney.com', path: 'Go to Portfolio → Stocks (or Mutual Funds) → open the holdings list and use the Download / Export option' },
-      app: 'Go to Portfolio → Stocks / Mutual Funds → Download holdings report',
-    }),
+    steps: [
+      guide(
+        'Indian stocks: INDmoney website',
+        'Click your profile icon, then Tax and Other Reports',
+        'Next to Investment Income, open Download Report and choose Other Reports',
+        'Click INDstocks',
+        'Under Holding Statement, click Download for the current financial year',
+        'If it downloads as a PDF, use the Standard import template instead'
+      ),
+      fallback,
+    ],
   },
-  { key: 'upstox', name: 'Upstox', initial: 'U', color: '#5e2b97', steps: exportSteps('Upstox', {
-      web: { url: 'upstox.com (Reports section)', path: 'Go to Reports → Holdings (or Holdings Statement) and pick today’s date' },
-      app: 'Go to Account → Reports → Holdings Statement',
-    }) },
+  {
+    key: 'upstox',
+    name: 'Upstox',
+    initial: 'U',
+    color: '#5e2b97',
+    steps: unconfirmed('Upstox'),
+  },
   {
     key: 'icici',
     name: 'ICICI Direct',
     initial: 'I',
     color: '#e2711d',
-    steps: exportSteps('ICICI Direct', {
-      web: { url: 'icicidirect.com', path: 'Go to Portfolio → Equity → Holdings and click the Download (Excel/CSV) icon' },
-      app: 'Go to Portfolio → Equity → Holdings and tap Download',
-    }),
+    steps: [
+      guide(
+        'ICICI Direct website (Excel or CSV)',
+        'Log in at icicidirect.com',
+        'Click Portfolio, then choose Stocks',
+        'Click Download, choose Summary (not All Transaction), then Excel or CSV'
+      ),
+      fallback,
+    ],
   },
-  { key: 'cdsl', name: 'CDSL', initial: 'C', color: '#1e40af', steps: exportSteps('CDSL', {
-      web: { url: 'web.cdslindia.com (CDSL easi / myEasi)', path: 'Go to My Portfolio / Holdings and click Download' },
-    }) },
-  { key: 'angelone', name: 'Angel One', initial: 'A', color: '#e64a19', steps: exportSteps('Angel One', {
-      web: { url: 'trade.angelone.in', path: 'Go to Portfolio → Holdings and click the Download icon (or Reports → Holdings)' },
-      app: 'Go to Profile → Reports → Holdings Statement',
-    }) },
-  { key: 'aionion', name: 'Aionion', initial: 'A', color: '#16a34a', steps: exportSteps('Aionion', {
-      web: { url: 'your Aionion Capital trading portal', path: 'Go to Portfolio / Reports → Holdings and click Export' },
-    }) },
+  {
+    key: 'cdsl',
+    name: 'CDSL',
+    initial: 'C',
+    color: '#1e40af',
+    steps: [
+      guide(
+        'CDSL My easi website (CSV)',
+        'Log in to My easi at cdslindia.com (register first if you are new)',
+        'Open Account Details',
+        'Download the holding statement as CSV'
+      ),
+      fallback,
+    ],
+  },
+  {
+    key: 'angelone',
+    name: 'Angel One',
+    initial: 'A',
+    color: '#e64a19',
+    steps: [
+      guide(
+        'Angel One mobile app (Excel)',
+        'Log in and open Portfolio',
+        'Choose Equity or Mutual Funds',
+        'Tap the download button at the top right'
+      ),
+      fallback,
+    ],
+  },
+  {
+    key: 'aionion',
+    name: 'Aionion',
+    initial: 'A',
+    color: '#16a34a',
+    steps: unconfirmed('Aionion'),
+  },
   {
     key: 'chola',
     name: 'Chola Securities',
     initial: '+',
     color: '#7c3aed',
-    steps: exportSteps('Chola Securities', {
-      web: { url: 'your Chola Securities trading portal', path: 'Go to Portfolio / Reports → Holdings and click Export' },
-      app: 'Go to Portfolio → Holdings → Download / Export',
-    }),
+    steps: unconfirmed('Chola Securities'),
   },
-  { key: 'mstock', name: 'mstock', initial: 'M', color: '#ea580c', steps: exportSteps('mStock', {
-      web: { url: 'trade.mstock.com', path: 'Go to Reports → Holdings (Demat holding statement) and click Download / Excel' },
-      app: 'Go to Menu → Reports → Holdings Report',
-    }) },
-  { key: '5paisa', name: '5paisa', initial: '5p', color: '#0891b2', steps: exportSteps('5paisa', {
-      web: { url: '5paisa.com', path: 'Go to Portfolio → Holdings and click the Download icon (or Reports → Holdings)' },
-      app: 'Go to Portfolio → Holdings → Download',
-    }) },
-  { key: 'vested', name: 'Vested', initial: 'V', color: '#059669', steps: exportSteps('Vested', {
-      web: { url: 'vestedfinance.com', path: 'Go to Portfolio → Holdings and click Download (or Reports / Statements)' },
-      app: 'Go to Profile → Reports / Statements → Holdings',
-    }) },
+  {
+    key: 'mstock',
+    name: 'mstock',
+    initial: 'M',
+    color: '#ea580c',
+    steps: unconfirmed('mStock'),
+  },
+  {
+    key: '5paisa',
+    name: '5paisa',
+    initial: '5p',
+    color: '#0891b2',
+    steps: unconfirmed('5paisa'),
+  },
+  {
+    key: 'vested',
+    name: 'Vested',
+    initial: 'V',
+    color: '#059669',
+    steps: unconfirmed('Vested'),
+  },
   {
     key: 'tickertape',
     name: 'Tickertape',
     initial: 'T',
     color: '#d97706',
-    steps: exportSteps('Tickertape', {
-      web: { url: 'tickertape.in', path: 'Open your Portfolio and use the Export / Download option' },
-    }),
+    steps: unconfirmed('Tickertape'),
   },
-  { key: 'stockal', name: 'Stockal', initial: 'St', color: '#dc2626', steps: exportSteps('Stockal', {
-      web: { url: 'your Stockal account', path: 'Go to Portfolio → Holdings and click Download / Reports' },
-      app: 'Go to Portfolio → Holdings → Download',
-    }) },
+  {
+    key: 'stockal',
+    name: 'Stockal',
+    initial: 'St',
+    color: '#dc2626',
+    steps: unconfirmed('Stockal'),
+  },
   {
     key: 'ibkr',
     name: 'Interactive Brokers',
     initial: 'IB',
     color: '#b91c1c',
-    steps: exportSteps('Interactive Brokers', {
-      web: { url: 'Client Portal (ibkr.com)', path: 'Go to Performance & Reports → Statements → Activity → pick Period/Date, Format = CSV, then Run (open positions are included)' },
-      file: 'CSV',
-    }),
+    steps: [
+      guide(
+        'Client Portal (CSV)',
+        'Log in to Client Portal',
+        'Go to Performance & Reports, then Statements',
+        'Click the Run arrow next to Activity',
+        'Choose the period (Daily for the latest business day) and set the format to CSV, in English',
+        'Run it and save the file'
+      ),
+      fallback,
+    ],
   },
-  { key: 'kuvera', name: 'Kuvera', initial: 'K', color: '#7c3aed', steps: exportSteps('Kuvera', {
-      web: { url: 'kuvera.in', path: 'Go to Reports → Holdings (or Portfolio → Download report)' },
-      app: 'Go to Reports → Holdings Report',
-    }) },
+  {
+    key: 'kuvera',
+    name: 'Kuvera',
+    initial: 'K',
+    color: '#7c3aed',
+    steps: [
+      guide(
+        'Kuvera website (Excel)',
+        'Open the Portfolio tab',
+        'Click Manage Funds, then Download Reports',
+        'Choose the date and click the Excel icon (not PDF)'
+      ),
+      fallback,
+    ],
+  },
   {
     key: 'mfcentral',
     name: 'MFCentral CAS',
@@ -232,13 +265,12 @@ const BROKERS: Broker[] = [
     color: '#1d4ed8',
     steps: [
       {
-        title: 'Export your CAS from MFCentral',
+        title: 'MFCentral gives a PDF, which cannot be imported',
         items: [
-          'Login to mfcentral.com',
-          'Go to Statements → Consolidated Account Statement',
-          'Request your CAS (it is emailed, often as a password-protected PDF)',
-          'This importer reads only CSV/Excel — if you only get a PDF, copy the funds into the Standard import sample instead',
-          'Upload the downloaded file below',
+          'Log in at mfcentral.com and request your Consolidated Account Statement',
+          'Open the Standard import tab and download the template',
+          'Copy each fund name, units and value from the PDF into the template',
+          UPLOAD,
         ],
       },
     ],
@@ -311,9 +343,9 @@ export default function Import() {
     setStatus('parsing');
     try {
       const parsed = await parseSpreadsheetFile(file, BROKER_PARSE_HINTS[selectedBroker.key]);
-      if (parsed.length === 0) {
+      if (!parsed.some((r) => r.valid)) {
         setStatus('error');
-        setErrorMsg('No rows found in that file.');
+        setErrorMsg('No holdings found in that file. It needs a stock or fund name, with a quantity or value.');
         return;
       }
       setRows(parsed);
@@ -354,6 +386,8 @@ export default function Import() {
   // Broker" opened directly — parse it immediately instead of making the
   // person click through and browse for the same file again.
   useEffect(() => {
+    // Arrived from the intro wizard: it is finished now that this page is showing.
+    if (useAuthStore.getState().needsOnboarding) useAuthStore.getState().completeOnboarding();
     const file = takePendingImportFile();
     if (file) handleFile(file);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -468,7 +502,7 @@ export default function Import() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept={SPREADSHEET_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -526,7 +560,7 @@ export default function Import() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept={SPREADSHEET_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -567,105 +601,26 @@ export default function Import() {
                 }`
               : `Imported ${validRows.length} assets worth ${formatCurrency(totalValue)}`}
           </p>
-          <button
-            onClick={reset}
-            className="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors mt-4 bg-brand-600 hover:bg-brand-700 text-white"
-          >
-            Import Another File
-          </button>
+          <div className="mt-5 flex flex-col sm:flex-row justify-center gap-2">
+            <Link to="/wealth" className="inline-flex items-center justify-center h-11 px-5 text-sm font-semibold rounded-xl bg-brand-600 hover:bg-brand-700 text-white">
+              View holdings
+            </Link>
+            <button type="button" onClick={reset} className="h-11 px-5 text-sm font-semibold rounded-xl border border-line text-ink hover:bg-surface-hover">
+              Import another file
+            </button>
+          </div>
         </div>
       )}
 
       {(status === 'ready' || status === 'saving') && (
         <div className="space-y-4">
-          <div className="bg-surface rounded-2xl border border-line p-4 flex items-center justify-between text-sm">
-            <div>
-              <span className="font-medium text-ink">{fileName}</span>
-              <span className="text-muted ml-2">
-                {validRows.length} of {rows.length} rows ready · {formatCurrency(totalValue)} total
-              </span>
-            </div>
-            <button onClick={reset} className="text-xs text-muted hover:text-slate-600 dark:hover:text-slate-300">
-              Cancel
-            </button>
-          </div>
-
-          <div className="bg-surface rounded-2xl border border-line overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800 text-muted text-left">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Asset Class</th>
-                  <th className="px-4 py-3 font-medium">Invested</th>
-                  <th className="px-4 py-3 font-medium">Current Price</th>
-                  <th className="px-4 py-3 font-medium">Current Value</th>
-                  <th className="px-4 py-3 font-medium">P&L</th>
-                  <th className="px-4 py-3 font-medium">Currency</th>
-                  <th className="px-4 py-3 font-medium"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((r, i) => (
-                  <tr key={i} className={r.valid ? '' : 'bg-red-50/40 dark:bg-red-900/30'}>
-                    <td className="px-4 py-3 text-ink">{r.name || '—'}</td>
-                    <td className="px-4 py-3">
-                      <CustomSelect
-                        value={r.assetClass}
-                        onChange={(v) => updateRowClass(i, v as AssetClass)}
-                        className="border border-line rounded-lg px-2 py-1 text-xs w-40"
-                        options={ASSET_CLASS_OPTIONS}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-muted">
-                      {r.investedValue ? formatPreciseCurrency(r.investedValue, r.currency) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-ink">
-                      {r.currentPrice
-                        ? formatPreciseCurrency(r.currentPrice, r.currency)
-                        : r.quantity && r.quantity > 0 && r.value > 0
-                          ? formatPreciseCurrency(r.value / r.quantity, r.currency)
-                          : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-ink">
-                      {r.value > 0 ? formatCurrency(r.value, r.currency) : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      {r.pnl !== undefined ? (
-                        <span className={r.pnl >= 0 ? 'text-brand-600 dark:text-brand-300' : 'text-red-500 dark:text-red-400'}>
-                          {r.pnl >= 0 ? '+' : ''}
-                          {formatPreciseCurrency(r.pnl, r.currency)}
-                          {r.pnlPercent !== undefined && (
-                            <span className="text-xs ml-1">
-                              ({r.pnl >= 0 ? '+' : ''}
-                              {hideNumber(r.pnlPercent.toFixed(2))}%)
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-muted">{r.currency}</td>
-                    <td className="px-4 py-3">
-                      {r.valid ? (
-                        <span className="text-xs text-brand-600 dark:text-brand-300">Ready</span>
-                      ) : (
-                        <span className="text-xs text-red-500 dark:text-red-400">Skipped</span>
-                      )}
-                      <button
-                        onClick={() => {
-                          void confirmAction({ title: 'Remove this row?', description: 'It will not be imported.', confirmLabel: 'Remove' }).then((ok) => { if (ok) removeRow(i); });
-                        }}
-                        className="text-xs text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 ml-3"
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ImportReview
+            fileName={fileName}
+            rows={rows}
+            onClassChange={updateRowClass}
+            onRemove={removeRow}
+            onCancel={reset}
+          />
 
           <label className="flex items-start gap-3 bg-surface border border-line rounded-2xl px-4 py-3.5 cursor-pointer">
             <input
@@ -695,15 +650,16 @@ export default function Import() {
             </p>
           )}
 
-          <button
-            onClick={handleImport}
-            disabled={validRows.length === 0 || status === 'saving'}
-            className="w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white py-3 rounded-lg text-sm font-medium"
-          >
-            {status === 'saving'
-              ? 'Saving...'
-              : `Import ${validRows.length} Asset${validRows.length === 1 ? '' : 's'}`}
-          </button>
+          <div className="sticky bottom-28 md:bottom-4 z-20">
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={validRows.length === 0 || status === 'saving'}
+              className="w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold shadow-lg"
+            >
+              {status === 'saving' ? 'Saving…' : `Import ${validRows.length} holding${validRows.length === 1 ? '' : 's'}`}
+            </button>
+          </div>
         </div>
       )}
     </div>

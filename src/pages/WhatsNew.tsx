@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, RefreshCw } from 'lucide-react';
 import { Button, Card, PageHeader } from '../components/ui';
+import SettingsFooter from '../components/SettingsFooter';
 import { useWhatsNew } from '../components/useWhatsNew';
 import { APP_VERSION } from '../config/version';
 import { hardRefresh } from '../utils/hardRefresh';
@@ -53,7 +54,7 @@ export default function WhatsNew() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex-1 flex flex-col gap-5">
       <PageHeader
         title={status === 'available' ? 'Update available' : "What's new"}
         description={
@@ -117,6 +118,8 @@ export default function WhatsNew() {
           </Button>
         </Card>
       )}
+
+      <SettingsFooter />
     </div>
   );
 }

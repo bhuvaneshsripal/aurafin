@@ -124,6 +124,7 @@ const WhatsNew = lazyWithRetry(() => import('./pages/WhatsNew'));
 const Tutorial = lazyWithRetry(() => import('./pages/Tutorial'));
 const InstallApp = lazyWithRetry(() => import('./pages/InstallApp'));
 const Feedback = lazyWithRetry(() => import('./pages/Feedback'));
+const VerifyEmail = lazyWithRetry(() => import('./pages/VerifyEmail'));
 const Onboarding = lazyWithRetry(() => import('./pages/Onboarding'));
 
 // While a lazy-loaded page is still downloading, show a page-shaped skeleton
@@ -216,10 +217,10 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
         {!viewOnly && <UpdateBanner />}
         <TopHeader />
         {viewer && <ViewOnlyBanner ownerName={viewer.ownerName} updatedAt={viewer.updatedAt} onRefresh={viewer.onRefresh} />}
-        <main id="main-content" tabIndex={-1} className="focus:outline-none flex-1 w-full max-w-[1240px] mx-auto px-4 pt-5 pb-36 sm:px-6 sm:pt-6 sm:pb-36 md:px-8 md:pt-7 md:pb-10">
+        <main id="main-content" tabIndex={-1} className="focus:outline-none flex-1 flex flex-col w-full max-w-[1240px] mx-auto px-4 pt-5 pb-36 sm:px-6 sm:pt-6 sm:pb-36 md:px-8 md:pt-7 md:pb-10">
           <ErrorBoundary key={`${location.pathname}#${pageRefresh}`}>
             <Suspense fallback={<RouteFallback />}>
-              <div key={`${location.pathname}#${pageRefresh}`} className="animate-page-in" data-page>
+              <div key={`${location.pathname}#${pageRefresh}`} className={`animate-page-in ${['/settings', '/whats-new'].includes(location.pathname) ? 'flex-1 flex flex-col' : ''}`} data-page>
                 {viewOnly ? (
                   <Routes>
                     <Route path="/" element={<Dashboard />} />
@@ -592,6 +593,7 @@ function MainApp() {
   const resetPasswordPage = legalPath === '/reset-password';
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
+  const needsVerify = useAuthStore((s) => s.needsVerify);
   const init = useAuthStore((s) => s.init);
   const initTheme = useUiStore((s) => s.initTheme);
   const initPrivacy = useUiStore((s) => s.initPrivacy);
@@ -635,6 +637,9 @@ function MainApp() {
     if (window.location.pathname !== '/') window.history.replaceState(null, '', '/');
     return <Suspense fallback={null}><Login /></Suspense>;
   }
+
+  // Before any sync or alerts start: the email address must be proven to be theirs.
+  if (needsVerify) return <Suspense fallback={null}><VerifyEmail /></Suspense>;
 
   // Logging in or opening the app starts on the Overview page, at the top. A refresh (the browser's
   // reload, or tapping the tab you're on) stays on that same page. Done before <BrowserRouter>

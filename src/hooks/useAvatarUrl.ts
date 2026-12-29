@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { preloadPhoto } from '../utils/preloadPhoto';
+import { gravatarUrl } from '../utils/gravatar';
 import { useAuthStore } from '../store/authStore';
 import { useAvatarStore } from '../store/avatarStore';
 import { useBasicDetailsStore } from '../store/basicDetailsStore';
@@ -29,13 +30,29 @@ function usePhotoReady(url: string | null): boolean {
   return cached || (!!url && loadedUrl === url);
 }
 
+/** The Gravatar address for an account that has no photo of its own. */
+function useGravatar(email: string | null): string | null {
+  const [found, setFound] = useState<{ email: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!email) return;
+    let live = true;
+    void gravatarUrl(email).then((url) => live && setFound({ email, url }));
+    return () => {
+      live = false;
+    };
+  }, [email]);
+  // Never show the previous account's picture while the new one is being worked out.
+  return email && found?.email === email ? found.url : null;
+}
+
 /**
  * The picture to show for the signed-in account, in priority order:
  *   1. a photo the user uploaded in Settings,
  *   2. their Google photo (null until it has downloaded, so the initial shows
  *      straight away instead of an empty circle),
- *   3. demo accounts only: an illustrated avatar that follows their gender,
- *   4. null, so the caller shows the initial instead.
+ *   3. email/password accounts: the Gravatar picture linked to the address,
+ *   4. demo accounts only: an illustrated avatar that follows their gender,
+ *   5. null, so the caller shows the initial instead.
  *
  * Every place that shows the account picture should use this.
  */
@@ -44,7 +61,8 @@ export function useAvatarUrl(): string | null {
   const uploaded = useAvatarStore((s) => s.dataUrl);
   const gender = useUserGender();
 
-  const remote = uploaded ? null : (user?.photoURL ?? null);
+  const gravatar = useGravatar(!uploaded && !user?.photoURL ? (user?.email ?? null) : null);
+  const remote = uploaded ? null : (user?.photoURL ?? gravatar);
   const remoteReady = usePhotoReady(remote);
 
   if (uploaded) return uploaded;

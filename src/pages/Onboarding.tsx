@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TriangleAlert,
-  Sparkles,
   Coins,
   Globe2,
   BadgeCheck,
@@ -14,12 +13,14 @@ import { useAuthStore } from '../store/authStore';
 import { useAppLockStore } from '../store/appLockStore';
 import { upsertDoc } from '../hooks/useFirestoreSync';
 import { ASSET_TAXONOMY } from '../utils/taxonomy';
-import { setPendingImportFile } from '../utils/pendingImportFile';
+import { SPREADSHEET_ACCEPT, setPendingImportFile } from '../utils/pendingImportFile';
+import LogoOutline from '../components/LogoOutline';
+import OnboardingAlertsStep from '../components/OnboardingAlertsStep';
 import Modal from '../components/Modal';
 import { RequiredMark } from '../components/ui';
 import PinBoxInput, { type PinBoxInputHandle } from '../components/PinBoxInput';
 
-const STEPS = ['welcome', 'profile', 'secure', 'assets'] as const;
+const STEPS = ['welcome', 'alerts', 'profile', 'secure', 'assets'] as const;
 type StepKey = (typeof STEPS)[number];
 
 /**
@@ -60,7 +61,16 @@ export default function Onboarding() {
     setSavingsRaw(v === '' ? autoSavings(income, expense) : v);
   };
 
-  const goTo =(i: number) => setStepIndex(Math.max(0, Math.min(STEPS.length - 1, i)));
+  // Every step starts at its top, not wherever the previous (longer) one was scrolled to.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [stepIndex]);
+
+  const goTo = (i: number) => setStepIndex(Math.max(0, Math.min(STEPS.length - 1, i)));
+
+  // The notification question is never skipped: "Skip All" lands on it first, then finishes.
+  const [alertsAnswered, setAlertsAnswered] = useState(false);
+  const [skipAfterAlerts, setSkipAfterAlerts] = useState(false);
 
   const saveProfile = async () => {
     if (!user) return;
@@ -80,18 +90,24 @@ export default function Onboarding() {
   };
 
   const skipAll = () => {
+    if (!alertsAnswered) {
+      setSkipAfterAlerts(true);
+      goTo(1);
+      return;
+    }
     completeOnboarding();
     navigate('/');
   };
 
   const goImport = (file: File) => {
     setPendingImportFile(file);
-    completeOnboarding();
+    // Import marks onboarding complete once it is on screen. Doing it here raced the router: the
+    // wizard's catch-all route redirected to the dashboard and the chosen file was lost.
     navigate('/import');
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-cream-100 dark:bg-slate-950 px-4 py-10">
+    <div className="min-h-dvh flex items-center justify-center bg-cream-100 dark:bg-slate-950 px-4 py-6 sm:py-10">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
           <h1 className="font-luxury text-4xl font-semibold text-ink tracking-tight">
@@ -114,8 +130,19 @@ export default function Onboarding() {
           ))}
         </div>
 
-        <div className="bg-surface rounded-2xl border border-line shadow-sm p-8">
+        <div className="bg-surface rounded-2xl border border-line shadow-sm p-5 sm:p-8">
           {step === 'welcome' && <WelcomeStep onNext={() => goTo(1)} onSkipAll={skipAll} onBack={() => { void useAuthStore.getState().logout(); }} />}
+
+          {step === 'alerts' && (
+            <OnboardingAlertsStep
+              onBack={() => { setSkipAfterAlerts(false); goTo(0); }}
+              onDone={() => {
+                setAlertsAnswered(true);
+                if (skipAfterAlerts) finish();
+                else goTo(2);
+              }}
+            />
+          )}
 
           {step === 'profile' && (
             <ProfileStep
@@ -128,21 +155,19 @@ export default function Onboarding() {
               savings={savings}
               setSavings={setSavings}
               savingsAuto={!savingsManual && savings !== ''}
-              onBack={() => goTo(0)}
-              onSkip={() => goTo(2)}
+              onBack={() => goTo(1)}
+              onSkip={() => goTo(3)}
               onSkipAll={skipAll}
               onContinue={async () => {
                 await saveProfile();
-                goTo(2);
+                goTo(3);
               }}
             />
           )}
 
           {step === 'assets' && (
             <AssetsStep
-              onBack={() => goTo(2)}
-              onSkip={finish}
-              onSkipAll={skipAll}
+              onBack={() => goTo(3)}
               onSave={finish}
               onImportBroker={goImport}
               onPickCategory={(cat) => {
@@ -158,7 +183,7 @@ export default function Onboarding() {
             />
           )}
 
-          {step === 'secure' && <SecureStep onBack={() => goTo(1)} onSkip={() => goTo(3)} onSkipAll={skipAll} onDone={() => goTo(3)} />}
+          {step === 'secure' && <SecureStep onBack={() => goTo(2)} onSkip={() => goTo(4)} onSkipAll={skipAll} onDone={() => goTo(4)} />}
         </div>
       </div>
     </div>
@@ -171,11 +196,7 @@ function WelcomeStep({ onNext, onSkipAll, onBack }: { onNext: () => void; onSkip
 
   return (
     <div className="flex flex-col items-center text-center gap-5">
-      <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-        'bg-brand-50 dark:bg-brand-900/40'
-      }`}>
-        <Sparkles size={26} className="text-brand-600" />
-      </div>
+      <LogoOutline className="text-brand-600" />
       <div>
         <h2 className="font-luxury text-2xl font-semibold text-ink mb-2">
           {isGuest ? 'Guest Mode' : 'Welcome to Aurafin'}
@@ -204,38 +225,7 @@ function WelcomeStep({ onNext, onSkipAll, onBack }: { onNext: () => void; onSkip
         </div>
       )}
 
-      <div className="flex items-center justify-between mt-6 w-full">
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-sm font-medium text-muted hover:text-slate-700 dark:hover:text-slate-200"
-          >
-            ← Back
-          </button>
-        ) : (
-          <div />
-        )}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onSkipAll}
-            className="border border-line text-slate-600 dark:text-slate-300 px-4 py-2 rounded-lg text-sm font-medium hover:bg-surface-hover"
-          >
-            Skip All
-          </button>
-          <button
-            type="button"
-            onClick={onNext}
-            className={`flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-sm font-medium text-white ${
-              'bg-brand-600 hover:bg-brand-700'
-            }`}
-          >
-            Get Started
-            <ArrowRight size={16} />
-          </button>
-        </div>
-      </div>
+      <StepNav onBack={onBack} onSkipAll={onSkipAll} onNext={onNext} nextLabel="Get started" className="mt-1" />
     </div>
   );
 }
@@ -353,7 +343,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`w-full border bg-white dark:bg-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-ink placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+        className={`w-full border bg-white dark:bg-slate-800 rounded-lg px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-brand-500 ${
           auto ? 'border-brand-600 ring-1 ring-brand-600' : 'border-line'
         }`}
       />
@@ -363,16 +353,12 @@ function Field({
 
 function AssetsStep({
   onBack,
-  onSkip,
-  onSkipAll,
   onSave,
   onImportBroker,
   onPickCategory,
 }: {
   onPickCategory: (cat: (typeof ASSET_TAXONOMY)[number]) => void;
   onBack: () => void;
-  onSkip: () => void;
-  onSkipAll: () => void;
   onSave: () => void;
   onImportBroker: (file: File) => void;
 }) {
@@ -413,7 +399,7 @@ function AssetsStep({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".csv,.xlsx,.xls"
+        accept={SPREADSHEET_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -449,7 +435,7 @@ function AssetsStep({
         })}
       </div>
 
-      <StepNav onBack={onBack} onSkip={onSkip} onSkipAll={onSkipAll} onNext={onSave} nextLabel="Continue" />
+      <StepNav onBack={onBack} onNext={onSave} nextLabel="Go to dashboard" />
     </div>
   );
 }
@@ -513,16 +499,15 @@ function SecureStep({
         </p>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setPinModalOpen(true)}
-        className="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors bg-brand-600 hover:bg-brand-700 text-white"
-      >
-        <Lock size={16} />
-        Set Up PIN
-      </button>
-
-      <StepNav onBack={onBack} onSkip={onSkip} onSkipAll={onSkipAll} />
+      <StepNav
+        onBack={onBack}
+        onSkip={onSkip}
+        onSkipAll={onSkipAll}
+        onNext={() => setPinModalOpen(true)}
+        nextLabel="Set up PIN"
+        nextIcon={Lock}
+        className="mt-1"
+      />
 
       <Modal open={pinModalOpen} onClose={() => setPinModalOpen(false)} title="Set Up App Lock">
         <div className="space-y-4">
@@ -552,55 +537,58 @@ function SecureStep({
   );
 }
 
+/** Shared footer of every step: one full-width main button, then Back on the left and Skip on the right. */
 function StepNav({
   onBack,
   onSkip,
   onSkipAll,
   onNext,
   nextLabel,
+  nextIcon: NextIcon,
   nextDisabled,
+  className = 'mt-6',
 }: {
-  onBack: () => void;
-  onSkip: () => void;
-  onSkipAll: () => void;
-  onNext?: () => void;
-  nextLabel?: string;
+  onBack?: () => void;
+  onSkip?: () => void;
+  onSkipAll?: () => void;
+  onNext: () => void;
+  nextLabel: string;
+  /** Shown before the label; without one, an arrow follows it. */
+  nextIcon?: typeof Lock;
   nextDisabled?: boolean;
+  className?: string;
 }) {
+  const link =
+    'h-11 px-3 rounded-lg text-sm font-medium whitespace-nowrap text-muted hover:text-ink hover:bg-surface-hover';
   return (
-    <div>
-      <div className="flex items-center justify-between mt-6 w-full">
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-sm font-medium text-muted hover:text-slate-700 dark:hover:text-slate-200"
-        >
-          ← Back
-        </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onSkip}
-            className="border border-line text-slate-600 dark:text-slate-300 px-3 py-2 rounded-lg text-sm font-medium hover:bg-surface-hover"
-          >
-            Skip
+    <div className={`w-full ${className}`}>
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={nextDisabled}
+        className="w-full h-12 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300 disabled:cursor-not-allowed"
+      >
+        {NextIcon && <NextIcon size={16} />}
+        {nextLabel}
+        {!NextIcon && <ArrowRight size={16} />}
+      </button>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        {onBack ? (
+          <button type="button" onClick={onBack} className={`${link} -ml-3`}>
+            ← Back
           </button>
-          <button
-            type="button"
-            onClick={onSkipAll}
-            className="border border-line text-slate-600 dark:text-slate-300 px-3 py-2 rounded-lg text-sm font-medium hover:bg-surface-hover"
-          >
-            Skip All
-          </button>
-          {onNext && (
-            <button
-              type="button"
-              onClick={onNext}
-              disabled={nextDisabled}
-              className="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium"
-            >
-              {nextLabel}
-              <ArrowRight size={15} />
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-1 -mr-3">
+          {onSkip && (
+            <button type="button" onClick={onSkip} className={link}>
+              Skip
+            </button>
+          )}
+          {onSkipAll && (
+            <button type="button" onClick={onSkipAll} className={link}>
+              Skip all
             </button>
           )}
         </div>

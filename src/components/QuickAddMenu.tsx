@@ -75,6 +75,8 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
   const btnRef = useRef<HTMLButtonElement>(null);
   // Centre of the header "+" when its menu opened; the close button is drawn there.
   const [anchor, setAnchor] = useState({ x: 0, y: 28 });
+  // Top of the pill column: just below the index bar, measured when the menu opens.
+  const [listTop, setListTop] = useState(66);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -184,7 +186,11 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
           onClick={() => {
             if (isHeader && !menuOpen && btnRef.current) {
               const r = btnRef.current.getBoundingClientRect();
-              setAnchor({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+              const y = r.top + r.height / 2;
+              setAnchor({ x: r.left + r.width / 2, y });
+              // 10px = the same gap as between pills. Never higher than just under the close button.
+              const bar = document.getElementById('app-marquee')?.getBoundingClientRect();
+              setListTop(Math.max(y + 38, (bar?.bottom ?? 0) + 10));
             }
             setMenuOpen((o) => !o);
           }}
@@ -255,7 +261,7 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
               >
                 <Plus size={26} className="fab-icon" />
               </button>
-              <div className="absolute right-3 flex flex-col items-end gap-2.5" style={{ top: anchor.y + 38 }}>
+              <div className="absolute right-3 flex flex-col items-end gap-2.5" style={{ top: listTop }}>
                 {HEADER_ITEMS.map(({ action, label, icon: Icon, color }, i) => (
                   <button
                     key={label}

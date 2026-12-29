@@ -145,7 +145,9 @@ function movePair(name: string, arrow: string, pct: number, now: string, _prev?:
  */
 export function useMarketAlerts() {
   const user = useAuthStore((s) => s.user);
-  const enabled = useAlertsStore((s) => s.enabled);
+  // Nothing runs (or asks for permission) until a new account has answered the intro question.
+  const onboarding = useAuthStore((s) => s.needsOnboarding);
+  const enabled = useAlertsStore((s) => s.enabled) && !onboarding;
   const busy = useRef(false);
 
   // Browsers only allow the permission prompt from a tap/click, so ask on the

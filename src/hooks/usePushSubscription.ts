@@ -209,11 +209,12 @@ export function usePushSubscription() {
     return () => document.removeEventListener('visibilitychange', bump);
   }, []);
 
+  const onboarding = useAuthStore((s) => s.needsOnboarding);
   const uid = user?.uid;
   const guest = (user as { isAnonymous?: boolean } | null)?.isAnonymous === true;
 
   useEffect(() => {
-    if (!uid || guest) return;
+    if (!uid || guest || onboarding) return;
     if (!pushSupported()) return;
     let cancelled = false;
 
@@ -264,7 +265,7 @@ export function usePushSubscription() {
     return () => {
       cancelled = true;
     };
-  }, [uid, guest, enabled, permission, refreshTick]);
+  }, [uid, guest, onboarding, enabled, permission, refreshTick]);
 }
 
 export type PushTestResult = {

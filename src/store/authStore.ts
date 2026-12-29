@@ -10,6 +10,7 @@ import {
   signOut,
   signInAnonymously,
   sendPasswordResetEmail,
+  sendEmailVerification,
   deleteUser,
   type User,
 } from 'firebase/auth';
@@ -41,7 +42,20 @@ function onboardingKey(uid: string) {
 // session) must already know which kind of account this is. Without it, a guest
 // was briefly treated as a normal user on every reload — their saved data was
 // looked up in Firestore, found nothing, and showed an empty account for a moment.
-type CachedUser = Pick<User, 'uid' | 'email' | 'displayName' | 'photoURL'> & { isAnonymous?: boolean; createdAt?: string };
+type CachedUser = Pick<User, 'uid' | 'email' | 'displayName' | 'photoURL'> & { isAnonymous?: boolean; createdAt?: string; needsVerify?: boolean };
+
+// Email/password accounts created from this date must open the emailed link before using the app.
+// Older accounts are left as they are, so nobody is suddenly locked out.
+const VERIFY_SINCE = Date.parse('2026-12-29T00:00:00+05:30');
+
+function mustVerify(user: User) {
+  return (
+    !user.emailVerified &&
+    user.providerData.length > 0 &&
+    user.providerData.every((p) => p.providerId === 'password') &&
+    Date.parse(user.metadata.creationTime ?? '') >= VERIFY_SINCE
+  );
+}
 
 const CACHED_USER_KEY = 'aurafin-cached-user';
 
@@ -95,6 +109,7 @@ function writeCachedUser(user: User | null) {
       photoURL: user.photoURL,
       isAnonymous: user.isAnonymous,
       createdAt: user.metadata?.creationTime,
+      needsVerify: mustVerify(user),
     };
     localStorage.setItem(CACHED_USER_KEY, JSON.stringify(cached));
   } catch {
@@ -112,6 +127,8 @@ interface AuthState {
   // subtle "syncing" indicator instead of a blocking spinner.
   verifying: boolean;
   needsOnboarding: boolean;
+  /** A new email/password account that has not opened its verification link yet. */
+  needsVerify: boolean;
   init: () => void;
   /** `allowNewAccount` is true only on the Sign up screen (which is behind the access password). */
   loginWithGoogle: (allowNewAccount?: boolean) => Promise<void>;
@@ -147,6 +164,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   loading: !cachedUser,
   verifying: !!cachedUser,
   needsOnboarding: cachedUser ? safeGet(onboardingKey(cachedUser.uid)) === 'true' : false,
+  needsVerify: !!cachedUser?.needsVerify,
   init: () => {
     if (authInitialized) return;
     authInitialized = true;
@@ -172,6 +190,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           loading: false,
           verifying: false,
           needsOnboarding: user ? safeGet(onboardingKey(user.uid)) === 'true' : false,
+          needsVerify: user ? mustVerify(user) : false,
         });
       },
       (error) => {
@@ -238,6 +257,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const result = await createUserWithEmailAndPassword(auth, email, password);
     safeSet(onboardingKey(result.user.uid), 'true');
     set({ needsOnboarding: true });
+    // If sending fails, the verify screen has a "send again" button.
+    await sendEmailVerification(result.user).catch(() => {});
   },
   resetPassword: async (email) => {
     try {

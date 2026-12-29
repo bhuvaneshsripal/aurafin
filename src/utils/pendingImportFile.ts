@@ -17,3 +17,7 @@ export function takePendingImportFile(): File | null {
   pendingFile = null;
   return file;
 }
+
+/** File picker filter. The MIME types matter: some Android pickers grey out files listed by extension only. */
+export const SPREADSHEET_ACCEPT =
+  '.csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

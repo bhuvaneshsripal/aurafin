@@ -34,7 +34,7 @@ function Privacy() {
       </p>
       <Section title="Information we collect">
         <ul className="list-disc pl-5 space-y-1">
-          <li><b>Account details</b> — when you log in with Google or email: your name, email address and profile photo.</li>
+          <li><b>Account details</b> — when you log in with Google or email: your name, email address and profile photo. If you sign up with email, a scrambled (hashed) form of the address is sent to Gravatar to look for your photo.</li>
           <li><b>Financial data you enter</b> — assets, liabilities, goals, transactions, budgets and similar entries you add yourself. We never ask for bank passwords or connect to your bank accounts.</li>
           <li><b>Preferences</b> — settings such as theme, currency, notifications and app lock.</li>
           <li><b>Usage and device data</b> — basic analytics and diagnostics (for example, pages used and errors) to keep the app working.</li>

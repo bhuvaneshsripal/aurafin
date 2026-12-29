@@ -230,9 +230,17 @@ export default function TopHeader() {
 
             {profileOpen && (
               <div className={`${menuPanel} w-60`}>
-                <div className="px-4 py-3 border-b border-line-soft">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    if (VIEW_ONLY) return notifyViewOnly('Settings');
+                    navigate('/settings');
+                  }}
+                  className="w-full px-4 py-3 border-b border-line-soft text-left hover:bg-surface-hover transition-colors"
+                >
                   <p className="text-sm font-semibold text-ink truncate">{displayName || 'Your account'}</p>
-                </div>
+                </button>
                 <button
                   onClick={() => {
                     setProfileOpen(false);
@@ -286,12 +294,18 @@ export default function TopHeader() {
 
             {mobileMenuOpen && (
               <div className={`${menuPanel} w-64`}>
-                <div className="w-full px-4 py-3 border-b border-line-soft flex items-center gap-3 text-left">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    if (VIEW_ONLY) return notifyViewOnly('Settings');
+                    navigate('/settings');
+                  }}
+                  className="w-full px-4 py-3 border-b border-line-soft flex items-center gap-3 text-left hover:bg-surface-hover transition-colors"
+                >
                   {avatar('h-9 w-9')}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-ink truncate">{displayName || 'Your account'}</p>
-                  </div>
-                </div>
+                  <span className="min-w-0 flex-1 text-sm font-semibold text-ink truncate">{displayName || 'Your account'}</span>
+                </button>
 
                 <button
                   onClick={() => {

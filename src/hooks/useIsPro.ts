@@ -23,6 +23,7 @@ export function useIsPro(): boolean {
  */
 export function useAssetLimitReached(): boolean {
   const isPremium = usePremiumStore(selectIsPremium);
-  const assetCount = useAssetsStore((s) => s.assets.length);
+  // Sold records from a realized P&L import are history, not tracked assets.
+  const assetCount = useAssetsStore((s) => s.assets.filter((x) => !x.id.startsWith('rpl-')).length);
   return !isPremium && assetCount >= FREE_ASSET_LIMIT;
 }
