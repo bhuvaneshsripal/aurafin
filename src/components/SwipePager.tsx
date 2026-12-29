@@ -1,6 +1,11 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, memo, startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { startsInSideScroller } from '../hooks/useHorizontalSwipe';
 import { isReordering } from '../hooks/useCardReorder';
+
+/** A tab's content. Memoised so that showing the neighbour mid-swipe doesn't redraw the tab already on screen. */
+const Pane = memo(function Pane({ tab, render }: { tab: string; render: (tab: any) => ReactNode }) {
+  return <Suspense fallback={null}>{render(tab)}</Suspense>;
+});
 
 /**
  * Phone: tabs that follow the finger. While dragging sideways the neighbouring tab is visible beside
@@ -41,7 +46,7 @@ export default function SwipePager<T extends string>({
   // The new tab is in place: drop the drag offset before the screen is painted.
   useLayoutEffect(() => {
     const track = trackRef.current;
-    if (track) track.style.transition = track.style.transform = '';
+    if (track) track.style.transition = track.style.transform = track.style.willChange = '';
     setPeek(null);
     if (swiped.current === null) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [value]);
@@ -58,12 +63,13 @@ export default function SwipePager<T extends string>({
       const track = trackRef.current;
       if (!track) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      track.style.transition = animate && !still ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      track.style.transition = animate && !still ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      track.style.willChange = 'transform';
       track.style.transform = `translate3d(${x}px,0,0)`;
     };
     const rest = () => {
       const track = trackRef.current;
-      if (track) track.style.transition = track.style.transform = '';
+      if (track) track.style.transition = track.style.transform = track.style.willChange = '';
       setPeek(null);
       settling = false;
     };
@@ -78,7 +84,7 @@ export default function SwipePager<T extends string>({
         swiped.current = to.tab;
         window.scrollTo({ top: 0, behavior: 'instant' });
         live.current.onChange(to.tab);
-      }, 290);
+      }, 230);
     };
 
     const onStart = (e: TouchEvent) => {
@@ -114,7 +120,11 @@ export default function SwipePager<T extends string>({
       }
       if (target?.tab !== tab) {
         target = { tab, side };
-        setPeek({ tab, side, top: Math.max(0, -(rootRef.current?.getBoundingClientRect().top ?? 0)) });
+        const top = Math.max(0, -(rootRef.current?.getBoundingClientRect().top ?? 0));
+        move(dx, false);
+        // Low priority: building the next tab must not hold up the finger.
+        startTransition(() => setPeek({ tab, side, top }));
+        return;
       }
       move(dx, false);
     };
@@ -125,7 +135,7 @@ export default function SwipePager<T extends string>({
       if (!dragging) return;
       const width = rootRef.current?.clientWidth ?? window.innerWidth;
       const rightWay = !!target && Math.sign(dx) === -target.side;
-      settle(rightWay && (Math.abs(dx) > width * 0.35 || (speed > 0.5 && Math.abs(dx) > 40)));
+      settle(rightWay && (Math.abs(dx) > width * 0.25 || (speed > 0.5 && Math.abs(dx) > 40)));
     };
     const onCancel = () => {
       start = null;
@@ -149,7 +159,7 @@ export default function SwipePager<T extends string>({
   // Panes are keyed by tab, so the previewed one stays mounted when it becomes current (no flash).
   const panes = peek && peek.tab !== value ? [value, peek.tab] : [value];
   return (
-    <div ref={rootRef} className="relative min-h-[calc(100dvh-15rem)] [overflow-x:clip]">
+    <div ref={rootRef} className="relative min-h-[calc(100dvh-15rem)] [overflow-x:clip] max-md:[touch-action:pan-y_pinch-zoom]">
       <div ref={trackRef} className="relative">
         {panes.map((tab) => {
           const beside = tab !== value;
@@ -160,7 +170,7 @@ export default function SwipePager<T extends string>({
               className={`${className} ${beside ? 'pointer-events-none absolute w-full' : slide.current}`}
               style={beside ? { top: peek!.top, left: `calc(${peek!.side * 100}% + ${peek!.side * 16}px)` } : undefined}
             >
-              <Suspense fallback={null}>{render(tab)}</Suspense>
+              <Pane tab={tab} render={render} />
             </div>
           );
         })}

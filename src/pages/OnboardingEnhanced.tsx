@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useRef, useEffect, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
+import { TriangleAlert,
   Sparkles,
   Coins,
   Globe2,
@@ -289,10 +289,12 @@ const WelcomeStep = memo(
         </div>
 
         {isGuest && (
-          <div className="w-full p-3 bg-orange-50 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800 rounded-lg">
-            <p className="text-xs text-orange-800 dark:text-orange-200">
-              💡 <strong>Guest Tip:</strong> Your data won't be saved after you log out. Sign up with email to keep your data.
-            </p>
+          <div role="alert" className="w-full flex items-start gap-3 p-3.5 text-left rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-900/30 shadow-sm">
+            <TriangleAlert size={22} aria-hidden="true" className="shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <div>
+              <p className="text-sm font-bold text-red-700 dark:text-red-300">Your data will not be saved</p>
+              <p className="text-xs mt-0.5 text-red-800 dark:text-red-200">It is cleared when you log out. Sign up with email to keep it.</p>
+            </div>
           </div>
         )}
 

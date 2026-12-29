@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, EyeOff, FileUp, Gem, Globe, LayoutDashboard,
+  Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, FileUp, Gem, Globe, LayoutDashboard,
   LineChart, Lock, Newspaper, X, LogOut, Moon, PieChart, Plus, Search, Settings as SettingsIcon, Share2, ShieldCheck, Smartphone, Target, TrendingUp, Users, Wallet,
   NotebookPen } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -155,7 +155,7 @@ const pictures: Record<string, ReactNode> = {
     <Frame title="Phone bottom bar">
       <div className="mx-auto w-64">
         <div className="grid grid-cols-3 gap-2 mb-8">
-          {['Watchlist', 'Performance', 'Money', 'Essentials', 'Import', 'Calculators'].map((t) => (
+          {['Watchlist', 'Performance', 'Money', 'Aura Today', 'Essentials', 'Import'].map((t) => (
             <div key={t} className="rounded-lg border border-line bg-surface px-1 py-2.5 text-center text-[10px] font-medium text-ink-2">{t}</div>
           ))}
         </div>
@@ -245,7 +245,7 @@ const pictures: Record<string, ReactNode> = {
   ),
   wealth: (
     <Frame title="Wealth">
-      <Mark n={1} inline className="p-1"><Chips items={['Assets', 'Liabilities', 'Performance', 'Trades', 'Net worth', 'Allocation', 'Analytics']} /></Mark>
+      <Mark n={1} inline className="p-1"><Chips items={['Assets', 'Liabilities', 'Performance', 'Weekly AVG', 'Trades', 'IPO']} /></Mark>
       <div className="flex items-center gap-3 mt-5">
         <Mark n={2} className="p-2 shrink-0"><Donut /></Mark>
         <div className="flex-1 min-w-0">
@@ -284,7 +284,7 @@ const pictures: Record<string, ReactNode> = {
   ),
   analytics: (
     <Frame title="Wealth › Analytics">
-      <Mark n={1} inline className="p-1"><Chips items={['Allocation', 'Risk', 'Tax', 'Projection', 'Calendar', 'IPO']} active={3} /></Mark>
+      <Mark n={1} inline className="p-1"><Chips items={['Allocation', 'Risk', 'Tax', 'Projection', 'Calendar']} active={3} /></Mark>
       <div className="mt-5"><Mark n={2} className="p-2 bg-surface"><Band /></Mark></div>
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Mark n={3} className="p-2 bg-surface"><p className="text-[10px] text-muted">Tax-loss harvesting</p><Line w="w-2/3" /></Mark>
@@ -444,345 +444,274 @@ const guides: Guide[] = [
   /* ── Getting around ── */
   {
     id: 'account', group: GROUPS[0], title: 'Account menu', icon: <CircleUserRound size={16} />,
-    summary: 'Your profile menu, at the top right of the screen. On a phone, tap the ⋮ button instead.',
+    summary: "Your menu, top right (⋮ on phone).",
     notes: [
-      { title: 'Your profile', text: 'Shows the name and photo from your account. Change them in Settings under Basic details.' },
-      { title: 'Tutorial', text: 'Opens this guide again whenever you need it.' },
-      { title: 'Dark mode', text: 'Switches the whole app between light and dark. Once it is on, this button turns into Light mode.' },
-      { title: 'Log out', text: 'Logs you out straight away, with no extra confirmation. Everything stays saved in your account.' },
+      { title: "Profile", text: "Your name and photo" },
+      { title: "Tutorial", text: "This guide" },
+      { title: "Dark mode", text: "Light or dark" },
+      { title: "Log out", text: "Your data stays saved" },
     ],
-    advanced: ['The menu closes by itself when you scroll or click outside it.', 'If logging out fails (for example you are offline), the app tells you and keeps you logged in.', 'A small dot on the ⋮ button means a new version is waiting. Install it from Settings, under New version.'],
+    advanced: ["A dot on ⋮ means an update is ready"],
   },
   {
     id: 'topbar', group: GROUPS[0], title: 'Top bar: Search, Add, eye and bell', icon: <Search size={16} />,
-    summary: 'The row of tools that stays with you on every page. On a laptop the live market indices run along the left of it.',
+    summary: "Tools on every page.",
     notes: [
-      { title: 'Search', text: 'Search Aurafin for a stock, fund or one of your own assets. Press Ctrl+K from anywhere, and again to close it. Recent searches follow your account to your other devices.' },
-      { title: 'Add (+)', text: 'The green + opens the quick-add menu so you can log something without leaving the page you are on. Shortcut for a new asset: Ctrl+A.' },
-      { title: 'Eye', text: 'Hides or shows every amount in the app. Press Ctrl+M to switch it fast. Hidden amounts show as dots.' },
-      { title: 'Bell', text: 'Your notifications: price alerts and market summaries. Alt+N opens and closes it.' },
-      { title: 'Quick-add choices', text: 'Expense, Income, Transfer, Asset, Liability and Snapshot. Snapshot saves today\'s net worth so your history chart has a point for today.' },
+      { title: "Search", text: "Find stocks or assets" },
+      { title: "Add (+)", text: "Log something fast" },
+      { title: "Eye", text: "Hide or show amounts" },
+      { title: "Bell", text: "Your alerts" },
+      { title: "Quick add", text: "Expense, income, asset and more" },
     ],
-    advanced: [
-      'On a phone the eye moves to the middle of the bottom bar, and the Search, Bell, + and ⋮ buttons stay in the top bar.',
-      'A moving strip of market indices sits just under the top bar on phones. On a laptop, the globe button beside the indices opens All indices.',
-      'Ctrl+Shift+S saves a net worth snapshot from any page.',
-      'Esc closes search, notifications or any open pop-up.',
-    ],
+    advanced: ["On phone, the eye is in the bottom bar"],
   },
   {
     id: 'bottombar', group: GROUPS[0], title: 'Bottom bar and More menu', icon: <Smartphone size={16} />,
-    summary: 'On a phone, the bottom bar holds your main pages. The rest of the app is in the More menu, which has no button: you swipe up to open it.',
+    summary: "Your main pages on phone.",
     notes: [
-      { title: 'Swipe up', text: 'Put your finger on the bottom bar (or on the eye button or the strip beside it) and slide it upward. The More menu slides up from the bottom, on every page.' },
-      { title: 'The bar', text: 'Overview, Wealth, Note and Settings are always one tap away. The raised eye in the middle shows or hides every amount. To add an asset, a transaction and more, tap the green + in the top bar.' },
-      { title: 'Start on the bar', text: 'The swipe only works when your finger starts on the bar. A swipe that starts higher up just scrolls the page.' },
+      { title: "Swipe up", text: "Opens More" },
+      { title: "Bar", text: "Overview, Wealth, Note, Settings" },
+      { title: "Start here", text: "Begin the swipe on the bar" },
     ],
-    advanced: [
-      'More holds Valuation, Watchlist, Performance, Money, Essentials, Import and Calculators.',
-      'Close the More menu with the X, by swiping it down, or with your phone\'s back button.',
-      'The bar is hidden only while the keyboard is open, so it never disappears when you are not typing.',
-      'Tap a tab while you are inside a holding or an edit screen to go back to that tab\'s first page. Tap it again there to refresh.',
-    ],
+    advanced: ["Tap a tab again to refresh"],
   },
   {
     id: 'profiles', group: GROUPS[0], title: 'Family profiles', icon: <Users size={16} />,
-    summary: 'Keep each family member\'s money separate, or look at everyone together. Each profile has its own assets, liabilities, transactions and goals.',
+    summary: "Keep family money separate.",
     notes: [
-      { title: 'Profile avatars', text: 'On a phone they sit on the Overview title. On a laptop the profile selector is at the top of the sidebar. Tap one to switch.' },
-      { title: 'Choose a view', text: 'Pick All profiles to see the whole household added together, or pick one person to see only their numbers. Manage profiles is the last item.' },
-      { title: 'Set up in Settings', text: 'In Settings under Profiles you can add up to 5 profiles, give each a photo and colour, drag them into order, and mark one as Default.' },
+      { title: "Avatars", text: "Tap to switch" },
+      { title: "View", text: "One person or all" },
+      { title: "Set up", text: "Settings › Profiles, up to 5" },
     ],
-    advanced: [
-      'The Default profile is the one Aurafin opens to each time you start the app fresh. A simple refresh keeps the profile you were on.',
-      'If some of your older data is not assigned to anyone, Settings shows a notice. Use Claim this data on the profile it belongs to.',
-      'Joint or family items that should stay shared: tap Keep in common on the item (or Keep all in common). They show only in All profiles, the notice stops counting them, and Claim this data never moves them. Undo them any time from the Common data box.',
-      'Net worth over time is kept per profile, so each person gets their own history chart.',
-      'To let someone look without giving them control, use Shared access instead of a profile.',
-    ],
+    advanced: ["Default profile opens first"],
   },
 
   /* ── Your portfolio ── */
   {
     id: 'overview', group: GROUPS[1], title: 'Overview', icon: <LayoutDashboard size={16} />, path: '/',
-    summary: 'Your home screen: net worth first, then sections that summarise everything else.',
+    summary: "Your home screen.",
     notes: [
-      { title: 'Net worth card', text: 'Everything you own minus everything you owe, in your base currency, with live prices. Switch the change between 1D, 1W, 1M and 1Y. The small arrow beside Net worth includes investments you have already sold.' },
-      { title: 'Invested, Profit / loss and XIRR', text: 'What you put in, what it has earned, and your yearly return. On a phone, tap the one-line Portfolio score to reveal XIRR.' },
-      { title: 'Money at work', text: 'How much your portfolio moved today, this week and this month. During market hours it also shows the average rupees it earns or loses every second.' },
-      { title: 'Sections', text: 'Live gold price, Net worth over time (3M, 6M, 1Y or All), Asset allocation, Income & expenses, Goals, Recent transactions and Top holdings.' },
+      { title: "Net worth", text: "Own minus owe" },
+      { title: "Returns", text: "Invested, profit and XIRR" },
+      { title: "Money at work", text: "Today, week, month" },
+      { title: "More", text: "Charts, goals, top holdings" },
     ],
-    advanced: [
-      'On a phone, a row of four shortcuts sits under the net worth card: Add, Buy, Goals and Report.',
-      'The gold card shows 22K and 24K per gram and per 10 g. It is a spot-rate estimate, not a jeweller\'s quote. You can adjust the rate in Settings under Preferences.',
-      'Net worth over time starts empty and fills in as the app records your net worth, so a new account shows "No history yet".',
-      'A section that says "No assets yet" or "No goals yet" is waiting for data from the page named in its message.',
-      'Press Ctrl+O from anywhere to jump back here.',
-    ],
+    advanced: ["Phone shortcuts: Performance, Accounts, Goals, Report"],
   },
   {
     id: 'wealth', group: GROUPS[1], title: 'Wealth', icon: <Gem size={16} />, path: '/wealth',
-    summary: 'Everything you own and owe, in seven tabs.',
+    summary: "All you own and owe.",
     notes: [
-      { title: 'Tabs', text: 'Assets, Liabilities, Performance, Trades, Net worth, Allocation and Analytics. Your tab is kept in the address, so a refresh keeps you in place.' },
-      { title: 'Allocation chart', text: 'How your wealth is split across asset classes. Tap Equity to break it into Direct stock, ETF and SIP.' },
-      { title: 'Holdings', text: 'Each row shows current value, what you invested and your return. Choose whether columns show returns, market price with the 1-day change, or current value with invested.' },
-      { title: 'Advanced filters', text: 'Narrow the list by In profit, In loss or Break-even, Up today or Down today, Short-term or Long-term, currency, sector and account.' },
-      { title: 'Add', text: 'Starts the Add asset flow. Shortcut: Ctrl+A. Free accounts can track up to 30 assets.' },
+      { title: "Tabs", text: "Swipe sideways to switch" },
+      { title: "Chart", text: "Your asset mix" },
+      { title: "Holdings", text: "Value and return" },
+      { title: "Filters", text: "Narrow the list" },
+      { title: "Add", text: "New asset or loan" },
     ],
-    advanced: [
-      'Sort holdings by Recently bought, Current value, Returns %, Day change % or Stock name.',
-      'Assets can be in different currencies, and include stocks, mutual funds, gold, EPF, PPF, property and deposits.',
-      'Tap a holding to open its Holding details, where you record buys, sells and dividends. The Tax tab uses these lots to build your capital-gains report.',
-      'Property assets track area, ownership share, value per sq ft, rent and growth per year.',
-      'Alt+W jumps to Wealth, Ctrl+F jumps to the Search assets box, and Ctrl+Shift+S saves a net worth snapshot.',
-    ],
+    advanced: ["Long press a holding to move it", "Weekly AVG and IPO have their own tabs"],
   },
   {
     id: 'holding', group: GROUPS[1], title: 'Holding details (Buy, Sell, Dividend)', icon: <TrendingUp size={16} />,
-    summary: 'Tap any stock, ETF or fund in Wealth to see it like a broker app, and record what you do with it.',
+    summary: "Tap any holding to open it.",
     notes: [
-      { title: 'The stock', text: 'Name, exchange, live price and today\'s move. Tap the arrow to open the full stock page.' },
-      { title: 'Buy, Sell, Dividend', text: 'Buy opens the edit form with a new purchase ready. Sell asks for quantity (with 25%, 50%, 75% and Sell all shortcuts), price, brokerage and the account to credit. Dividend takes an amount or a per-share figure, with optional TDS. The keyboard opens only when you tap a box.' },
-      { title: 'Price chart', text: 'The stock\'s own price for 1D, 1M or 1Y. Press or slide along it to read values; they hide again when you lift your finger. It stays visible even when the eye hides your amounts.' },
-      { title: 'Your numbers', text: 'Current value, invested amount, unrealised and 1-day returns, XIRR, a lot-by-lot breakdown and your order history.' },
+      { title: "Stock", text: "Live price" },
+      { title: "Actions", text: "Buy, Sell or Dividend" },
+      { title: "Chart", text: "Slide to read" },
+      { title: "Your numbers", text: "Returns and history" },
     ],
-    advanced: [
-      'Profit / loss on a sale is worked out for you from the average cost. You can still edit it.',
-      'Sells and dividends can be credited into one of your bank or cash accounts.',
-      'The holding page also shows how big this position is compared with the 5% single-stock limit used by the Portfolio score.',
-      'Everything you record here feeds Trades, Performance and the Tax tab.',
-    ],
+    advanced: ["Sale money can go to your bank account"],
   },
   {
     id: 'score', group: GROUPS[1], title: 'Portfolio score', icon: <ShieldCheck size={16} />, path: '/wealth?tab=allocation',
-    summary: 'A score out of 100 for your stocks and ETFs, with plain suggestions on what to trim or add. Find it in Wealth under Allocation. On a phone, a one-line version sits on the Overview.',
+    summary: "Rates your stocks out of 100.",
     notes: [
-      { title: 'The score', text: 'From Very poor (under 30) through Poor, Average, Good and Excellent (90 and above). It is worked out only from your own holdings at today\'s value.' },
-      { title: 'The checks', text: 'Single stock max 5%, Capital allocation across large, mid and small caps, Basic and Major sector ranges, other sectors, whether each stock is one the app can analyse, and Potential stocks (holdings far below what you paid).' },
-      { title: 'Findings', text: 'Each check lists what is off and what to do about it, such as "Trim" or "Add" with a rupee amount.' },
-      { title: 'View full report', text: 'Opens the whole write-up with each check\'s points, so you can read or share it.' },
+      { title: "Score", text: "Higher is better" },
+      { title: "Checks", text: "What is measured" },
+      { title: "Fix", text: "What to trim or add" },
+      { title: "Report", text: "Full details" },
     ],
-    advanced: [
-      'A check with nothing to measure, for example no stocks yet, is left out and the rest are scaled up to 100.',
-      'Sector and size ranges are targets you can change from Sector allocation, so the score reflects your own plan.',
-      'Treat the score as a prompt to look, not an order to sell. Selling can trigger tax.',
-    ],
+    advanced: ["A guide, not advice to sell"],
   },
   {
     id: 'trades', group: GROUPS[1], title: 'Wealth › Trades', icon: <TrendingUp size={16} />, path: '/wealth?tab=trades',
-    summary: 'Every buy and sell you have recorded, by day.',
+    summary: "Your buys and sells.",
     notes: [
-      { title: 'Period', text: 'Today, Yesterday, 7 days, 30 days, or Custom to pick any From and To date.' },
-      { title: 'Summary', text: 'How many buys and sells, and the profit or loss you realised in that period.' },
-      { title: 'Trade list', text: 'Each trade with quantity, price and result, grouped by date.' },
+      { title: "Period", text: "Pick the dates" },
+      { title: "Summary", text: "Count and profit" },
+      { title: "List", text: "Grouped by day" },
     ],
-    advanced: ['Trades appear when you add a buy or sell on a holding, dated inside the period.', 'The Buy shortcut on the phone Overview opens this tab.'],
+    advanced: ["Add trades from a holding"],
   },
   {
     id: 'analytics', group: GROUPS[1], title: 'Wealth › Analytics', icon: <PieChart size={16} />, path: '/wealth?tab=analytics',
-    summary: 'The advanced tools. Open Wealth, then the Analytics tab.',
+    summary: "Deeper tools.",
     notes: [
-      { title: 'Analysis tabs', text: 'Allocation, Risk, Tax, Projection, Calendar and IPO.' },
-      { title: 'Projection', text: 'Runs 2,000 simulated futures for your net worth. The shaded band covers the middle 80% of outcomes. Leave the assumptions blank to use the return and volatility suggested by your own mix.' },
-      { title: 'Tax-loss harvesting', text: 'Lists unrealised losses you could book to offset gains. Losses are set off within the same bucket: a short-term loss against either, a long-term loss only against long-term.' },
-      { title: 'Turning long-term soon', text: 'Lots that will soon cross the long-term line. Waiting for them can lower the tax on selling.' },
+      { title: "Tabs", text: "Allocation, Risk, Tax and more" },
+      { title: "Projection", text: "Possible future value" },
+      { title: "Tax loss", text: "Losses you can book" },
+      { title: "Long-term", text: "Lots turning long-term soon" },
     ],
-    advanced: [
-      'Allocation lets you set a target allocation, then gives a rebalancing plan and a Concentration check.',
-      '"Rebalance with new money" tells you where to add fresh money so you do not have to sell winners and trigger tax.',
-      'Risk shows plain-English risk flags and your biggest positions as a share of the portfolio.',
-      'Gain harvesting shows long-term equity gains you can book tax-free, up to what is left of this year\'s exemption.',
-      'Realised lots are matched first-in, first-out, as tax rules require.',
-      'Calendar collects deposit and bond maturities and your SIPs. IPO tracks IPO and Pre-IPO positions by stage.',
-    ],
+    advanced: ["Estimates only, not advice"],
   },
   {
     id: 'performance', group: GROUPS[1], title: 'Performance', icon: <LineChart size={16} />, path: '/wealth/performance',
-    summary: 'Profit and loss for your investments, including ones you have sold.',
+    summary: "Your profit and loss.",
     notes: [
-      { title: 'Type filter', text: 'All, Stocks, ETFs, Mutual Funds, Gold, Crypto, FDs & Bonds or Other.' },
-      { title: 'Status filter', text: 'All, Active, Partially Sold or Sold. You can also show only Profitable or Loss-making holdings.' },
-      { title: 'Period', text: 'Today, This Week, This Month, This Year or All Time. Charts have their own ranges from 1M to ALL.' },
-      { title: 'Holdings', text: 'What you invested against what it is worth now. Open one for its detail.' },
+      { title: "Type", text: "Stocks, funds, gold" },
+      { title: "Status", text: "Active or sold" },
+      { title: "Period", text: "Today to all time" },
+      { title: "Holdings", text: "Invested vs value" },
     ],
-    advanced: ['Combine filters, for example Mutual Funds + Active + Loss-making + This Year, to find what is dragging a year down.', 'Press Ctrl+P to jump here.', 'Tapping the Performance tab again while you are already on it refreshes the data.'],
+    advanced: ["Ctrl+P opens it"],
   },
 
   /* ── Money and planning ── */
   {
     id: 'money', group: GROUPS[2], title: 'Money', icon: <Wallet size={16} />, path: '/transactions',
-    summary: 'Day-to-day income and spending.',
+    summary: "Income and spending.",
     notes: [
-      { title: 'Four tabs', text: 'Transactions (all income and expenses), Budget (plan the month, then watch how it goes), Accounts (bank, card, cash and wallet) and Insights (see where your money goes).' },
-      { title: 'Transaction list', text: 'Green is income, red is spending. Each line shows which account it belongs to. Filter by Month, 3M, 6M, FY, All or a Custom range, and by category.' },
-      { title: 'Add', text: 'Log an expense, income or transfer. You can also use the green + in the top bar. Transactions can be exported to Excel.' },
+      { title: "Tabs", text: "Transactions, Budget, Accounts, Insights" },
+      { title: "List", text: "Green in, red out" },
+      { title: "Add", text: "Log money" },
     ],
-    advanced: ['Set up accounts first so each transaction can be assigned to one.', 'Your monthly income and expenses feed the Income & expenses section on Overview and the Essentials health score.'],
+    advanced: ["Add accounts first", "Swipe sideways to switch tabs"],
   },
   {
     id: 'essentials', group: GROUPS[2], title: 'Essentials', icon: <Target size={16} />, path: '/essentials',
-    summary: 'A financial health check, and your savings goals.',
+    summary: "Health check and goals.",
     notes: [
-      { title: 'Two tabs', text: 'Financial health and Goals.' },
-      { title: 'Your details', text: 'Enter age, monthly income and monthly expenses. They are saved to your account.' },
-      { title: 'Health score', text: 'A single score built from your income, expenses, assets and liabilities.' },
-      { title: 'Checks', text: 'Individual checks, such as emergency fund and debt ratio, each with its own status.' },
+      { title: "Tabs", text: "Health and Goals" },
+      { title: "Details", text: "Age, income, expense" },
+      { title: "Score", text: "Your money health" },
+      { title: "Checks", text: "Emergency fund, debt" },
     ],
-    advanced: ['Wait until your assets and liabilities have finished loading before trusting a "Critical" status. The page waits for the server to confirm them to avoid a false alarm.', 'On the Goals tab, add a goal with a name, target and currency. Each goal shows a progress bar and a status such as On track, Needs a push or Goal achieved. A goal can follow your net worth automatically.', 'The Goals shortcut on the phone Overview opens this tab.'],
+    advanced: ["Swipe sideways to switch tabs"],
   },
   {
     id: 'import', group: GROUPS[2], title: 'Import', icon: <FileUp size={16} />, path: '/import',
-    summary: 'Add many assets at once from your broker\'s export or from a spreadsheet.',
+    summary: "Add many assets at once.",
     notes: [
-      { title: 'Pick your source', text: 'Choose your broker, such as Zerodha, Groww, INDmoney, Upstox, ICICI Direct, Angel One, Kuvera or MFCentral CAS. Aurafin shows the exact steps to download the right file from that app. Or choose a generic file.' },
-      { title: 'Upload', text: 'Drop the file or click to browse. A .csv, .xlsx or .xls works. For a generic file, columns such as Name, Value, Asset Class and Currency are recognised by their header names.' },
-      { title: 'Review every row', text: 'Correct a row\'s asset class, or skip it. Nothing is saved yet.' },
-      { title: 'Save', text: 'Adds the rows you kept as assets.' },
+      { title: "Source", text: "Pick your broker" },
+      { title: "Upload", text: "CSV or Excel" },
+      { title: "Review", text: "Fix or skip rows" },
+      { title: "Save", text: "Add to Wealth" },
     ],
-    advanced: ['If many rows fail to match, rename your column headers to Name, Value, Asset Class and Currency and upload again.', 'Free accounts can hold up to 30 assets, so import in batches if you are near it.'],
+    advanced: ["Nothing saves until you tap Save"],
   },
 
   /* ── Market tools ── */
   {
     id: 'watchlist', group: GROUPS[3], title: 'Watchlist', icon: <Bookmark size={16} />, path: '/watchlist',
-    summary: 'Follow stocks you do not own yet.',
+    summary: "Follow stocks you don't own.",
     notes: [
-      { title: 'Lists', text: 'ALL WATCHLISTS shows every saved stock. Create, rename or delete your own lists to group them.' },
-      { title: 'Table', text: 'Each stock shows price, trend, 52-week range, and a bell badge if you set a price alert (≥ means rises to, ≤ means falls to). Sort by Top gainers, Top losers, Biggest movers, price, name or nearness to the 52-week high or low.' },
-      { title: 'Notes', text: 'Attach a note to a stock to remember why you saved it.' },
+      { title: "Lists", text: "Group your stocks" },
+      { title: "Prices", text: "Trend and alerts" },
+      { title: "Notes", text: "Why you saved it" },
     ],
-    advanced: ['Use the search box at the top to add any stock.', 'There is a cap on how many stocks you can save.', 'Your lists, order and notes sync to your account, so they appear on every device.'],
+    advanced: ["≥ means rises to, ≤ means falls to"],
   },
   {
     id: 'auratoday', group: GROUPS[3], title: 'Aura Today (news)', icon: <Newspaper size={16} />, path: '/aura-today',
-    summary: 'This week\u2019s important market headlines and news about the stocks you hold, with links to the original source. Save the ones you want to keep.',
+    summary: "This week's market news.",
     notes: [
-      { title: 'Tabs', text: 'All, My holdings (news about stocks you own), Market (general news) and Saved (your bookmarked stories).' },
-      { title: 'Save a story', text: 'Tap the bookmark at the top right of any headline. It turns filled. Tap it again to remove it from Saved.' },
-      { title: 'Weekly clear', text: 'The list shows Monday to Sunday. On Sunday from 6 pm it is cleared, and fresh news starts early Monday. Saved stories are NOT cleared.' },
+      { title: "Tabs", text: "All, yours, market, saved" },
+      { title: "Save", text: "Tap the bookmark" },
+      { title: "Weekly clear", text: "Sunday 6 pm" },
     ],
-    advanced: [
-      'A saved story stays until you un-save it yourself, even after the weekly clear. It is kept on the device you saved it on.',
-      'Keyboard: Alt+A opens Aura Today and Alt+B opens your Saved tab. They are listed in Settings under Shortcuts.',
-      'Important only keeps the headlines marked with a star. Tap a stock chip to see news for one holding.',
-      'Only headlines are shown, with a link to the publisher or exchange page. Check the source before you act. This is information, not advice.',
-      'The top five stories of the week also appear on Overview under Top news, with the same bookmark.',
-    ],
+    advanced: ["Saved news stays on this device"],
   },
   {
     id: 'valuation', group: GROUPS[3], title: 'Valuation (X/2 · X/3)', icon: <ValuationIcon size={16} />, path: '/valuation',
-    summary: 'A quick check of whether a stock looks cheap or expensive.',
+    summary: "Is a stock cheap or costly?",
     notes: [
-      { title: 'Search and Get valuation', text: 'Pick a stock from the search. Picking only fills the box. The valuation loads when you press Get valuation.' },
-      { title: 'Levels bar', text: 'Shows the price against three levels: X, X/2 and X/3, based on the stock\'s lowest P/E and EPS growth. The white line is today\'s price.' },
-      { title: 'Things to check', text: 'Appears when the result may mislead, for example cyclical companies or unreliable earnings.' },
+      { title: "Search", text: "Pick, then Get valuation" },
+      { title: "Levels", text: "X, X/2 and X/3" },
+      { title: "Check", text: "When to be careful" },
     ],
-    advanced: ['Your valuation history and valuation watchlist are saved to your account.', 'The same X/2 · X/3 view is available from a stock\'s own page.', 'Treat it as one input. It is not a buy or sell signal.'],
+    advanced: ["Not a buy or sell signal"],
   },
   {
     id: 'calculators', group: GROUPS[3], title: 'Calculators', icon: <Calculator size={16} />, path: '/calculators',
-    summary: 'Nine calculators for planning.',
+    summary: "Plan with numbers.",
     notes: [
-      { title: 'Pick one', text: 'XIRR, SIP, Lumpsum, Phased investment, CAGR, EMI, SWP with inflation, Retirement and FD.' },
-      { title: 'Inputs', text: 'Change amounts, rates and years. The result updates with them.' },
-      { title: 'Chart', text: 'Shows the growth so you can see the result, not just read it.' },
+      { title: "Pick", text: "SIP, EMI, FD and more" },
+      { title: "Inputs", text: "Change the values" },
+      { title: "Chart", text: "See the growth" },
     ],
-    advanced: ['Phased investment lets you add several phases, each with an amount and a from-to range in years.', 'FD can compound annually, half-yearly, quarterly or monthly.'],
+    advanced: ["XIRR and Retirement are here too"],
   },
   {
     id: 'indices', group: GROUPS[3], title: 'All indices', icon: <Globe size={16} />, path: '/indices',
-    summary: 'Live market levels for India and the world.',
+    summary: "Live market levels.",
     notes: [
-      { title: 'Two tabs', text: 'Indian Indices and Global Indices.' },
-      { title: 'Index list', text: 'Each index with its level and change today. The strip at the top of every page shows the main ones.' },
-      { title: 'Open the page', text: 'On a laptop, click the globe button beside the indices in the top bar.' },
+      { title: "Tabs", text: "India and World" },
+      { title: "List", text: "Level and change" },
+      { title: "Open", text: "Globe icon on laptop" },
     ],
-    advanced: ['Indices are public market data, so this page also works on a shared view-only link.'],
+    advanced: ["Works on shared links too"],
   },
 
   /* ── Settings, sharing and security ── */
   {
     id: 'settings', group: GROUPS[4], title: 'Settings', icon: <SettingsIcon size={16} />, path: '/settings',
-    summary: 'Your account, security and how the app behaves.',
+    summary: "Your account and app.",
     notes: [
-      { title: 'Account and security', text: 'Basic details, Reports, Change password, Change Aurafin pincode and Preferences.' },
-      { title: 'Sharing and data', text: 'Notifications, Profiles, Shared access, Data and Shortcuts.' },
-      { title: 'Reports', text: 'Choose sections and export a PDF: Portfolio summary, Monthly cashflow, Asset breakdown, Liabilities, Current holdings and Sold investments. The Report shortcut on the phone Overview opens this.' },
-      { title: 'New version', text: 'At the end of the menu, below Data. Aurafin updates only from here (or from the What\'s new page), so nothing changes while you are in the middle of something.' },
+      { title: "Account", text: "Details and security" },
+      { title: "Data", text: "Profiles, sharing, backup" },
+      { title: "Reports", text: "Export a PDF" },
+      { title: "Update", text: "Get the new version" },
     ],
-    advanced: [
-      'Preferences holds Display size (font and screen size), the base currency, the floating eye button, and the gold rate adjustment.',
-      'Data lets you download a backup, restore from a backup, or delete all data. Deleting is permanent, so download a backup first.',
-      'Shortcuts lists every keyboard shortcut. Press Ctrl+Q to jump to Settings.',
-      'Install App adds Aurafin to your home screen.',
-    ],
+    advanced: ["Back up before deleting data"],
   },
   {
     id: 'notifications', group: GROUPS[4], title: 'Notifications and alerts', icon: <Bell size={16} />,
-    summary: 'Price alerts and market summaries, in the bell and as phone pop-ups.',
+    summary: "Price and market alerts.",
     notes: [
-      { title: 'Bell', text: 'A dot means something new. Open it to read your alerts. Use the ⋯ menu inside to send a test alert or Clear all (with undo).' },
-      { title: 'Alerts', text: 'Watchlist price alerts, daily market summaries, and index and holding moves all land here.' },
-      { title: 'Pop-ups', text: 'Turn on pop-up notifications to be told even when Aurafin is closed. If your browser blocks them, allow them in the browser\'s site settings.' },
-      { title: 'Advanced notifications', text: 'In Settings under Notifications, choose Pre-market (9:00 AM), Market open (9:15 AM) and Market close (3:30 PM) summaries, index moves, holding move thresholds, and quiet hours (IST).' },
+      { title: "Bell", text: "A dot means new" },
+      { title: "Alerts", text: "Prices and market moves" },
+      { title: "Pop-ups", text: "Alerts when app is closed" },
+      { title: "Choose", text: "Timings and quiet hours" },
     ],
-    advanced: ['A weekly digest can be sent to you by email. Turn it on in Settings under Notifications.', 'Quiet hours silence phone pop-ups but you can still read alerts in the bell.', 'Alt+N opens and closes the notification panel.'],
+    advanced: ["Weekly email: turn on in Settings"],
   },
   {
     id: 'sharing', group: GROUPS[4], title: 'Shared access (view-only link)', icon: <Share2 size={16} />,
-    summary: 'Give a spouse, advisor or CA a link to look at your portfolio. They see the real app, but cannot change anything, and they do not need an account.',
+    summary: "Let someone view, not edit.",
     notes: [
-      { title: 'Create the link', text: 'In Settings under Shared access, tap Create view-only link. You need to be logged in with an account, not guest mode.' },
-      { title: 'Copy link', text: 'Send it by message or email. Anyone who has the link can view.' },
-      { title: 'Manage it', text: 'Preview shows exactly what they will see. Create a new link replaces the old one right away. Stop sharing makes the link stop working for everyone.' },
-      { title: 'What they see', text: 'Overview, Wealth with its tabs, Performance, Money, Essentials, Aura Today, Valuation, Calculators and All indices, with a View only bar and a Refresh button. Settings, Import, Watchlist and anything that edits show a short "not available in view mode" message.' },
+      { title: "Create", text: "Settings › Shared access" },
+      { title: "Copy", text: "Send the link" },
+      { title: "Manage", text: "Preview, replace or stop" },
+      { title: "View only", text: "They can't change anything" },
     ],
-    advanced: [
-      'Private details such as notes, card last-4 digits, folio and UAN numbers, PPF account numbers, property registration details and transaction notes are removed before sharing. Your PIN, security answers and watchlist are never shared. Your age, monthly income and expenses are shared so Essentials can show your financial health.',
-      'The shared page refreshes by itself while you use Aurafin, and the viewer can tap Refresh.',
-      'Opening your own link never changes your saved data or session.',
-    ],
+    advanced: ["Anyone with the link can view it"],
   },
   {
     id: 'lock', group: GROUPS[4], title: 'App lock (PIN)', icon: <Lock size={16} />,
-    summary: 'Protect Aurafin with a 4-digit PIN so nobody else can open it on your device.',
+    summary: "Protect the app with a PIN.",
     notes: [
-      { title: 'PIN dots', text: 'Type your 4 digits. A wrong PIN shakes the dots, and there is no limit on tries.' },
-      { title: 'Keypad', text: 'Use the on-screen keypad or your keyboard. Enter confirms.' },
-      { title: 'Forgot PIN?', text: 'Sends a code to your email so you can set a new PIN. Guests have no email, so they do not get this option.' },
-      { title: 'Turn it on', text: 'In Settings, set up App Lock with a 4-digit PIN. There you can also Lock now, Change PIN or Disable Lock.' },
+      { title: "PIN", text: "Enter 4 digits" },
+      { title: "Keypad", text: "Tap or type" },
+      { title: "Forgot PIN?", text: "Code sent to email" },
+      { title: "Turn on", text: "Settings › App Lock" },
     ],
-    advanced: [
-      'The PIN is asked again only after you close the tab or clear the app from recent apps, tap Lock now, or log out and log in again.',
-      'When a PIN is set, a small lock button appears in the phone top bar so you can lock at any moment.',
-      'The PIN still works with a weak connection, because a protected copy is kept on your device.',
-    ],
+    advanced: ["Lock button on phone locks anytime"],
   },
 ];
 
 const QUICK_START = [
-  { t: 'Add your assets', d: 'Tap the green + and choose Asset, or use Import to bring in a broker export.' },
-  { t: 'Add your loans', d: 'Choose Liability in the same menu so net worth is honest.' },
-  { t: 'Log your money', d: 'Add accounts and a few transactions in Money so Overview and Essentials can use them.' },
-  { t: 'Follow the news', d: 'Open Aura Today for this week\u2019s headlines. Tap the bookmark on a story to keep it after the Sunday clear.' },
-  { t: 'Check your score', d: 'Open Wealth › Allocation to see your Portfolio score and what to fix.' },
-  { t: 'Protect and share', d: 'Set an App Lock PIN, and create a view-only link if someone needs to see your numbers.' },
+  { t: "Add assets", d: "Tap + or use Import." },
+  { t: "Add loans", d: "Tap + then Liability." },
+  { t: "Add accounts", d: "Money › Accounts." },
+  { t: "Check your score", d: "Wealth › Allocation." },
+  { t: "Stay safe", d: "Set an App Lock PIN." },
 ];
 
 const NEW_IN_V2 = [
-  'Save news with the bookmark on any story, and find it in the Saved tab. Saved news is not cleared on Sunday',
-  'Family profiles with an All profiles view and a default profile',
-  'Portfolio score with trim and add suggestions',
-  'Money at work: today, this week and this month, plus rupees per second',
-  'Live 22K and 24K gold price on Overview',
-  'Net worth card with 1D, 1W, 1M and 1Y changes, and an include-sold switch',
-  'Share your portfolio as a real, view-only copy of the app',
-  'More accurate X/2 · X/3 valuation with Things to check',
-  'Swipe up for More, and tab taps that go back first',
-  'Charts show values only while you touch them',
-  'Advanced notifications with market summaries and quiet hours',
-  'Broker-specific import steps, and a full portfolio PDF in Settings',
+  "Overview shortcuts: Performance, Accounts, Goals, Report",
+  "Smoother swiping between tabs",
+  "Fewer stutters while prices update",
+  "Full app preview on the demo screen",
+  "Cleaner loading when you log in",
 ];
 
 /* ───────────── Page ───────────── */
@@ -805,7 +734,7 @@ export default function Tutorial() {
     <div className="space-y-8">
       <PageHeader
         title="Tutorial"
-        description={<>Aurafin v{APP_VERSION}: every screen, explained.</>}
+        description={<>Aurafin v{APP_VERSION}: quick and simple guide.</>}
         actions={<Button onClick={() => navigate('/wealth')}>Add your first asset</Button>}
       />
 
@@ -863,7 +792,7 @@ export default function Tutorial() {
 
       <section aria-labelledby="pages">
         <div className="space-y-5 min-w-0">
-          <h2 id="pages" className="text-lg font-semibold tracking-tight text-ink">Every screen, explained</h2>
+          <h2 id="pages" className="text-lg font-semibold tracking-tight text-ink">Screen guides</h2>
           {q && <p className="text-[13px] text-muted">{shown.length ? `${shown.length} ${shown.length === 1 ? 'screen matches' : 'screens match'} \u201c${query.trim()}\u201d` : `Nothing matches \u201c${query.trim()}\u201d. Try a simpler word like news, sell or PIN.`}</p>}
           {GROUPS.filter((group) => shown.some((g) => g.group === group)).map((group) => (
             <div key={group} className="space-y-5">
@@ -888,7 +817,7 @@ export default function Tutorial() {
                       </ol>
                       <details className="group mt-4 rounded-xl bg-brand-50 dark:bg-brand-500/10 p-3.5" open={!!q}>
                         <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-semibold text-brand-800 dark:text-brand-300 [&::-webkit-details-marker]:hidden">
-                          Tips and details ({g.advanced.length})
+                          Tips ({g.advanced.length})
                           <ChevronUp size={15} className="transition-transform group-[:not([open])]:rotate-180" aria-hidden />
                         </summary>
                         <ul className="mt-1.5 space-y-1.5">
@@ -911,22 +840,19 @@ export default function Tutorial() {
         <Card>
           <h2 id="phone" className="flex items-center gap-2 text-base font-semibold text-ink"><Smartphone size={17} className="text-brand-600 dark:text-brand-400" />On your phone</h2>
           <ul className="mt-3 space-y-2 text-[13px] text-ink-2 leading-relaxed">
-            <li>The bottom bar has Overview, Wealth, Note and Settings, with the eye in the middle.</li>
-            <li>Swipe up along the bottom bar for Valuation, Watchlist, Performance, Money, Essentials, Import and Calculators.</li>
-            <li>Top bar: Search, Bell, the green + to add, and the ⋮ menu for this Tutorial, dark mode and log out.</li>
-            <li>On Overview, tap the profile avatars to switch between family members.</li>
-            <li>Press or slide along any chart to read its values. They hide again when you lift your finger.</li>
-            <li>Pull down on a page to refresh it. Tap a tab while inside a holding to go back to that tab’s first page, and tap it again to refresh.</li>
-            <li>Open Install App in Settings to add Aurafin to your home screen.</li>
+            <li>Swipe sideways to change tabs.</li>
+            <li>Swipe up on the bottom bar for more pages.</li>
+            <li>Pull down to refresh.</li>
+            <li>Slide on a chart to read it.</li>
           </ul>
         </Card>
         <Card>
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><Lock size={17} className="text-brand-600 dark:text-brand-400" />Privacy and security</h2>
           <ul className="mt-3 space-y-2 text-[13px] text-ink-2 leading-relaxed">
-            <li className="flex gap-2"><EyeOff size={15} className="mt-0.5 shrink-0 text-muted" /><span>The eye icon hides every amount. Press Ctrl+M to switch it fast, for example when someone is looking.</span></li>
-            <li className="flex gap-2"><Lock size={15} className="mt-0.5 shrink-0 text-muted" /><span>Set App Lock in Settings to protect the app with a 4-digit PIN. Forgot PIN? sends a reset code to your email.</span></li>
-            <li className="flex gap-2"><Users size={15} className="mt-0.5 shrink-0 text-muted" /><span>Profiles keep family members separate. Shared access gives someone a view-only copy, and you can stop it any time.</span></li>
-            <li className="flex gap-2"><Gem size={15} className="mt-0.5 shrink-0 text-muted" /><span>Your data is saved to your account in the cloud, so logging out does not delete anything. Download a backup from Settings under Data.</span></li>
+            <li>Eye: hide all amounts.</li>
+            <li>App Lock: protect with a PIN.</li>
+            <li>Sharing: view only, stop anytime.</li>
+            <li>Backup: Settings › Data.</li>
           </ul>
         </Card>
       </section>

@@ -12,7 +12,7 @@ import InfoTip from '../components/ui/InfoTip';
 import PortfolioScoreRow from '../components/PortfolioScoreRow';
 import { Link } from 'react-router-dom';
 import { useBackState } from '../hooks/useBackState';
-import { ArrowUpRight, LineChart, Plus, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, Landmark, LineChart, Plus, RefreshCw, Wallet, Receipt, Target, TrendingUp } from 'lucide-react';
 import { fetchLiveQuotes, type PriceLookup } from '../utils/marketPrices';
 import { fetchLiveGoldPrice } from '../utils/goldPrice';
 import { applyGoldPremium, useGoldSettingsStore } from '../store/goldSettingsStore';
@@ -658,8 +658,8 @@ export default function Dashboard() {
         {/* Phones: the four things people reach for most, one tap away. */}
         <div className="col-span-2 lg:hidden grid grid-cols-4 gap-2.5" role="group" aria-label="Quick actions">
           {[
-            { to: '/wealth?add=1&entry=asset&step=category', label: 'Add', icon: <Plus size={20} />, state: undefined },
             { to: '/wealth/performance', label: 'Performance', icon: <LineChart size={20} />, state: undefined },
+            { to: '/transactions?tab=accounts', label: 'Accounts', icon: <Landmark size={20} />, state: undefined },
             { to: '/essentials?tab=goals', label: 'Goals', icon: <GoalsGlyph />, state: undefined },
             { to: '/settings', label: 'Report', icon: <ReportGlyph />, state: { tab: 'reports' } },
           ].map((a) => (

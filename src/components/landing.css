@@ -377,3 +377,9 @@ html { scroll-behavior: smooth; }
 .fb-final .fb-btn-light:hover { background: var(--color-brand-700); }
 .fb-final .fb-btn-outline-light { color: var(--color-ink); border-color: var(--color-line); }
 .fb-final .fb-btn-outline-light:hover { background: var(--color-surface-muted); }
+
+/* Wide screens: logo on the left, menu in the middle, buttons on the right, inset from the edges. */
+@media (min-width: 1150px) {
+  .lp-header { padding-inline: max(1.25rem, min(10.4vw, calc((100vw - 1100px) / 2))); }
+  .lp-header .fb-nav-links { position: absolute; left: 50%; top: calc(50% + env(safe-area-inset-top) / 2); transform: translate(-50%, -50%); margin: 0; }
+}

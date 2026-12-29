@@ -1,6 +1,6 @@
 import { exportSheet } from '../utils/exportSheet';
 import { nextSort } from '../utils/sortCycle';
-import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Fragment, Suspense, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { setReordering } from '../hooks/useCardReorder';
 import { dropRow, followPointer, restingTop, slideRows } from '../utils/rowDrag';
 import { createPortal } from 'react-dom';
@@ -427,9 +427,39 @@ export default function Wealth() {
     setStartCategoryKey(undefined);
   };
 
-  const handleAddAsset = () => {
-    openAdd('asset');
-  };
+  // Stays the same between redraws (e.g. the URL catching up after a tab change), so the heavy
+  // tab on screen isn't drawn a second time.
+  const openAddRef = useRef(openAdd);
+  openAddRef.current = openAdd;
+  const renderTab = useCallback(
+    (t: Tab) => (
+        <>
+      {(t === 'assets' || openedFromPerforms) && (
+        <AssetsTab
+          tab={t}
+          setTab={setTab}
+          onAdd={() => openAddRef.current('asset')}
+          onHoldingClosed={openedFromPerforms ? () => setPerfDismissedKey(location.key) : undefined}
+        />
+      )}
+      {t === 'liabilities' && (
+        <LiabilitiesTab tab={t} setTab={setTab} onAdd={() => openAddRef.current('liability')} />
+      )}
+      {t === 'performs' && !openedFromPerforms && <PerformsTab tab={t} setTab={setTab} />}
+      {t === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={t} setTab={setTab} />} />}
+      {t === 'trades' && (
+        <Suspense fallback={<PageSkeleton />}>
+          <Trades tabNav={<TabNav tab={t} setTab={setTab} />} />
+        </Suspense>
+      )}
+      {t === 'networth' && <NetWorthTab tab={t} setTab={setTab} />}
+      {t === 'allocation' && <AllocationTab tab={t} setTab={setTab} />}
+      {t === 'analytics' && <AnalyticsTab tab={t} setTab={setTab} />}
+      {t === 'ipo' && <IpoTabPage tab={t} setTab={setTab} />}
+        </>
+    ),
+    [openedFromPerforms, location.key, setTab],
+  );
 
   if (addFlow) {
     return (
@@ -449,32 +479,7 @@ export default function Wealth() {
       value={tab}
       onChange={setTab}
       className="space-y-4"
-      render={(t) => (
-        <>
-      {(t === 'assets' || openedFromPerforms) && (
-        <AssetsTab
-          tab={t}
-          setTab={setTab}
-          onAdd={handleAddAsset}
-          onHoldingClosed={openedFromPerforms ? () => setPerfDismissedKey(location.key) : undefined}
-        />
-      )}
-      {t === 'liabilities' && (
-        <LiabilitiesTab tab={t} setTab={setTab} onAdd={() => openAdd('liability')} />
-      )}
-      {t === 'performs' && !openedFromPerforms && <PerformsTab tab={t} setTab={setTab} />}
-      {t === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={t} setTab={setTab} />} />}
-      {t === 'trades' && (
-        <Suspense fallback={<PageSkeleton />}>
-          <Trades tabNav={<TabNav tab={t} setTab={setTab} />} />
-        </Suspense>
-      )}
-      {t === 'networth' && <NetWorthTab tab={t} setTab={setTab} />}
-      {t === 'allocation' && <AllocationTab tab={t} setTab={setTab} />}
-      {t === 'analytics' && <AnalyticsTab tab={t} setTab={setTab} />}
-      {t === 'ipo' && <IpoTabPage tab={t} setTab={setTab} />}
-        </>
-      )}
+      render={renderTab}
     />
   );
 }

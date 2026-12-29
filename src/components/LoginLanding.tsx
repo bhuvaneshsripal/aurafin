@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import type { ReactNode } from 'react';
-import {
+import { ArrowRight, Play,
   Briefcase,
   Check,
   ChevronDown,
@@ -384,8 +384,9 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
             loans, added up into one net worth. No bank or broker logins, no ad trackers.
           </p>
           <div className="fb-cta-row">
-            <button type="button" className="btn-press fb-btn fb-btn-primary" onClick={onSignup}>Get Started</button>
+            <button type="button" className="btn-press fb-btn fb-btn-primary" onClick={onSignup}>Get Started<ArrowRight size={17} strokeWidth={2} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-3px', marginLeft: 10 }} /></button>
             <button type="button" className="btn-press fb-btn fb-btn-ghost" onClick={onDemo} disabled={demoLoading}>
+              <Play size={16} strokeWidth={2} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-3px', marginRight: 8 }} />
               {demoLoading ? 'Starting demo…' : 'Try the live demo'}
             </button>
           </div>
@@ -581,8 +582,9 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
             <p>Add your assets, loans and goals in minutes. No credit card, no bank logins.</p>
           </div>
           <div className="fb-final-btns">
-            <button type="button" className="btn-press fb-btn fb-btn-light" onClick={onSignup}>Get Started</button>
+            <button type="button" className="btn-press fb-btn fb-btn-light" onClick={onSignup}>Get Started<ArrowRight size={17} strokeWidth={2} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-3px', marginLeft: 10 }} /></button>
             <button type="button" className="btn-press fb-btn fb-btn-outline-light" onClick={onDemo} disabled={demoLoading}>
+              <Play size={16} strokeWidth={2} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-3px', marginRight: 8 }} />
               {demoLoading ? 'Starting demo…' : 'Try the live demo'}
             </button>
           </div>

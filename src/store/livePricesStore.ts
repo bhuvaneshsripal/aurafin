@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { whenCalm } from '../utils/calmUpdates';
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
 
 /** Quotes now arrive every second, and `persist` would serialise the whole price map into
@@ -132,48 +133,61 @@ export const useLivePricesStore = create<LivePricesState>()(
       pricesAttempted: false,
       sipValuesAttempted: false,
       goldAttempted: false,
-      setGoldAttempted: (goldAttempted) => {
-        if (get().goldAttempted !== goldAttempted) set({ goldAttempted });
-      },
+      setGoldAttempted: (goldAttempted) =>
+        whenCalm(() => {
+          if (get().goldAttempted !== goldAttempted) set({ goldAttempted });
+        }),
       // MERGE into the existing map. A poll where one symbol's request failed
       // used to replace the whole map, silently dropping that symbol — its row
       // then fell back to the old saved value (a wrong number) until the next
       // poll got lucky. Now the last good live price is kept instead.
       setPrices: (prices) =>
-        set((s) => ({
-          prices: { ...s.prices, ...prices },
-          lastUpdated: Date.now(),
-          pricesUpdatedAt: Date.now(),
-          loading: false,
-        })),
-      setPreviousCloses: (previousCloses) => {
-        const prev = get().previousCloses;
-        const changed = Object.entries(previousCloses).some(([k, v]) => prev[k] !== v);
-        if (changed) set({ previousCloses: { ...prev, ...previousCloses } });
-      },
+        whenCalm(() => {
+          set((s) => ({
+            prices: { ...s.prices, ...prices },
+            lastUpdated: Date.now(),
+            pricesUpdatedAt: Date.now(),
+            loading: false,
+          }));
+        }),
+      setPreviousCloses: (previousCloses) =>
+        whenCalm(() => {
+          const prev = get().previousCloses;
+          const changed = Object.entries(previousCloses).some(([k, v]) => prev[k] !== v);
+          if (changed) set({ previousCloses: { ...prev, ...previousCloses } });
+        }),
       setSipValues: (sipValues) =>
-        set((s) => ({ sipValues: { ...s.sipValues, ...sipValues }, lastUpdated: Date.now() })),
-      setLoading: (loading) => {
-        if (get().loading !== loading) set({ loading });
-      },
-      setPricesAttempted: (pricesAttempted) => {
-        if (get().pricesAttempted !== pricesAttempted) set({ pricesAttempted });
-      },
-      setSipValuesAttempted: (sipValuesAttempted) => {
-        if (get().sipValuesAttempted !== sipValuesAttempted) set({ sipValuesAttempted });
-      },
+        whenCalm(() => {
+          set((s) => ({ sipValues: { ...s.sipValues, ...sipValues }, lastUpdated: Date.now() }));
+        }),
+      setLoading: (loading) =>
+        whenCalm(() => {
+          if (get().loading !== loading) set({ loading });
+        }),
+      setPricesAttempted: (pricesAttempted) =>
+        whenCalm(() => {
+          if (get().pricesAttempted !== pricesAttempted) set({ pricesAttempted });
+        }),
+      setSipValuesAttempted: (sipValuesAttempted) =>
+        whenCalm(() => {
+          if (get().sipValuesAttempted !== sipValuesAttempted) set({ sipValuesAttempted });
+        }),
       goldPricePerGram: null,
       goldPriceAsOf: null,
       goldPriceLoading: false,
       goldPriceError: false,
       setGoldPrice: (goldPricePerGram, goldPriceAsOf) =>
-        set({ goldPricePerGram, goldPriceAsOf, goldPriceLoading: false, goldPriceError: false }),
-      setGoldPriceLoading: (goldPriceLoading) => {
-        if (get().goldPriceLoading !== goldPriceLoading) set({ goldPriceLoading });
-      },
-      setGoldPriceError: (goldPriceError) => {
-        if (get().goldPriceError !== goldPriceError) set({ goldPriceError });
-      },
+        whenCalm(() => {
+          set({ goldPricePerGram, goldPriceAsOf, goldPriceLoading: false, goldPriceError: false });
+        }),
+      setGoldPriceLoading: (goldPriceLoading) =>
+        whenCalm(() => {
+          if (get().goldPriceLoading !== goldPriceLoading) set({ goldPriceLoading });
+        }),
+      setGoldPriceError: (goldPriceError) =>
+        whenCalm(() => {
+          if (get().goldPriceError !== goldPriceError) set({ goldPriceError });
+        }),
     }),
     {
       // Cache the last real fetched prices across page loads/refreshes, so

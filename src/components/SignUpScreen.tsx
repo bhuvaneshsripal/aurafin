@@ -161,7 +161,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
           {error && <p className="su-error" role="alert">{error}</p>}
 
           <button type="button" onClick={submit} disabled={busy || googleLoading} className="su-submit btn-press">
-            {busy ? 'Creating account…' : 'Sign Up'}
+            Sign Up
           </button>
         </div>
 
