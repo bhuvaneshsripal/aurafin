@@ -1,6 +1,4 @@
 import { useTopbarMenuFlag } from '../hooks/useTopbarMenuFlag';
-import { useContentZoom } from '../hooks/useContentZoom';
-import { useTopbarZoomLock } from '../hooks/useTopbarZoomLock';
 import RefreshBar from './RefreshBar';
 import { SHORTCUT_HINT } from '../config/shortcuts';
 import { useEffect, useRef, useState } from 'react';
@@ -42,9 +40,6 @@ export default function TopHeader() {
   const togglePrivacy = useUiStore((s) => s.togglePrivacy);
   const navigate = useNavigate();
   const location = useLocation();
-  // Browser page zoom shouldn't resize the top bar / indices strip.
-  useTopbarZoomLock();
-  useContentZoom();
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

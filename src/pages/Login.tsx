@@ -220,8 +220,7 @@ export default function Login() {
             aria-invalid={!!emailErr}
             className="lf-input"
           />
-          <label htmlFor="login-email" className="lf-label">Email<span className="lf-star" aria-hidden="true">*</span></label>
-<span className="lf-req" aria-hidden="true">*</span>
+          <label htmlFor="login-email" className="lf-label">Email</label>
           {emailErr && <FieldError message={emailErr} />}
         </div>
         <div className={`lf${passErr ? ' lf-err' : ''}`}>
@@ -241,8 +240,7 @@ export default function Login() {
             aria-invalid={!!passErr}
             className="lf-input has-eye"
           />
-          <label htmlFor="login-password" className="lf-label">Password<span className="lf-star" aria-hidden="true">*</span></label>
-<span className="lf-req" aria-hidden="true">*</span>
+          <label htmlFor="login-password" className="lf-label">Password</label>
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}

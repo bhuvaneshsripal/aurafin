@@ -24,7 +24,6 @@ const DEVICE_KEYS = new Set<string>([
   'aurafin-font-scale',
   'aurafin-screen-scale',
   'aurafin-sidebar-collapsed',
-  'aurafin:tickerZoom',
   'aurafin_install_banner_seen',
   'aurafin-dismissed-update',
   'aurafin-chunk-reload',

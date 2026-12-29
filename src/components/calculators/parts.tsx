@@ -18,7 +18,7 @@ export function short(v: number): string {
 
 export function Panel({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={cn('bg-surface rounded-2xl border border-line p-5 sm:p-6 space-y-4 min-w-0', className)}>
+    <section className={cn('bg-surface rounded-2xl border border-line p-5 sm:p-7 space-y-5 min-w-0', className)}>
       {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
       {children}
     </section>
@@ -28,9 +28,9 @@ export function Panel({ title, children, className }: { title?: string; children
 /** Inputs on the left (stay in view while scrolling on wide screens), results on the right. */
 export function Layout({ inputs, children }: { inputs: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] gap-4 items-start">
-      <div className="space-y-4 lg:sticky lg:top-20">{inputs}</div>
-      <div className="space-y-4 min-w-0">{children}</div>
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] gap-6 items-start">
+      <div className="space-y-6 lg:sticky lg:top-20">{inputs}</div>
+      <div className="space-y-6 min-w-0">{children}</div>
     </div>
   );
 }
@@ -102,18 +102,18 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 
 export function Stats({ items }: { items: { label: string; value: string; hint?: string; accent?: boolean }[] }) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       {items.map((s) => (
         <div
           key={s.label}
           className={cn(
-            'rounded-2xl border p-4 min-w-0',
-            s.accent ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-surface',
+            'relative rounded-2xl border border-line bg-surface p-5 min-w-0',
           )}
         >
-          <p className={cn('text-xs font-medium', s.accent ? 'text-white/80' : 'text-muted')}>{s.label}</p>
-          <p className={cn('text-xl sm:text-2xl font-bold mt-1 tabular-nums break-words', !s.accent && 'text-ink')}>{s.value}</p>
-          {s.hint && <p className={cn('text-xs mt-0.5', s.accent ? 'text-white/80' : 'text-muted')}>{s.hint}</p>}
+          {s.accent && <span aria-hidden className="absolute left-0 top-5 bottom-5 w-[3px] rounded-r-full bg-brand-600 dark:bg-brand-400" />}
+          <p className="text-xs font-medium text-muted">{s.label}</p>
+          <p className={cn('text-xl sm:text-2xl font-bold mt-1 tabular-nums break-words', s.accent ? 'text-brand-600 dark:text-brand-300' : 'text-ink')}>{s.value}</p>
+          {s.hint && <p className="text-xs mt-0.5 text-muted">{s.hint}</p>}
         </div>
       ))}
     </div>

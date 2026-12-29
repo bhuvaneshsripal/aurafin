@@ -41,6 +41,7 @@ import { buildProfileHistory } from '../utils/profileHistory';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
 import NetWorthCard from '../components/NetWorthCard';
+import { VIEW_ONLY } from '../utils/viewOnly';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
@@ -72,6 +73,8 @@ import { listSipInstallments, resolveAssetValues } from '../utils/assetValues';
 import { dropBadAutoSnapshots } from '../utils/netWorthHistory';
 import type { Goal, Snapshot } from '../types';
 import ProfileSwitcher from '../components/ProfileSwitcher';
+import WelcomeOverview from '../components/overview/WelcomeOverview';
+import { readSavedStocks } from '../utils/savedStocks';
 
 const INVESTMENT_CLASSES = new Set([
   'stock',
@@ -436,6 +439,9 @@ export default function Dashboard() {
   const cashflowDataKnown = transactionsLoaded;
   const goalsDataKnown = goalsServerConfirmed;
   const hasWealth = assets.length > 0 || liabilities.length > 0;
+  // A brand-new account (nothing added in ANY profile, and the server has confirmed it) gets the
+  // welcome screen instead of a column of empty cards.
+  const isNewUser = wealthDataKnown && allAssets.length === 0 && allLiabilities.length === 0;
 
 
   // ---- Derived for the new visual sections (all read-only views of the
@@ -545,6 +551,32 @@ export default function Dashboard() {
       />
       </div>
 
+      {isNewUser ? (
+        <WelcomeOverview
+          hasCashflow={allTransactions.length > 0}
+          hasGoals={allGoals.length > 0}
+        >
+          {allTransactions.length > 0 && (
+            <CashflowCard
+              loading={!cashflowDataKnown}
+              income={monthIncome}
+              expense={monthExpense}
+              saved={savedThisMonth}
+              savingsRate={savingsRate}
+              trend={monthlyTrend}
+              hasTransactions={transactions.length > 0}
+              privacyMode={privacyMode}
+            />
+          )}
+          {allGoals.length > 0 && (
+            <GoalsCard goals={goals} netWorth={0} loading={!goalsDataKnown} privacyMode={privacyMode} />
+          )}
+          <GoldPriceCard />
+          {readSavedStocks().length > 0 && <WatchlistMoversCard />}
+          <TopNewsCard />
+        </WelcomeOverview>
+      ) : (
+        <>
       {/* KPI strip */}
       <div className="-order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-x-3 gap-y-5 sm:gap-4">
         {/* Full-width on phones so Net worth gets its own row; on desktop it
@@ -715,6 +747,8 @@ export default function Dashboard() {
           <TopHoldingsCard rows={topHoldings} loading={!ready} privacyMode={privacyMode} />
         </div>
       </div>
+        </>
+      )}
 
       <PriceUpdatedLine />
 
@@ -725,6 +759,11 @@ export default function Dashboard() {
 }
 
 /* ------------------------------------------------------------------------ */
+
+/** Overview empty states: a soft dashed panel and a real button, so the next step is obvious. */
+const EMPTY_PANEL = 'rounded-2xl border border-dashed border-line bg-surface-muted';
+const EMPTY_BUTTON =
+  'inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-700';
 
 function monthLabel(month: string) {
   const [y, m] = month.split('-').map(Number);
@@ -1416,12 +1455,13 @@ function AllocationCard({
       ) : !hasWealth || data.length === 0 ? (
         <EmptyState
           compact
+          className={EMPTY_PANEL}
           icon={<Wallet size={18} />}
           title="No assets yet"
           description="Add holdings to see how your wealth is spread out."
           action={
-            <Link to="/wealth" className="text-[13px] font-medium text-primary-ink hover:underline">
-              Add an asset
+            <Link to="/wealth" className={EMPTY_BUTTON}>
+              <Plus size={14} /> Add an asset
             </Link>
           }
         />
@@ -1498,9 +1538,17 @@ function CashflowCard({
       ) : !hasTransactions ? (
         <EmptyState
           compact
+          className={EMPTY_PANEL}
           icon={<Receipt size={18} />}
-          title="No income or spending logged yet"
-          description="Log an income or expense with Add to see your cash flow here."
+          title="Track where your money goes"
+          description="Log an income or expense to see your monthly cash flow."
+          action={
+            VIEW_ONLY ? undefined : (
+              <Link to="/transactions" className={EMPTY_BUTTON}>
+                <Plus size={14} /> Log a transaction
+              </Link>
+            )
+          }
         />
       ) : (
         <>
@@ -1592,12 +1640,13 @@ function GoalsCard({
       ) : goals.length === 0 ? (
         <EmptyState
           compact
+          className={`flex-1 ${EMPTY_PANEL}`}
           icon={<Target size={18} />}
-          title="No goals yet"
-          description="Set a target to track your progress here."
+          title="Set your first goal"
+          description="Pick a target and watch your progress grow."
           action={
-            <Link to="/essentials?tab=goals" className="text-[13px] font-medium text-primary-ink hover:underline">
-              Add a goal
+            <Link to="/essentials?tab=goals" className={EMPTY_BUTTON}>
+              <Plus size={14} /> Add a goal
             </Link>
           }
         />
@@ -1680,6 +1729,7 @@ function TopHoldingsCard({
       ) : rows.length === 0 ? (
         <EmptyState
           compact
+          className={EMPTY_PANEL}
           icon={<TrendingUp size={18} />}
           title="No investments yet"
           description="Stocks, funds and crypto you add show up here."

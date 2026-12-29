@@ -1914,19 +1914,12 @@ select:-webkit-autofill {
   background-color: var(--color-surface-hover);
 }
 
-/* Top bar ignores browser page zoom and Settings → Screen size on desktop (see useTopbarZoomLock). */
+/* Top bar ignores Settings → Screen size on desktop. Browser zoom scales it with the rest of the page. */
 @media (min-width: 768px) {
   #app-topbar {
     /* The bar sits inside .app-scale (zoom: --app-zoom, default 0.95), so it is divided back out:
        Settings → Screen size no longer resizes the bar, and 0.95 keeps its default look. */
-    zoom: calc(var(--bar-zoom, 1) * 0.95 / var(--app-zoom, 0.95));
-  }
-}
-
-/* Pinch / Ctrl+scroll zoom applies to the page content only (see useContentZoom). */
-@media (min-width: 768px) {
-  #main-content {
-    zoom: var(--content-zoom, 1);
+    zoom: calc(0.95 / var(--app-zoom, 0.95));
   }
 }
 
@@ -2230,3 +2223,10 @@ html[data-hide-bottom-nav] nav[aria-label="Primary"] {
   24%, 100% { opacity: 0; transform: scale(1.6); }
 }
 @media (prefers-reduced-motion: reduce) { .mrh-a, .mrh-b, .mrh-a i::after { animation: none; } }
+
+/* Overview welcome screen (new accounts). The sample line wipes in. */
+@keyframes ov-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ov-draw { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+.ov-rise { animation: ov-rise 0.45s ease-out backwards; }
+.ov-draw { animation: ov-draw 1.2s ease-out 0.2s backwards; }
+@media (prefers-reduced-motion: reduce) { .ov-rise, .ov-draw { animation: none; } }

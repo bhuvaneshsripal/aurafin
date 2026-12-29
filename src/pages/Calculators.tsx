@@ -199,7 +199,7 @@ export default function Calculators() {
   })).filter((g) => g.items.length);
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-10">
       <div ref={top} />
       <PageHeader
         title="Calculators"
@@ -222,9 +222,9 @@ export default function Calculators() {
       {!groups.length && <p className="text-sm text-muted">No calculator matches “{query}”.</p>}
 
       {groups.map((group) => (
-        <div key={group.title} className="space-y-3">
+        <div key={group.title} className="space-y-4">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{group.title}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {group.items.map((c) => {
               const Icon = c.icon;
               return (
@@ -598,8 +598,8 @@ function LoanPlannerCalculator() {
   const emi = emiFor(Number(amount) || 0, Number(rate) || 0, months);
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {PLANNER_TYPES.map((t) => (
           <button
             key={t.key}
@@ -613,8 +613,8 @@ function LoanPlannerCalculator() {
           </button>
         ))}
       </div>
-      <div className="bg-surface rounded-2xl border border-line p-6 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="bg-surface rounded-2xl border border-line p-5 sm:p-7 space-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Field label="Loan Amount" required>
             <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClasses} />
           </Field>

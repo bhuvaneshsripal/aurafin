@@ -393,3 +393,18 @@ html { scroll-behavior: smooth; }
   .fb .fb-hero { grid-template-columns: minmax(0, 1fr); max-width: 32rem; }
   .fb-tilt { border-width: 4px; border-radius: 0.75rem; }
 }
+
+/* Sign-in form: white fields on the page colour, and a plain outlined Google button. */
+.fb-auth .lf-input { background: var(--color-surface); }
+.fb-auth .lf-label { background: transparent; }
+.fb-auth .lf-input:focus ~ .lf-label,
+.fb-auth .lf-input:not(:placeholder-shown) ~ .lf-label,
+.fb-auth .lf-input:-webkit-autofill ~ .lf-label { background: linear-gradient(var(--color-page) 50%, var(--color-surface) 50%); }
+.fb-auth .login-btn-google,
+.fb-auth .login-btn-google:hover:not(:disabled) {
+  border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
+  border-radius: 0.5em;
+  background: var(--color-surface);
+}
+.fb-auth .login-btn-google:hover:not(:disabled) { background: var(--color-surface-hover); }
+.fb-auth .lf { --lf-focus: var(--color-brand-600); }

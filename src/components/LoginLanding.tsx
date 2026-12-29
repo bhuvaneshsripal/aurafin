@@ -187,7 +187,6 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError,
       {/* Hero */}
       <section className="fb-hero">
         <div className="fb-hero-copy">
-          <span className="fb-kicker">Personal finance, simplified</span>
           <h1 className="fb-serif">All your money, in one place.</h1>
           <p className="fb-lede">
             Every account, asset, expense and goal in one dashboard. No bank or broker logins, no ad trackers.
