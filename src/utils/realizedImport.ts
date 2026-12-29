@@ -22,6 +22,8 @@ export interface RealizedTrade {
   buyDate?: string;
   sellDate?: string;
   assetClass: AssetClass;
+  /** Set when the file's summary shows a different quantity sold than its dated rows. */
+  summaryQty?: number;
 }
 
 const squash = (v: unknown) =>
@@ -96,6 +98,29 @@ export function isoDate(v: unknown): string | undefined {
 const SKIP_SHEET = /f\s*&\s*o|f and o|futures|options|currency|commodity|dividend|charges|ledger/i;
 const DERIVATIVE = /\d(CE|PE)$|\dFUT$/i;
 
+/** Every way a row can name its stock. Tabs of one report do not always fill the same columns. */
+const identities = (t: RealizedTrade) =>
+  [t.isin, t.symbol?.replace(/-(BE|BZ|BL|SM|ST|EQ|T|X|XT|M|MT)$/, ''), t.name.toUpperCase().replace(/-(BE|BZ|BL|SM|ST|EQ|T|X|XT|M|MT)$/, '')].filter(
+    (v): v is string => !!v,
+  );
+
+/** A summary tab repeats the trade-wise rows without dates: keep the dated ones only. */
+export function dropSummaryRows(trades: RealizedTrade[]): RealizedTrade[] {
+  const dated = trades.filter((t) => t.sellDate);
+  const known = new Set(dated.flatMap(identities));
+  const repeats = trades.filter((t) => !t.sellDate && identities(t).some((id) => known.has(id)));
+  const sum = (list: RealizedTrade[]) => list.reduce((n, t) => n + t.qty, 0);
+  return trades
+    .filter((t) => !repeats.includes(t))
+    .map((t) => {
+      if (!t.sellDate) return t;
+      const ids = identities(t);
+      const same = (o: RealizedTrade) => identities(o).some((id) => ids.includes(id));
+      const inSummary = sum(repeats.filter(same));
+      return inSummary && Math.abs(inSummary - sum(dated.filter(same))) > 1e-4 ? { ...t, summaryQty: inSummary } : t;
+    });
+}
+
 export async function parseRealizedFile(file: File): Promise<RealizedTrade[]> {
   const XLSX = await import('xlsx');
   let workbook: ReturnType<typeof XLSX.read>;
@@ -164,10 +189,7 @@ export async function parseRealizedFile(file: File): Promise<RealizedTrade[]> {
       });
     }
   }
-  // A summary tab repeats the trade-wise rows without dates: keep the dated ones only.
-  const key = (t: RealizedTrade) => t.isin || t.symbol || t.name.toUpperCase();
-  const dated = new Set(trades.filter((t) => t.sellDate).map(key));
-  return trades.filter((t) => t.sellDate || !dated.has(key(t)));
+  return dropSummaryRows(trades);
 }
 
 export interface RealizedPlan {

@@ -104,6 +104,11 @@ function StockRow({
         <span className={`shrink-0 font-numeric text-sm font-semibold ${tone(pnl)}`}>{signed(pnl)}</span>
         <ChevronDown size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
+      {first.summaryQty !== undefined && (
+        <p className="border-t border-line-soft px-3 py-2 text-xs text-negative">
+          The file’s summary shows {qtyText(first.summaryQty)} sold, but its dated rows show {qtyText(qty)}. Check this stock against your broker.
+        </p>
+      )}
       {(noBuy || noSell) && (
         <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2 border-t border-line-soft px-3 py-2 text-xs text-muted">
           {noBuy && (
