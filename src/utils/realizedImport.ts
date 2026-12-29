@@ -179,12 +179,23 @@ export interface RealizedPlan {
   fresh: Set<RealizedTrade>;
 }
 
+/** Groups the trades of one stock or fund. */
+export const stockKey = (t: RealizedTrade) => t.isin || t.symbol || t.name.toUpperCase();
+
 const slug = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '-');
 
-export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], profileId?: string): RealizedPlan {
+export function planRealizedImport(
+  trades: RealizedTrade[],
+  existing: Asset[],
+  profileId?: string,
+  /** Sell dates typed in by the person, by stockKey, for files that carry none. */
+  soldDates: Record<string, string> = {},
+  /** Buy dates typed in the same way. */
+  boughtDates: Record<string, string> = {},
+): RealizedPlan {
   const groups = new Map<string, RealizedTrade[]>();
   for (const t of trades) {
-    const k = t.isin || t.symbol || t.name.toUpperCase();
+    const k = stockKey(t);
     groups.set(k, [...(groups.get(k) ?? []), t]);
   }
 
@@ -199,8 +210,10 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
     const shareLots = [...(old?.shareLots ?? [])];
     const saleLots = [...(old?.saleLots ?? [])];
     const known = new Set(saleLots.map((s) => s.id));
-    const oldDated = old?.saleLots?.some((s) => s.date);
-    const oldUndated = old?.saleLots?.some((s) => !s.date);
+    // The lot id keeps the file's own sell date (blank if none), so a typed date does not change it.
+    const fromDatedFile = (s: { id: string }) => !!s.id.split('_')[1];
+    const oldDated = old?.saleLots?.some(fromDatedFile);
+    const oldUndated = old?.saleLots?.some((s) => !fromDatedFile(s));
     // Sales the person already recorded on a holding in the app.
     const recorded = existing
       .filter((a) => !a.id.startsWith(CLOSED_PREFIX) && ((first.isin && a.isin === first.isin) || (first.symbol && a.symbol?.toUpperCase().replace(/\.(NS|BO)$/, '') === first.symbol)))
@@ -234,11 +247,13 @@ export function planRealizedImport(trades: RealizedTrade[], existing: Asset[], p
         continue;
       }
       // Never let a buy date after the sale date leave the sale with nothing to sell.
-      const buyDate = t.buyDate && t.sellDate && t.buyDate > t.sellDate ? t.sellDate : t.buyDate;
+      const sold = t.sellDate || soldDates[k];
+      const bought = t.buyDate || boughtDates[k];
+      const buyDate = bought && sold && bought > sold ? sold : bought;
       shareLots.push({ id: lotId, ...(buyDate ? { date: buyDate } : {}), quantity: t.qty, price: t.buyValue / t.qty });
       saleLots.push({
         id: lotId,
-        ...(t.sellDate ? { date: t.sellDate } : {}),
+        ...(sold ? { date: sold } : {}),
         quantity: t.qty,
         price: t.sellValue / t.qty,
         costBasis: t.buyValue / t.qty,

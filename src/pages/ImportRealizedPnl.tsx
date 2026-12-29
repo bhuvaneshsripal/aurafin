@@ -2,12 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, Download, FileSpreadsheet, UploadCloud } from 'lucide-react';
 import BrokerLogo from '../components/BrokerLogo';
+import LinkedText from '../components/LinkedText';
 import CompanyLogo from '../components/CompanyLogo';
 import { useAssetsStore } from '../store/assetsStore';
 import { useAuthStore } from '../store/authStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
 import { bulkUpsertDocs } from '../hooks/useFirestoreSync';
-import { parseRealizedFile, planRealizedImport, type RealizedTrade } from '../utils/realizedImport';
+import { parseRealizedFile, planRealizedImport, stockKey, type RealizedTrade } from '../utils/realizedImport';
 import { exportToXlsx } from '../utils/exportCsv';
 import { SPREADSHEET_ACCEPT } from '../utils/pendingImportFile';
 import { formatCurrency } from '../utils/privateFormat';
@@ -16,31 +17,31 @@ import { PageHeader } from '../components/ui';
 const BROKERS = [
   {
     key: 'zerodha', name: 'Zerodha', initial: 'Z', color: '#387ed1',
-    steps: ['Log in to console.zerodha.com (or tap your profile in the Kite app)', 'Open Reports, then Tax P&L', 'Choose the financial year and quarter range, then click the arrow', 'Click Download'],
+    steps: ['Log in to console.zerodha.com (or tap your profile in the Kite app)', 'Open Reports, then Tax P&L (not the plain P&L report, which may have no dates)', 'Select the current financial year and all quarters (Q1 to Q4), for profit or loss up to today', 'Click the blue arrow (→) button to load the report', 'Download the Excel (.xlsx) report for all segments. Its Tradewise Exits sheet has Entry Date (buy) and Exit Date (sell)'],
   },
   {
     key: 'groww', name: 'Groww', initial: 'G', color: '#00d09c',
-    steps: ['Open your profile, then Reports', 'Under Tax, choose Stocks - Capital gain', 'Select the financial year and click View', 'Download it as Excel, if offered'],
+    steps: ['Log in at groww.in or open the app, then tap your profile and Reports', 'Choose the Capital Gains report for Stocks (download Mutual Funds separately)', 'Select the current financial year (1 April to today)', 'Download it as Excel (.xlsx), not PDF'],
   },
   {
     key: 'upstox', name: 'Upstox', initial: 'U', color: '#5e2b97',
-    steps: ['Log in at account.upstox.com', 'Open Reports, then Profit & Loss', 'Select the Realised tab, the segment (Equity) and the date range', 'Click Get Reports and download it'],
+    steps: ['Log in at account.upstox.com', 'Open Reports, then Tax P&L (on some screens: Profit & Loss, then the Tax tab)', 'Select the current financial year (1 April to today)', 'Download the Excel report'],
   },
   {
     key: 'angelone', name: 'Angel One', initial: 'A', color: '#e64a19',
-    steps: ['In the Angel One app, open Account', 'Open Profit and Loss', 'Tap download and choose the Detailed Tax P&L statement', 'Select the date range and download'],
+    steps: ['In the Angel One app, open Account, then Profit and Loss', 'Set the dates from 1 April to today', 'Tap download and choose the Detailed Tax P&L statement', 'Save it as Excel, not PDF'],
   },
   {
     key: 'icici', name: 'ICICI Direct', initial: 'I', color: '#e2711d',
-    steps: ['Log in to ICICI Direct', 'Under Portfolio, select Equity', 'Choose the financial year and frequency, then View', 'Press Download'],
+    steps: ['Log in at icicidirect.com and open Portfolio', 'Under Statements for Income Tax Return Filing, click Equity Capital Gain', 'Choose Trade-wise view (not Scrip-wise), then the current financial year and period up to today', 'Click View, then View Details, then Download as Excel'],
   },
   {
     key: 'kuvera', name: 'Kuvera', initial: 'K', color: '#7c3aed',
-    steps: ['Log in to kuvera.in and open Reports', 'Choose the capital gains report and the financial year', 'Download it as Excel, if offered'],
+    steps: ['Log in at kuvera.in and open Reports', 'Choose the Capital Gains report (mutual funds)', 'Select the current financial year (1 April to today)', 'Click Download and pick Excel, not PDF'],
   },
   {
     key: 'other', name: 'Other', initial: '+', color: '#64748b',
-    steps: ['Download your P&L or capital gains report as Excel or CSV', 'If it will not import, fill in the template below instead'],
+    steps: ['Download a trade-wise capital gains or Tax P&L report from 1 April to today, as Excel or CSV', 'Check that it has both a buy date and a sell date for every sale', 'If it will not import, fill in the template below (it has Buy Date and Sell Date columns)'],
   },
 ];
 
@@ -54,10 +55,40 @@ const day = (iso?: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'No date';
 const qtyText = (n: number) => (+n.toFixed(4)).toLocaleString('en-IN');
 
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+
+function DateInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={value}
+      max={todayIso()}
+      onChange={(e) => onChange(e.target.value <= todayIso() ? e.target.value : '')}
+      className="h-9 rounded-lg border border-line bg-surface px-2 text-xs text-ink dark:[color-scheme:dark]"
+    />
+  );
+}
+
 /** One row per stock; tap it to see the separate trades. */
-function StockRow({ trades }: { trades: RealizedTrade[] }) {
+function StockRow({
+  trades,
+  boughtDate,
+  soldDate,
+  onBoughtDate,
+  onSoldDate,
+}: {
+  trades: RealizedTrade[];
+  boughtDate: string;
+  soldDate: string;
+  onBoughtDate: (v: string) => void;
+  onSoldDate: (v: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const first = trades[0];
+  const noBuy = trades.some((t) => !t.buyDate);
+  const noSell = trades.some((t) => !t.sellDate);
+  const dates = (t: RealizedTrade) => `Bought ${day(t.buyDate || boughtDate)} · Sold ${day(t.sellDate || soldDate)}`;
   const pnl = trades.reduce((n, t) => n + t.pnl, 0);
   const qty = trades.reduce((n, t) => n + t.qty, 0);
   return (
@@ -67,18 +98,34 @@ function StockRow({ trades }: { trades: RealizedTrade[] }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-ink">{first.name}</span>
           <span className="block text-xs text-muted">
-            {qtyText(qty)} sold · {trades.length === 1 ? day(first.sellDate) : `${trades.length} trades`}
+            {qtyText(qty)} sold · {trades.length === 1 ? dates(first) : `${trades.length} trades`}
           </span>
         </span>
         <span className={`shrink-0 font-numeric text-sm font-semibold ${tone(pnl)}`}>{signed(pnl)}</span>
         <ChevronDown size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
+      {(noBuy || noSell) && (
+        <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2 border-t border-line-soft px-3 py-2 text-xs text-muted">
+          {noBuy && (
+            <label className="flex items-center gap-2">
+              Bought
+              <DateInput value={boughtDate} onChange={onBoughtDate} label={`Bought date of ${first.name}`} />
+            </label>
+          )}
+          {noSell && (
+            <label className="flex items-center gap-2">
+              Sold
+              <DateInput value={soldDate} onChange={onSoldDate} label={`Sold date of ${first.name}`} />
+            </label>
+          )}
+        </div>
+      )}
       {open && (
         <ul className="border-t border-line-soft px-3 py-1">
           {trades.map((t, i) => (
             <li key={i} className="flex justify-between gap-3 py-1.5 text-xs">
               <span className="text-muted">
-                {day(t.sellDate)} · {qtyText(t.qty)} sold
+                {dates(t)} · {qtyText(t.qty)} sold
               </span>
               <span className={`font-numeric font-medium ${tone(t.pnl)}`}>{signed(t.pnl)}</span>
             </li>
@@ -101,15 +148,26 @@ export default function ImportRealizedPnl() {
   const [done, setDone] = useState<number | null>(null);
   const [fileName, setFileName] = useState('');
   const [view, setView] = useState<'new' | 'old'>('new');
+  const [soldDates, setSoldDates] = useState<Record<string, string>>({});
+  const [allDate, setAllDate] = useState('');
+  const [boughtDates, setBoughtDates] = useState<Record<string, string>>({});
+  const [allBought, setAllBought] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
-  const plan = useMemo(() => (trades ? planRealizedImport(trades, assets, profileId) : null), [trades, assets, profileId]);
+  const plan = useMemo(() => (trades ? planRealizedImport(trades, assets, profileId, soldDates, boughtDates) : null), [trades, assets, profileId, soldDates, boughtDates]);
+  const undated = trades?.filter((t) => !t.buyDate || !t.sellDate) ?? [];
+  const fill = (v: string) => Object.fromEntries(undated.map((t) => [stockKey(t), v]));
+  const wrongOrder = !!trades?.some((t) => {
+    const bought = t.buyDate || boughtDates[stockKey(t)];
+    const sold = t.sellDate || soldDates[stockKey(t)];
+    return !!bought && !!sold && bought > sold;
+  });
   // Totals and list show what the chosen tab holds, so "New" matches what will be saved.
   const shown = trades && plan ? trades.filter((t) => plan.fresh.has(t) === (view === 'new')) : [];
   const total = shown.reduce((n, t) => n + t.pnl, 0);
   const profit = shown.reduce((n, t) => n + Math.max(0, t.pnl), 0);
   const stocks = [...shown.reduce((m, t) => {
-    const k = t.isin || t.symbol || t.name;
+    const k = stockKey(t);
     return m.set(k, [...(m.get(k) ?? []), t]);
   }, new Map<string, RealizedTrade[]>())];
 
@@ -126,6 +184,10 @@ export default function ImportRealizedPnl() {
       if (found.length === 0) setError('No sold trades found. Upload a P&L or capital gains report (not a holdings statement).');
       else {
         setView('new');
+        setSoldDates({});
+        setAllDate('');
+        setBoughtDates({});
+        setAllBought('');
         setTrades(found);
       }
     } catch (e) {
@@ -206,7 +268,7 @@ export default function ImportRealizedPnl() {
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-50 dark:bg-brand-900/30 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
                     {i + 1}
                   </span>
-                  {step}
+                  <span className="min-w-0"><LinkedText text={step} /></span>
                 </li>
               ))}
             </ol>
@@ -260,6 +322,40 @@ export default function ImportRealizedPnl() {
               ))}
             </dl>
           </div>
+            {view === 'new' && undated.length > 0 && (
+              <div className="rounded-2xl border border-line bg-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-ink">This file is missing dates for {undated.length === trades.length ? 'its trades' : `${undated.length} trades`}</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Upload a trade-wise report to get the real dates, or set them here. A date here fills every stock; change any that differ. Left blank, they are saved without a date.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-4 text-xs text-muted">
+                  <label className="flex items-center gap-2">
+                    Bought
+                    <DateInput
+                      value={allBought}
+                      onChange={(v) => {
+                        setAllBought(v);
+                        setBoughtDates(fill(v));
+                      }}
+                      label="Bought date for all stocks"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2">
+                    Sold
+                    <DateInput
+                      value={allDate}
+                      onChange={(v) => {
+                        setAllDate(v);
+                        setSoldDates(fill(v));
+                      }}
+                      label="Sold date for all stocks"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
             {!!plan?.skipped && (
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-hover p-1 sm:max-w-sm">
                 {(
@@ -285,7 +381,14 @@ export default function ImportRealizedPnl() {
             ) : (
               <ul className="space-y-2">
                 {stocks.map(([key, list]) => (
-                  <StockRow key={`${view}-${key}`} trades={list} />
+                  <StockRow
+                    key={`${view}-${key}`}
+                    trades={list}
+                    boughtDate={boughtDates[key] ?? ''}
+                    onBoughtDate={(v) => setBoughtDates((d) => ({ ...d, [key]: v }))}
+                    soldDate={soldDates[key] ?? ''}
+                    onSoldDate={(v) => setSoldDates((d) => ({ ...d, [key]: v }))}
+                  />
                 ))}
               </ul>
             )}
@@ -293,8 +396,14 @@ export default function ImportRealizedPnl() {
             Check this against your broker’s report. Brokerage, taxes and F&amp;O are not included. Your holdings do not change.
           </p>
 
+          {wrongOrder && (
+            <p role="alert" className="rounded-xl bg-negative-soft px-3 py-2.5 text-[13px] text-negative">
+              A bought date is after its sold date. Correct it to import.
+            </p>
+          )}
+
           <div className="sticky bottom-28 md:bottom-4 z-20">
-            <button type="button" onClick={save} disabled={busy || !plan?.added} className="w-full h-14 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shadow-lg">
+            <button type="button" onClick={save} disabled={busy || !plan?.added || wrongOrder} className="w-full h-14 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shadow-lg">
               {busy ? 'Saving…' : plan?.added ? `Import ${plan.added} trade${plan.added === 1 ? '' : 's'}` : 'Nothing new to import'}
             </button>
           </div>

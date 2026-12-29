@@ -1,3 +1,4 @@
+import LinkedText from '../components/LinkedText';
 import type { ReactNode } from 'react';
 
 import { openSupportMail } from '../config/support';
@@ -51,7 +52,7 @@ function Privacy() {
         <p>
           Aurafin uses Google Firebase (Authentication, Firestore database, Analytics) to sign you in and
           store your data, Google authentication for login, and Vercel for hosting. Live market prices are fetched
-          from public market data sources (such as NSE, Yahoo Finance and mfapi.in); requests for prices
+          from public market data sources (such as NSE, Yahoo Finance and <LinkedText text="mfapi.in" />); requests for prices
           contain the symbols being looked up, not your identity or holdings values.
         </p>
       </Section>

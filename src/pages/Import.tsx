@@ -20,6 +20,7 @@ import type { AssetClass } from '../types';
 import ImportReview from '../components/ImportReview';
 import { Link } from 'react-router-dom';
 import BrokerLogo from '../components/BrokerLogo';
+import LinkedText from '../components/LinkedText';
 import { PageHeader, SegmentedControl } from '../components/ui';
 
 interface Broker {
@@ -478,10 +479,10 @@ export default function Import() {
             <h3 className="font-semibold text-ink">How to Export from {selectedBroker.name}</h3>
             {selectedBroker.steps.map((s) => (
               <div key={s.title}>
-                <p className="text-sm font-semibold text-ink mb-2">{s.title}</p>
+                <p className="text-sm font-semibold text-ink mb-2"><LinkedText text={s.title} /></p>
                 <ol className="list-decimal list-inside space-y-1 text-sm text-slate-600 dark:text-slate-300">
                   {s.items.map((item, i) => (
-                    <li key={i}>{item}</li>
+                    <li key={i}><LinkedText text={item} /></li>
                   ))}
                 </ol>
               </div>
