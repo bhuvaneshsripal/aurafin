@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { preloadPhoto } from '../utils/preloadPhoto';
 import { useAuthStore } from '../store/authStore';
 import { useAvatarStore } from '../store/avatarStore';
 import { useBasicDetailsStore } from '../store/basicDetailsStore';
@@ -11,10 +13,27 @@ export function useUserGender(): AvatarGender | undefined {
   return useBasicDetailsStore((s) => s.details.gender);
 }
 
+/** True once the remote photo has downloaded and can be painted at once. */
+function usePhotoReady(url: string | null): boolean {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const img = preloadPhoto(url);
+  const cached = !!img && img.complete && img.naturalWidth > 0;
+
+  useEffect(() => {
+    if (!img || !url || cached) return;
+    const done = () => setLoadedUrl(url);
+    img.addEventListener('load', done);
+    return () => img.removeEventListener('load', done);
+  }, [img, url, cached]);
+
+  return cached || (!!url && loadedUrl === url);
+}
+
 /**
  * The picture to show for the signed-in account, in priority order:
  *   1. a photo the user uploaded in Settings,
- *   2. their Google photo,
+ *   2. their Google photo (null until it has downloaded, so the initial shows
+ *      straight away instead of an empty circle),
  *   3. demo accounts only: an illustrated avatar that follows their gender,
  *   4. null, so the caller shows the initial instead.
  *
@@ -25,8 +44,11 @@ export function useAvatarUrl(): string | null {
   const uploaded = useAvatarStore((s) => s.dataUrl);
   const gender = useUserGender();
 
+  const remote = uploaded ? null : (user?.photoURL ?? null);
+  const remoteReady = usePhotoReady(remote);
+
   if (uploaded) return uploaded;
-  if (user?.photoURL) return user.photoURL;
+  if (remote) return remoteReady ? remote : null;
   // A demo account is an anonymous (guest) Firebase user.
   if ((user as { isAnonymous?: boolean } | null)?.isAnonymous === true) return getDemoAvatar(gender);
   return null;

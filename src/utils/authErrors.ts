@@ -4,6 +4,8 @@
 // `.code` field (present on every Firebase Auth error) to plain, professional
 // copy, and only falls back to a generic message for anything unrecognized.
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  'aurafin/no-account': 'No Aurafin account uses that Google account. Choose another one, or tap \u201cCreate one\u201d to sign up.',
+  'auth/web-storage-unsupported': 'Your browser is blocking storage, so login can\u2019t finish. Allow cookies for this site and try again.',
   'auth/invalid-email': 'That email address doesn\u2019t look right. Please check it and try again.',
   'auth/user-disabled': 'This account has been disabled. Please contact support if you think that\u2019s a mistake.',
   'auth/user-not-found': 'We couldn\u2019t find an account with that email. Check the address or sign up instead.',
@@ -18,7 +20,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/operation-not-allowed': 'This login method isn\u2019t enabled right now. Please try another option.',
   'auth/popup-blocked': 'Your browser blocked the login popup. Please allow popups for this site and try again.',
   'auth/unauthorized-domain': 'Login isn\u2019t available from this domain yet. Please try again later.',
-  'auth/admin-restricted-operation': 'Guest login is switched off for this app. The owner needs to enable Anonymous sign-in in Firebase.',
+  'auth/admin-restricted-operation': 'New accounts and guest access are switched off right now. Please contact support.',
   'auth/invalid-api-key': 'This app isn\u2019t connected to its login service yet (missing Firebase settings). Please try again later.',
   'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'This app isn\u2019t connected to its login service yet (missing Firebase settings). Please try again later.',
   'auth/configuration-not-found': 'Login isn\u2019t set up for this app yet. The owner needs to finish the Firebase Authentication setup.',

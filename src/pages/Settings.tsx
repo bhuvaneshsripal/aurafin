@@ -49,6 +49,7 @@ import Modal from '../components/Modal';
 import UpdateDot from '../components/UpdateDot';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { useUrlTab } from '../hooks/useUrlTab';
+import { useFillHeight } from '../hooks/useFillHeight';
 import { PageHeader, Button, RequiredMark } from '../components/ui';
 import type { ReportSectionKey } from '../components/PortfolioPdfReport';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
@@ -2544,6 +2545,16 @@ export default function Settings() {
   };
   const currentLabel = TABS.find((t) => t.key === tab)?.label ?? '';
 
+  // Laptop: the two boxes have a fixed height and each scrolls on its own.
+  const panesRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const panesHeight = useFillHeight(panesRef, footerRef);
+  // A newly picked section starts at its top; the menu keeps its own scroll position.
+  useEffect(() => {
+    sectionRef.current?.scrollTo(0, 0);
+  }, [tab]);
+
   return (
     <div className="space-y-5">
       <div className={mobileOpen ? 'hidden md:block' : ''}>
@@ -2552,11 +2563,15 @@ export default function Settings() {
       />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[340px_1fr] gap-6 items-start">
+      <div
+        ref={panesRef}
+        style={{ height: panesHeight }}
+        className="grid grid-cols-1 md:grid-cols-[340px_1fr] md:grid-rows-[minmax(0,1fr)] gap-6 items-start"
+      >
         <div
-          className={`min-w-0 max-w-full ${mobileOpen ? 'hidden md:block' : 'menu-slide-in'}`}
+          className={`min-w-0 max-w-full md:max-h-full md:flex md:flex-col md:min-h-0 ${mobileOpen ? 'hidden md:block' : 'menu-slide-in'}`}
         >
-          <nav className="bg-surface rounded-2xl border border-line overflow-hidden flex flex-col w-full">
+          <nav className="bg-surface rounded-2xl border border-line overflow-hidden flex flex-col w-full md:min-h-0 md:overflow-y-auto md:overscroll-contain md:[&>*]:shrink-0">
             <ProfileHeader />
             {NAV_ITEMS.map((t) => {
               const active = tab === t.key;
@@ -2612,7 +2627,8 @@ export default function Settings() {
         </div>
 
         <div
-          className={`space-y-6 min-w-0 ${mobileOpen ? 'section-slide-in' : 'hidden md:block'}`}
+          ref={sectionRef}
+          className={`space-y-6 min-w-0 md:h-full md:overflow-y-auto md:overscroll-contain md:rounded-2xl ${mobileOpen ? 'section-slide-in' : 'hidden md:block'}`}
         >
           <button
             type="button"
@@ -2635,7 +2651,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-line-soft pt-4 text-xs text-faint">
+      <footer ref={footerRef} className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-line-soft pt-4 text-xs text-faint">
         <span>Developed by Bhuvanesh S</span>
         <button type="button" onClick={() => openContactLink()} className="text-muted hover:text-ink hover:underline">
           Contact us

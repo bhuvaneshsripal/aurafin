@@ -5,8 +5,6 @@ import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from '../components/SocialLoginButtons';
 import { friendlyAuthError } from '../utils/authErrors';
 import LoginLanding from '../components/LoginLanding';
-import DemoVideoModal from '../components/DemoVideoModal';
-import Modal from '../components/Modal';
 import SignUpScreen from '../components/SignUpScreen';
 import InstallBanner from '../components/InstallBanner';
 import InstallPromptModal from '../components/InstallPromptModal';
@@ -30,7 +28,6 @@ export default function Login() {
   const { loginWithGoogle, loginWithEmail, registerWithEmail, loginAsGuest, resetPassword } = useAuthStore();
   const [demoLoading, setDemoLoading] = useState(false);
   const [fullSignup, setFullSignup] = useState(false);
-  const [videoOpen, setVideoOpen] = useState(false);
   const theme = useUiStore((st) => st.theme);
   const toggleTheme = useUiStore((st) => st.toggleTheme);
   const [demoError, setDemoError] = useState('');
@@ -41,7 +38,6 @@ export default function Login() {
   const [error, setError] = useState('');
   const [emailErr, setEmailErr] = useState('');
   const [passErr, setPassErr] = useState('');
-  const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The menu slides down from the top edge to open and back up to close, so it stays
   // mounted for the length of the close animation before it is removed.
@@ -189,7 +185,6 @@ export default function Login() {
   // access password, or lets the visitor request it (it is sent by email).
   const openAuth = (m: 'login' | 'register') => {
     if (m === 'register') {
-      setOpen(false);
       requireAccess(() => {
         setError('');
         setFullSignup(true);
@@ -197,8 +192,154 @@ export default function Login() {
       return;
     }
     switchMode('login');
-    setOpen(true);
+    // The form is on the page itself: bring it into view and put the cursor in it.
+    // Deferred so it also works when coming back from the sign-up screen.
+    window.setTimeout(() => {
+      document.getElementById('signin')?.scrollIntoView({ block: 'center' });
+      document.getElementById('login-email')?.focus({ preventScroll: true });
+    }, 0);
   };
+
+  const authForm = (
+    <div className="login-modal-body login-inline">
+      <div className="login-fields">
+        <div className={`lf${emailErr ? ' lf-err' : ''}`}>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete={mode === 'login' ? 'username' : 'email'}
+            placeholder=" "
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailErr) setEmailErr('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit();
+            }}
+            aria-invalid={!!emailErr}
+            className="lf-input"
+          />
+          <label htmlFor="login-email" className="lf-label">Email<span className="lf-star" aria-hidden="true">*</span></label>
+<span className="lf-req" aria-hidden="true">*</span>
+          {emailErr && <FieldError message={emailErr} />}
+        </div>
+        <div className={`lf${passErr ? ' lf-err' : ''}`}>
+          <input
+            id="login-password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            placeholder=" "
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (passErr) setPassErr('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit();
+            }}
+            aria-invalid={!!passErr}
+            className="lf-input has-eye"
+          />
+          <label htmlFor="login-password" className="lf-label">Password<span className="lf-star" aria-hidden="true">*</span></label>
+<span className="lf-req" aria-hidden="true">*</span>
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            tabIndex={-1}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="lf-eye"
+          >
+            {showPassword ? <EyeOff size="1.125em" /> : <Eye size="1.125em" />}
+          </button>
+          {passErr && <FieldError message={passErr} />}
+        </div>
+        {error && (
+          <p role="alert" className="text-[0.875em] text-red-500">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="text-[0.875em] text-brand-600">
+            {notice}
+          </p>
+        )}
+        {mode === 'login' && (
+          <div className="text-right">
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={resetting}
+              className="text-brand-600 font-medium text-[0.875em] disabled:opacity-50"
+            >
+              {resetting ? 'Sending link…' : 'Forgot password?'}
+            </button>
+          </div>
+        )}
+        <button
+          onClick={submit}
+          disabled={busy}
+          aria-busy={busy}
+          className="btn-press login-btn flex items-center justify-center gap-[0.6em] bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {busy && <Loader2 className="login-icon animate-spin" aria-hidden="true" />}
+          {busy ? (mode === 'login' ? 'Logging in…' : 'Creating account…') : mode === 'login' ? 'Log In' : 'Sign Up'}
+        </button>
+      </div>
+
+      <div className="login-divider flex items-center gap-3">
+        <div className="h-px bg-line flex-1" />
+        <span className="text-ink-2">or</span>
+        <div className="h-px bg-line flex-1" />
+      </div>
+
+      <button
+        type="button"
+        onClick={handleGoogleLogin}
+        disabled={googleLoading || busy}
+        className="btn-press login-btn login-btn-google flex items-center justify-center gap-[0.6em] font-medium text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <svg className="login-icon" viewBox="0 0 18 18" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"
+          />
+          <path
+            fill="#34A853"
+            d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A9.001 9.001 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"
+          />
+          <path
+            fill="#EA4335"
+            d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"
+          />
+        </svg>
+        {googleLoading ? 'Connecting…' : 'Continue with Google'}
+      </button>
+
+      <SocialLoginButtons onError={setError} disabled={googleLoading} />
+
+      <p className="login-switch text-ink-2 text-center">
+        {mode === 'login' ? "No account yet? " : 'Already have an account? '}
+        <button
+          type="button"
+          onClick={() => openAuth(mode === 'login' ? 'register' : 'login')}
+          className="text-brand-600 font-medium"
+        >
+          {mode === 'login' ? 'Create one' : 'Log in'}
+        </button>
+      </p>
+
+      <p className="login-terms text-ink-2 text-center">
+        By continuing, you agree to our{' '}
+        <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{' '}
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+      </p>
+    </div>
+  );
 
   if (fullSignup) {
     return (
@@ -285,166 +426,18 @@ export default function Login() {
       <main className="lp-main lp-main-landing">
         <LoginLanding
           onSignup={() => openAuth('register')}
-          onDemo={() => setVideoOpen(true)}
+          onDemo={() => requireAccess(tryDemo)}
           demoLoading={demoLoading}
           demoError={demoError}
+          authForm={authForm}
         />
       </main>
-
-      <DemoVideoModal
-        open={videoOpen}
-        onClose={() => setVideoOpen(false)}
-        onTryDemo={() => {
-          setVideoOpen(false);
-          requireAccess(tryDemo);
-        }}
-      />
 
       <InstallBanner />
       <InstallPromptModal />
 
       <AccessPasswordModal open={gateOpen} onClose={closeGate} onUnlock={handleUnlock} contactOnly={gateContactOnly} />
 
-      <Modal open={open} onClose={() => setOpen(false)} title={mode === 'login' ? 'Welcome back' : 'Create your account'}>
-        <div className="login-modal-body">
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={googleLoading}
-            className="btn-press login-btn login-btn-google flex items-center justify-center gap-[0.6em] font-medium text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <svg className="login-icon" viewBox="0 0 18 18" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"
-              />
-              <path
-                fill="#34A853"
-                d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A9.001 9.001 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"
-              />
-              <path
-                fill="#EA4335"
-                d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"
-              />
-            </svg>
-            {googleLoading ? 'Connecting…' : 'Continue with Google'}
-          </button>
-
-          <SocialLoginButtons onError={setError} disabled={googleLoading} />
-
-          <div className="login-divider flex items-center gap-3">
-            <div className="h-px bg-line flex-1" />
-            <span className="text-ink-2">or use email</span>
-            <div className="h-px bg-line flex-1" />
-          </div>
-
-          <div className="login-fields">
-            <div className={`lf${emailErr ? ' lf-err' : ''}`}>
-              <input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                placeholder=" "
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (emailErr) setEmailErr('');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') submit();
-                }}
-                aria-invalid={!!emailErr}
-                className="lf-input"
-              />
-              <label htmlFor="login-email" className="lf-label">Email<span className="lf-star" aria-hidden="true">*</span></label>
-<span className="lf-req" aria-hidden="true">*</span>
-              {emailErr && <FieldError message={emailErr} />}
-            </div>
-            <div className={`lf${passErr ? ' lf-err' : ''}`}>
-              <input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                placeholder=" "
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (passErr) setPassErr('');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') submit();
-                }}
-                aria-invalid={!!passErr}
-                className="lf-input has-eye"
-              />
-              <label htmlFor="login-password" className="lf-label">Password<span className="lf-star" aria-hidden="true">*</span></label>
-<span className="lf-req" aria-hidden="true">*</span>
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                tabIndex={-1}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="lf-eye"
-              >
-                {showPassword ? <EyeOff size="1.125em" /> : <Eye size="1.125em" />}
-              </button>
-              {passErr && <FieldError message={passErr} />}
-            </div>
-            {error && (
-              <p role="alert" className="text-[0.875em] text-red-500">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="text-[0.875em] text-brand-600">
-                {notice}
-              </p>
-            )}
-            {mode === 'login' && (
-              <div className="text-right">
-                <button
-                  type="button"
-                  onClick={handleForgotPassword}
-                  disabled={resetting}
-                  className="text-brand-600 font-medium text-[0.875em] disabled:opacity-50"
-                >
-                  {resetting ? 'Sending link…' : 'Forgot password?'}
-                </button>
-              </div>
-            )}
-            <button
-              onClick={submit}
-              disabled={busy}
-              aria-busy={busy}
-              className="btn-press login-btn flex items-center justify-center gap-[0.6em] bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {busy && <Loader2 className="login-icon animate-spin" aria-hidden="true" />}
-              {busy ? (mode === 'login' ? 'Logging in…' : 'Creating account…') : mode === 'login' ? 'Log In' : 'Sign Up'}
-            </button>
-          </div>
-
-          <p className="login-switch text-ink-2 text-center">
-            {mode === 'login' ? "No account yet? " : 'Already have an account? '}
-            <button
-              type="button"
-              onClick={() => openAuth(mode === 'login' ? 'register' : 'login')}
-              className="text-brand-600 font-medium"
-            >
-              {mode === 'login' ? 'Create one' : 'Log in'}
-            </button>
-          </p>
-
-          <p className="login-terms text-ink-2 text-center">
-            By continuing, you agree to our{' '}
-            <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{' '}
-            <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
-          </p>
-        </div>
-      </Modal>
     </div>
   );
 }

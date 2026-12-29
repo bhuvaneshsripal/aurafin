@@ -15,8 +15,6 @@ import {
   Bookmark,
   NotebookPen,
   Newspaper,
-  Activity,
-  TrendingUp,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -62,8 +60,6 @@ const groups: { label: string; links: NavLinkDef[] }[] = [
       { to: '/watchlist', label: 'Watchlist', icon: Bookmark },
       { to: '/essentials', label: 'Essentials', icon: Target },
       { to: '/valuation', label: 'Valuation', icon: ValuationIcon as unknown as typeof LayoutDashboard },
-      { to: '/volume', label: 'High volume', icon: Activity },
-      { to: '/swing', label: 'Swing scan', icon: TrendingUp },
       { to: '/calculators', label: 'Calculators', icon: Calculator },
     ],
   },

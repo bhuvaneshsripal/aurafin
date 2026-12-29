@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff, Lock, MailCheck } from 'lucide-react';
 import Modal from './Modal';
 import RequestAccessForm from './RequestAccessForm';
@@ -25,6 +25,12 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
   const [error, setError] = useState('');
   // True while the "I don't have the password" form is showing.
   const [requesting, setRequesting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Goes up each time the dialog opens or closes, so a late server reply for a closed dialog is ignored.
+  const attempt = useRef(0);
+  // A type="password" box makes browsers offer to save it. A text box drawn as dots does not;
+  // browsers that can't draw dots that way fall back to a password box.
+  const [canMask] = useState(() => CSS.supports('-webkit-text-security', 'disc'));
   const fieldRef = useRef<HTMLDivElement>(null);
   // Set when this browser already asked for the password in the last 7 days.
   const pending = open && !requesting ? recentRequest() : null;
@@ -39,22 +45,32 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
 
   // Start clean every time the dialog is opened.
   useEffect(() => {
+    attempt.current++;
+    setBusy(false);
+    // Never keep what was typed once the dialog is closed.
+    setValue('');
     if (open) {
-      setValue('');
       setShow(false);
       setError('');
       setRequesting(false);
     }
   }, [open]);
 
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return;
     if (!value.trim()) {
       setError('Enter the password');
       shake();
       return;
     }
-    if (!checkAccessPassword(value)) {
-      setError('Incorrect password. Please try again.');
+    const mine = ++attempt.current;
+    setBusy(true);
+    const result = await checkAccessPassword(value);
+    if (mine !== attempt.current) return;
+    setBusy(false);
+    setValue('');
+    if (!result.ok) {
+      setError(result.error ?? 'Incorrect password. Please try again.');
       shake();
       return;
     }
@@ -95,7 +111,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
           className="login-fields"
           onSubmit={(e) => {
             e.preventDefault();
-            submit();
+            void submit();
           }}
         >
           <div ref={fieldRef} className={`lf has-icon${error ? ' lf-err' : ''}`}>
@@ -106,8 +122,12 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
             <Lock size={17} aria-hidden="true" className="access-icon" />
             <input
               id="access-password"
-              type={show ? 'text' : 'password'}
+              type={show || canMask ? 'text' : 'password'}
+              style={!show && canMask ? ({ WebkitTextSecurity: 'disc' } as CSSProperties) : undefined}
               autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore
+              data-bwignore
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -138,9 +158,10 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
           </div>
           <button
             type="submit"
+            disabled={busy}
             className="btn-press login-btn bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-medium"
           >
-            Continue
+            {busy ? 'Checking…' : 'Continue'}
           </button>
           <p className="access-foot">
             Don’t have the password?{' '}

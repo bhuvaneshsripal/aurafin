@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bell, BellRing, Bookmark, ChevronsUpDown, Link2, Maximize2, Scale, Search, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellRing, Bookmark, ChevronsUpDown, Link2, Scale, Search } from 'lucide-react';
 import { Button, Card, Skeleton, cn } from '../components/ui';
 import CompanyLogo from '../components/CompanyLogo';
 import DividendChip from '../components/stock/DividendChip';
@@ -39,7 +39,6 @@ import {
 } from '../utils/savedStocks';
 import { useToastStore } from '../store/toastStore';
 import { useAlertsStore } from '../store/alertsStore';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { inToast } from '../utils/toastGuard';
 import { visibleInterval } from '../utils/visibleInterval';
@@ -84,7 +83,6 @@ export default function StockQuote() {
 
   const [range, setRange] = useState<RangeKey>('1D');
   const [mode, setMode] = useState<'line' | 'candle'>('line');
-  const [terminal, setTerminal] = useState(false);
   const [quote, setQuote] = useState<LiveQuoteDetail | null>(null);
   const [history, setHistory] = useState<StockHistory | null>(null);
   const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -100,7 +98,6 @@ export default function StockQuote() {
   const reqs = useRef({ quote: 0, history: 0, detail: 0 });
   const phone = useMediaQuery('(max-width: 639px)');
 
-  useBodyScrollLock(terminal);
 
   // A different stock (or exchange) starts from scratch.
   // Phone: the stock page sits on plain white (see .stock-page-white in index.css).
@@ -225,13 +222,6 @@ export default function StockQuote() {
     toast(msg, 'info', 'top', 8000);
   }, [price, alert, market, name, toast]);
 
-  // Esc leaves the full-screen chart.
-  useEffect(() => {
-    if (!terminal) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setTerminal(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [terminal]);
 
   // On a slow or dropped connection the page keeps showing its loading skeleton and quietly retries
   // by itself (no error card, no "Try again" tap needed).
@@ -264,7 +254,7 @@ export default function StockQuote() {
     return () => window.removeEventListener('online', onOnline);
   }, [loadQuote, loadHistory, loadDetail]);
 
-  const chartHeight = terminal ? Math.max(320, Math.round(window.innerHeight * 0.62)) : 300;
+  const chartHeight = 300;
 
   const setExchange = (ex: Exchange) => {
     const next = new URLSearchParams(params);
@@ -434,38 +424,8 @@ export default function StockQuote() {
           </div>
 
           {/* ---------------------------------------------------------- chart */}
-          <div
-            className={cn(
-              terminal
-                ? 'fixed inset-0 max-md:bottom-[calc(80px_+_env(safe-area-inset-bottom))] max-md:z-[39] z-[90] flex flex-col overflow-y-auto bg-surface px-4 pb-6 pt-4 sm:px-8'
-                : 'mt-6'
-            )}
-          >
-            {terminal && (
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-[18px] font-semibold text-ink-2">{name}</div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-[22px] font-semibold text-ink-2 font-numeric">{fmtPrice(price, market)}</span>
-                    {change !== null && changePct !== null && (
-                      <span className="text-[14px] font-medium font-numeric" style={{ color: up ? STOCK_UP : STOCK_DOWN }}>
-                        {up ? '+' : '-'}{fmtNum(Math.abs(change), market)} ({Math.abs(changePct).toFixed(2)}%)
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button type="button" onClick={() => setTerminal(false)} aria-label="Close terminal" className={circleBtn}>
-                  <X size={20} />
-                </button>
-              </div>
-            )}
-
+          <div className="mt-6">
             <div className={cn('relative transition-opacity', historyState === 'loading' && history && 'opacity-50')}>
-              {!terminal && phone && points.length > 1 && (
-                <button type="button" onClick={() => setTerminal(true)} aria-label="Expand chart" className="keep-round absolute bottom-3 right-1 z-10 inline-flex h-11 w-11 items-center justify-center border border-line bg-surface text-ink-2 shadow-sm">
-                  <Maximize2 size={18} />
-                </button>
-              )}
               {points.length > 1 ? (
                 <StockChart points={points} baseline={baseline} range={range} market={market} timezone={timezone} mode={mode} height={chartHeight} />
               ) : (

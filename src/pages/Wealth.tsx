@@ -92,6 +92,7 @@ import HeaderPills from '../components/HeaderPills';
 import { computeIpo } from '../utils/ipo';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 import { motion } from 'framer-motion';
+import MoveRowHint from '../components/MoveRowHint';
 import PullToRefresh, { UpdatedStamp, useQuotesUpdatedAt } from '../components/PullToRefresh';
 import LastUpdated from '../components/ui/LastUpdated';
 import MiniPriceChart from '../components/stock/MiniPriceChart';
@@ -3355,7 +3356,7 @@ function AssetsTab({
               <button
                 type="button"
                 onClick={resetOrder}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line text-xs font-medium text-ink whitespace-nowrap shrink-0"
+                className="ml-auto inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line text-xs font-medium text-ink whitespace-nowrap shrink-0"
               >
                 <RotateCcw size={12} strokeWidth={2.25} /> Reset order
               </button>
@@ -3560,9 +3561,7 @@ function AssetsTab({
                 Sort
                 <ListFilter size={15} strokeWidth={2.25} />
               </button>
-              {!isViewOnly() && displayRows.length > 1 && (
-                <p className="ml-auto mr-3 text-xs text-muted">Long press or double tap a row to move it.</p>
-              )}
+              {!isViewOnly() && displayRows.length > 1 && <MoveRowHint className="ml-auto mr-3" />}
               {showResetOrder && (
                 <button
                   type="button"
@@ -3865,7 +3864,7 @@ function AssetsTab({
         );
       })()}
 
-      {sortSheetOpen && (
+      {sortSheetOpen && createPortal(
         <div
           className="animate-backdrop-in fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:justify-center"
           onClick={closeSortSheetFromBackdrop}
@@ -3952,7 +3951,8 @@ function AssetsTab({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

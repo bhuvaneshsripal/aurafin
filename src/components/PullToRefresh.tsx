@@ -40,10 +40,10 @@ export function useRefreshPrices() {
 }
 
 /** True while an overlay (modal, sheet, search) is holding the page still: no pulling then. */
-const pageIsLocked = () => getComputedStyle(document.documentElement).overflowY === 'hidden';
+export const pageIsLocked = () => getComputedStyle(document.documentElement).overflowY === 'hidden';
 
 /** True when the touch started inside something that scrolls on its own (a chip row, a table, a modal body). */
-function insideScroller(el: EventTarget | null): boolean {
+export function insideScroller(el: EventTarget | null): boolean {
   let n = el instanceof Element ? el : null;
   while (n && n !== document.documentElement && n !== document.body) {
     const cs = getComputedStyle(n);

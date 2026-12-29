@@ -6,9 +6,8 @@ const MAX = 1.8;
 const clamp = (n: number) => Math.min(MAX, Math.max(MIN, Math.round(n * 100) / 100));
 
 /**
- * Own zoom for the indices strip. Click the strip, then zoom (Ctrl +/- /
- * Ctrl+wheel / Ctrl+0): only the strip zooms, the rest of the page stays put.
- * Click anywhere else and zoom goes back to normal browser zoom.
+ * Own zoom for the indices strip. Point at the strip, then zoom (pinch / Ctrl+wheel /
+ * Ctrl +/- / Ctrl+0): only the strip zooms. Move away and zoom goes to the page content again.
  */
 export function useTickerOwnZoom(ref: RefObject<HTMLElement | null>) {
   const [zoom, setZoom] = useState(() => {
@@ -30,11 +29,13 @@ export function useTickerOwnZoom(ref: RefObject<HTMLElement | null>) {
       setZoom(v);
       try { localStorage.setItem(KEY, String(v)); } catch { /* best effort */ }
     };
-    const onDown = (e: PointerEvent) => {
-      const inside = !!ref.current && ref.current.contains(e.target as Node);
+    const el = ref.current;
+    const hover = (inside: boolean) => {
       activeRef.current = inside;
       setActive(inside);
     };
+    const onEnter = () => hover(true);
+    const onLeave = () => hover(false);
     const onWheel = (e: WheelEvent) => {
       if (!activeRef.current || !e.ctrlKey) return;
       e.preventDefault();
@@ -48,11 +49,13 @@ export function useTickerOwnZoom(ref: RefObject<HTMLElement | null>) {
       else return;
       e.preventDefault();
     };
-    document.addEventListener('pointerdown', onDown, true);
+    el?.addEventListener('pointerenter', onEnter);
+    el?.addEventListener('pointerleave', onLeave);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('pointerdown', onDown, true);
+      el?.removeEventListener('pointerenter', onEnter);
+      el?.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
     };

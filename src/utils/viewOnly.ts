@@ -37,6 +37,4 @@ export const VIEW_ONLY_PATHS = [
   '/valuation',
   '/stock',
   '/calculators',
-  '/volume',
-  '/swing',
 ] as const;

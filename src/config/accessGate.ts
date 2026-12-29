@@ -1,17 +1,25 @@
 /**
- * Access password asked every single time someone taps Login, Sign up or
+ * Access password asked every single time someone taps Sign up or
  * Try demo. Nothing is remembered: going back and trying again asks again.
  *
- * Always lowercase: whatever is typed is trimmed and lowercased before it is
- * compared, so phone keyboards that capitalise the first letter still work.
+ * The password is not in this app. It is sent over HTTPS to the server, which
+ * compares it with a salted hash (api/_lib/accessGate.js).
  *
- * NOTE: this runs in the browser, so it is a soft gate (it keeps casual
- * visitors out of the login flow) and not real security. Anyone who reads the
- * built JavaScript can find it. Real protection has to be enforced server-side
- * (e.g. Firebase Auth / Firestore rules).
+ * This guards the screens of this site. It does not stop someone calling
+ * Firebase Auth directly; that has to be controlled in Firebase itself.
  */
-export const ACCESS_PASSWORD = 'aurafinbybhuvanesh';
-
-export function checkAccessPassword(input: string): boolean {
-  return input.trim().toLowerCase() === ACCESS_PASSWORD;
+export async function checkAccessPassword(password: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/push/test?gate=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ password }),
+    });
+    const json = await res.json();
+    if (res.ok && json?.ok === true) return { ok: true };
+    return { ok: false, error: json?.error ?? 'Could not check the password.' };
+  } catch {
+    return { ok: false, error: 'Could not check the password. Check your connection.' };
+  }
 }

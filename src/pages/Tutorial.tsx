@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Activity, Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, EyeOff, FileUp, Gem, Globe, LayoutDashboard,
+  Bell, ChevronUp, Hand, Bookmark, BookOpen, Calculator, CircleUserRound, Eye, EyeOff, FileUp, Gem, Globe, LayoutDashboard,
   LineChart, Lock, Newspaper, X, LogOut, Moon, PieChart, Plus, Search, Settings as SettingsIcon, Share2, ShieldCheck, Smartphone, Target, TrendingUp, Users, Wallet,
   NotebookPen } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -360,23 +360,6 @@ const pictures: Record<string, ReactNode> = {
       <div className="mt-5"><Mark n={3} className="p-2 bg-amber-50 dark:bg-amber-500/10"><p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">Things to check</p><Line w="w-3/4" /></Mark></div>
     </Frame>
   ),
-  volume: (
-    <Frame title="High volume">
-      <Mark n={1} inline className="p-1"><Chips items={['All', 'Gainers', 'Losers', '2× spikes', 'Saved']} /></Mark>
-      <div className="mt-5"><Mark n={2} inline className="p-1"><Chips items={['Volume', 'Value', '% change', 'Spike', 'Price']} /></Mark></div>
-      <div className="mt-5"><Mark n={3} className="px-2 bg-surface"><Row a="Yes Bank" b="3.2× usual volume" c="+4.1%" /><Row a="IDEA" b="2.6× usual volume" c="+1.9%" /><Row a="BEL" b="2.1× usual volume" c="-0.7%" down /></Mark></div>
-    </Frame>
-  ),
-  swing: (
-    <Frame title="Swing scanner">
-      <div className="flex gap-2 flex-wrap">
-        <Mark n={1} inline className="p-1"><Chips items={['Nifty 50', 'Nifty 200', 'Nifty 500']} active={1} /></Mark>
-        <Mark n={2} inline className="p-1"><Chips items={['Setups', 'Breakout', 'Pullback', 'Bounce']} /></Mark>
-      </div>
-      <div className="mt-5"><Mark n={3} className="p-2 bg-surface flex items-center justify-between"><span className="text-[12px] font-semibold text-ink">Sample stock</span><span className="text-[11px] font-semibold text-brand-600 dark:text-brand-400">Score 78 · RSI 62</span></Mark></div>
-      <div className="mt-5"><Mark n={4} className="grid grid-cols-3 gap-1.5 p-1.5"><Tile label="Entry" value="₹ 410" /><Tile label="Stop" value="₹ 392" tone="down" /><Tile label="Target" value="₹ 452" tone="up" /></Mark></div>
-    </Frame>
-  ),
   calculators: (
     <Frame title="Calculators">
       <Mark n={1} inline className="p-1"><Chips items={['XIRR', 'SIP', 'Lumpsum', 'Phased', 'CAGR', 'EMI']} active={1} /></Mark>
@@ -496,7 +479,7 @@ const guides: Guide[] = [
       { title: 'Start on the bar', text: 'The swipe only works when your finger starts on the bar. A swipe that starts higher up just scrolls the page.' },
     ],
     advanced: [
-      'More holds Valuation, Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.',
+      'More holds Valuation, Watchlist, Performance, Money, Essentials, Import and Calculators.',
       'Close the More menu with the X, by swiping it down, or with your phone\'s back button.',
       'The bar is hidden only while the keyboard is open, so it never disappears when you are not typing.',
       'Tap a tab while you are inside a holding or an edit screen to go back to that tab\'s first page. Tap it again there to refresh.',
@@ -698,27 +681,6 @@ const guides: Guide[] = [
     advanced: ['Your valuation history and valuation watchlist are saved to your account.', 'The same X/2 · X/3 view is available from a stock\'s own page.', 'Treat it as one input. It is not a buy or sell signal.'],
   },
   {
-    id: 'volume', group: GROUPS[3], title: 'High volume', icon: <Activity size={16} />, path: '/volume',
-    summary: 'Stocks trading on unusually heavy volume.',
-    notes: [
-      { title: 'Filter', text: 'All, Gainers, Losers, 2× spikes or Saved. You can also limit by price band, such as Under ₹50 or Above ₹1,000.' },
-      { title: 'Sort', text: 'By Volume, Value, % change, Spike or Price. Tap a sort again to flip High to Low.' },
-      { title: 'Results', text: 'Each row shows how many times the usual volume is trading, and the price change.' },
-    ],
-    advanced: ['Search finds any NSE stock, not just the ones on screen.', 'A big spike with a big price move often means news or a large buyer.', 'A spike with a small move can mean heavy buying and selling cancelling out.'],
-  },
-  {
-    id: 'swing', group: GROUPS[3], title: 'Swing scan', icon: <TrendingUp size={16} />, path: '/swing',
-    summary: 'Stocks ranked by swing-trading setups on the daily chart.',
-    notes: [
-      { title: 'Universe', text: 'Choose Nifty 50, Nifty 200 or Nifty 500.' },
-      { title: 'Setup', text: 'All stocks, Setups, Breakout, Pullback, Bounce or No setup. A bounce means oversold (low RSI) and starting to turn up.' },
-      { title: 'Score and sort', text: 'Each stock gets a score. Sort by score, % change, RSI, volume ×, 52-week high or price, and filter to Score 50+ or 70+.' },
-      { title: 'Plan', text: 'Entry, stop and target for the setup, with RSI (14) and volume.' },
-    ],
-    advanced: ['Extra filters include above the 200-day average, near the 52-week high, volume spike and Saved only.', 'Set your own stop, even if the scan suggests one.', 'Setups are ideas to study, not advice.'],
-  },
-  {
     id: 'calculators', group: GROUPS[3], title: 'Calculators', icon: <Calculator size={16} />, path: '/calculators',
     summary: 'Nine calculators for planning.',
     notes: [
@@ -774,7 +736,7 @@ const guides: Guide[] = [
       { title: 'Create the link', text: 'In Settings under Shared access, tap Create view-only link. You need to be logged in with an account, not guest mode.' },
       { title: 'Copy link', text: 'Send it by message or email. Anyone who has the link can view.' },
       { title: 'Manage it', text: 'Preview shows exactly what they will see. Create a new link replaces the old one right away. Stop sharing makes the link stop working for everyone.' },
-      { title: 'What they see', text: 'Overview, Wealth with its tabs, Performance, Money, Essentials, Aura Today, Valuation, High volume, Swing scan, Calculators and All indices, with a View only bar and a Refresh button. Settings, Import, Watchlist and anything that edits show a short "not available in view mode" message.' },
+      { title: 'What they see', text: 'Overview, Wealth with its tabs, Performance, Money, Essentials, Aura Today, Valuation, Calculators and All indices, with a View only bar and a Refresh button. Settings, Import, Watchlist and anything that edits show a short "not available in view mode" message.' },
     ],
     advanced: [
       'Private details such as notes, card last-4 digits, folio and UAN numbers, PPF account numbers, property registration details and transaction notes are removed before sharing. Your PIN, security answers and watchlist are never shared. Your age, monthly income and expenses are shared so Essentials can show your financial health.',
@@ -816,7 +778,6 @@ const NEW_IN_V2 = [
   'Live 22K and 24K gold price on Overview',
   'Net worth card with 1D, 1W, 1M and 1Y changes, and an include-sold switch',
   'Share your portfolio as a real, view-only copy of the app',
-  'High volume scan and Swing scanner',
   'More accurate X/2 · X/3 valuation with Things to check',
   'Swipe up for More, and tab taps that go back first',
   'Charts show values only while you touch them',
@@ -951,7 +912,7 @@ export default function Tutorial() {
           <h2 id="phone" className="flex items-center gap-2 text-base font-semibold text-ink"><Smartphone size={17} className="text-brand-600 dark:text-brand-400" />On your phone</h2>
           <ul className="mt-3 space-y-2 text-[13px] text-ink-2 leading-relaxed">
             <li>The bottom bar has Overview, Wealth, Note and Settings, with the eye in the middle.</li>
-            <li>Swipe up along the bottom bar for Valuation, Watchlist, Performance, Money, Essentials, Import, High volume, Swing scan and Calculators.</li>
+            <li>Swipe up along the bottom bar for Valuation, Watchlist, Performance, Money, Essentials, Import and Calculators.</li>
             <li>Top bar: Search, Bell, the green + to add, and the ⋮ menu for this Tutorial, dark mode and log out.</li>
             <li>On Overview, tap the profile avatars to switch between family members.</li>
             <li>Press or slide along any chart to read its values. They hide again when you lift your finger.</li>

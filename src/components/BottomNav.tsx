@@ -14,8 +14,6 @@ import {
   LineChart,
   Gem,
   Wallet,
-  Activity,
-  TrendingUp,
   Bookmark,
   NotebookPen,
   Eye,
@@ -61,8 +59,6 @@ const moreLinks: MoreLink[] = [
   { to: '/aura-today', label: 'Aura Today', icon: Newspaper },
   { to: '/essentials', label: 'Essentials', icon: Target },
   { to: '/import', label: 'Import', icon: FileUp },
-  { to: '/volume', label: 'High volume', icon: Activity },
-  { to: '/swing', label: 'Swing scan', icon: TrendingUp },
   { to: '/calculators', label: 'Calculators', icon: Calculator },
 ];
 

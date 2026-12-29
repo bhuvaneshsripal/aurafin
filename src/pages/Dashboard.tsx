@@ -1,3 +1,5 @@
+import OverviewPullRefresh from '../components/OverviewPullRefresh';
+import { requestPriceRefresh } from '../utils/refreshPrices';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { usePinnedTooltip, isTouchDevice } from '../hooks/usePinnedTooltip';
 import PinnedChartTooltip from '../components/PinnedChartTooltip';
@@ -530,6 +532,7 @@ export default function Dashboard() {
     // Desktop (lg+): unchanged block layout.
     <div className="flex flex-col gap-6 lg:block lg:space-y-5">
       <div className="-order-3 lg:order-none">
+      <OverviewPullRefresh onRefresh={() => Promise.all([requestPriceRefresh(), refreshXirr()])} />
       <PageHeader
         title="Overview"
         actionsInline

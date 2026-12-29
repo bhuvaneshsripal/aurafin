@@ -1,5 +1,5 @@
 import { BrowserRouter } from 'react-router-dom';
-import { Moon, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { useUiStore } from '../store/uiStore';
 import Calculators from './Calculators';
 import '../components/landing.css';
@@ -46,12 +46,19 @@ export default function PublicCalculators() {
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 sm:px-6 py-8">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-8 py-6">
+        {/* This page is only shown signed out, so "main page" is the sign-in page. */}
+        <a
+          href="/"
+          className="btn-press mb-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink hover:border-brand-500 hover:text-brand-600"
+        >
+          <ArrowLeft size={16} /> Back to main page
+        </a>
         <BrowserRouter>
           <Calculators />
         </BrowserRouter>
         <p className="mt-10 text-xs text-ink-2">
-          Projections are estimates for illustration, not financial advice. Nothing you enter here is saved.
+          For education purposes only. Not investment advice. Projections are estimates. Nothing you enter here is saved.
         </p>
       </main>
     </div>

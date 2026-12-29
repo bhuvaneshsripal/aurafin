@@ -126,7 +126,7 @@ export default function MarketTicker() {
     };
     // A plain vertical mouse wheel scrolls the strip sideways when it overflows.
     const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth) return;
+      if (e.ctrlKey || el.scrollWidth <= el.clientWidth) return; // Ctrl+wheel is zoom
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
@@ -151,6 +151,7 @@ export default function MarketTicker() {
   return (
     <div
       ref={box}
+      data-own-zoom
       className={cn('@container flex-1 min-w-0 h-5 rounded-md', active && 'outline outline-1 outline-offset-4 outline-brand-500/50')}
       style={zoom !== 1 ? { zoom } : undefined}
       aria-label="Market indices"

@@ -4,7 +4,6 @@ import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import type { ReactNode } from 'react';
 import {
-  Briefcase,
   Check,
   ChevronDown,
   Download,
@@ -12,22 +11,19 @@ import {
   Globe,
   Landmark,
   Layers,
-  Lightbulb,
   ShieldCheck,
   Target,
   Trash2,
-  TrendingDown,
-  TrendingUp,
   Database,
   Star,
-  X,
 } from 'lucide-react';
+import EducationNote from './EducationNote';
 import './landing.css';
 
 /**
- * Marketing sections for the signed-out login page: hero with phone mockup,
+ * Marketing sections for the signed-out login page: hero with sign-in form and tilted demo video,
  * feature grid, product showcase, privacy promises, FAQ, closing call to action
- * and footer. All figures inside the phone mockups are sample data.
+ * and footer. All figures in the video and phone mockups are sample data.
  */
 
 interface Props {
@@ -35,169 +31,13 @@ interface Props {
   onDemo: () => void;
   demoLoading: boolean;
   demoError: string;
+  /** Sign-in form shown on the left of the hero. */
+  authForm: ReactNode;
 }
 
 /* ------------------------------------------------------------------ */
-/* Hero phone                                                          */
+/* Phone frame used by the showcase                                    */
 /* ------------------------------------------------------------------ */
-
-type TabKey = 'networth' | 'spending' | 'investments' | 'allocation';
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'networth', label: 'Net worth' },
-  { key: 'spending', label: 'Spending' },
-  { key: 'investments', label: 'Investments' },
-  { key: 'allocation', label: 'Allocation' },
-];
-
-const DONUT = [
-  { pct: 34, color: '#2f8558' },
-  { pct: 22, color: '#3b82f6' },
-  { pct: 18, color: '#8b5cf6' },
-  { pct: 14, color: '#ef4444' },
-  { pct: 12, color: '#f59e0b' },
-];
-
-function Donut({ label, value }: { label: string; value: string }) {
-  const r = 38;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
-  return (
-    <div className="fb-donut">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        {DONUT.map((d) => {
-          const len = (d.pct / 100) * c;
-          const el = (
-            <circle
-              key={d.color}
-              cx="50"
-              cy="50"
-              r={r}
-              fill="none"
-              stroke={d.color}
-              strokeWidth="13"
-              strokeDasharray={`${len - 1.5} ${c - len + 1.5}`}
-              strokeDashoffset={-offset}
-              transform="rotate(-90 50 50)"
-            />
-          );
-          offset += len;
-          return el;
-        })}
-      </svg>
-      <div className="fb-donut-mid">
-        <span>{label}</span>
-        <b>{value}</b>
-      </div>
-    </div>
-  );
-}
-
-function PhoneScreen({ tab }: { tab: TabKey }) {
-  if (tab === 'networth') {
-    return (
-      <>
-        <div className="fb-ph-head">
-          <div>
-            <h3>Net worth</h3>
-            <small>November 2026</small>
-          </div>
-        </div>
-        <div className="fb-ph-card">
-          <small className="fb-caps">Your current net worth</small>
-          <div className="fb-ph-big">₹71,27,500</div>
-          <div className="fb-ph-split">
-            <span>Assets <b>₹1.14 Cr</b></span>
-            <span>Liabilities <b className="neg">₹42.84L</b></span>
-          </div>
-        </div>
-        <div className="fb-ph-tip"><Lightbulb size={14} /><p><b>Up 24.7%</b> since you started. Keep adding a snapshot every month.</p></div>
-        <div className="fb-ph-card">
-          <small className="fb-caps">Net worth history · sample</small>
-          <Line />
-        </div>
-      </>
-    );
-  }
-  if (tab === 'investments') {
-    return (
-      <>
-        <div className="fb-ph-head">
-          <div>
-            <h3>Investments</h3>
-            <small>Sample portfolio</small>
-          </div>
-        </div>
-        <div className="fb-ph-row2">
-          <div className="fb-ph-card"><small>Invested</small><b>₹28.4L</b></div>
-          <div className="fb-ph-card"><small>Current</small><b>₹35.4L</b></div>
-        </div>
-        <div className="fb-ph-card">
-          <small className="fb-caps">Gain</small>
-          <div className="fb-ph-big pos">+₹7.0L</div>
-          <small>+24.7% overall</small>
-        </div>
-        <div className="fb-ph-card">
-          <small className="fb-caps">Net worth history · sample</small>
-          <Line />
-        </div>
-      </>
-    );
-  }
-  if (tab === 'allocation') {
-    return (
-      <>
-        <div className="fb-ph-head">
-          <div>
-            <h3>Allocation</h3>
-            <small>Where your money sits</small>
-          </div>
-        </div>
-        <div className="fb-ph-card fb-ph-chart">
-          <small className="fb-caps">Asset allocation · % of net worth</small>
-          <Donut label="Total" value="₹71.3L" />
-          <div className="fb-legend">
-            {['Property', 'Mutual funds', 'Stocks', 'EPF / PPF', 'Gold'].map((n, i) => (
-              <span key={n}><i style={{ background: DONUT[i].color }} />{n}</span>
-            ))}
-          </div>
-        </div>
-      </>
-    );
-  }
-  return (
-    <>
-      <div className="fb-ph-head">
-        <div>
-          <h3>Money Insights</h3>
-          <small>November 2026</small>
-        </div>
-      </div>
-      <div className="fb-ph-row2">
-        <div className="fb-ph-card fb-ph-stat">
-          <span className="fb-ph-ico pos"><TrendingUp size={14} /></span>
-          <div><small>Total Income</small><b>₹1.71L</b></div>
-        </div>
-        <div className="fb-ph-card fb-ph-stat">
-          <span className="fb-ph-ico neg"><TrendingDown size={14} /></span>
-          <div><small>Total Expenses</small><b className="neg">₹43.8K</b></div>
-        </div>
-      </div>
-      <div className="fb-ph-card fb-ph-stat">
-        <span className="fb-ph-ico brand"><Briefcase size={14} /></span>
-        <div><small>Total Invested</small><b>₹45K</b><small>26% of income</small></div>
-      </div>
-      <div className="fb-ph-tip">
-        <Lightbulb size={14} />
-        <p><b>26% invested this month.</b> Keep it consistent and let compounding do the rest.</p>
-        <X size={12} />
-      </div>
-      <div className="fb-ph-card fb-ph-chart">
-        <small className="fb-caps">Expenses by category · 1 month</small>
-        <Donut label="Total" value="₹43.8K" />
-      </div>
-    </>
-  );
-}
 
 function Line() {
   return (
@@ -220,25 +60,6 @@ function Phone({ children, large, fixed }: { children: ReactNode; large?: boolea
       <div className="fb-phone-screen">{children}</div>
     </div>
   );
-}
-
-const PHONE_W = 304;
-const PHONE_H = 590;
-
-/** Scale for the hero phone so it always fits fully inside the first screen. */
-function useHeroScale() {
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    const calc = () => {
-      if (window.innerWidth <= 900) return setScale(1);
-      const avail = window.innerHeight - 64 - 70 - 40; // header, tab labels, breathing room
-      setScale(Math.max(0.55, Math.min(1, avail / PHONE_H)));
-    };
-    calc();
-    window.addEventListener('resize', calc);
-    return () => window.removeEventListener('resize', calc);
-  }, []);
-  return scale;
 }
 
 const SHOW_W = 340;
@@ -318,8 +139,7 @@ function Reveal({ children, className = '' }: { children: ReactNode; className?:
 /* Main                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError }: Props) {
-  const [tab, setTab] = useState<TabKey>('spending');
+export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError, authForm }: Props) {
   const [openFaq, setOpenFaq] = useState<number[]>([]);
   // Newest 6 real reviews (older ones stay in the database); samples until any exist.
   const [liveReviews, setLiveReviews] = useState<Review[]>([]);
@@ -339,17 +159,7 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
     return () => { alive = false; };
   }, []);
   const reviews = liveReviews.length ? liveReviews : SAMPLE_REVIEWS;
-  const heroScale = useHeroScale();
   const showScale = useShowScale();
-
-  // Rotate the phone mockup through its four views, one every 3 seconds. It keeps going while the
-  // mouse is over it, and tapping a tab simply restarts the 3-second count from that view.
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      setTab((t) => TABS[(TABS.findIndex((x) => x.key === t) + 1) % TABS.length].key);
-    }, 3000);
-    return () => window.clearTimeout(id);
-  }, [tab]);
 
   // Fade sections in as they scroll into view.
   useEffect(() => {
@@ -380,40 +190,37 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
           <span className="fb-kicker">Personal finance, simplified</span>
           <h1 className="fb-serif">All your money, in one place.</h1>
           <p className="fb-lede">
-            Track every account, asset, expense and goal in one dashboard. Mutual funds, stocks, PPF, EPF, gold and
-            loans, added up into one net worth. No bank or broker logins, no ad trackers.
+            Every account, asset, expense and goal in one dashboard. No bank or broker logins, no ad trackers.
           </p>
-          <div className="fb-cta-row">
-            <button type="button" className="btn-press fb-btn fb-btn-primary" onClick={onSignup}>Get Started</button>
-            <button type="button" className="btn-press fb-btn fb-btn-ghost" onClick={onDemo} disabled={demoLoading}>
-              {demoLoading ? 'Starting demo…' : 'Try the live demo'}
-            </button>
-          </div>
+          <div className="fb-auth" id="signin">{authForm}</div>
+          <button type="button" className="btn-press fb-btn fb-btn-ghost fb-demo-btn" onClick={onDemo} disabled={demoLoading}>
+            {demoLoading ? 'Starting demo…' : 'Try the live demo'}
+          </button>
           {demoError && <p className="lf-msg" role="alert">{demoError}</p>}
+        </div>
+
+        {/* Silent looping preview that behaves like a GIF: no controls, so it cannot be paused or seeked. */}
+        <div className="fb-hero-visual">
+          <div className="fb-blob" aria-hidden="true" />
+          <div className="fb-tilt">
+            <video
+              src="/demo/aurafin-demo.mp4"
+              poster="/demo/aurafin-demo.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              disablePictureInPicture
+              tabIndex={-1}
+              aria-label="Aurafin app preview with sample data"
+            />
+          </div>
           <ul className="fb-checks">
             <li><Check size={14} /> Multiple currencies</li>
             <li><Check size={14} /> 50+ asset types</li>
             <li><Check size={14} /> Imports from your brokers</li>
           </ul>
-        </div>
-
-        <div className="fb-hero-visual">
-          <div className="fb-blob" aria-hidden="true" />
-          <div style={{ width: PHONE_W * heroScale, height: PHONE_H * heroScale, position: 'relative' }}>
-            <div style={{ width: PHONE_W, height: PHONE_H, transform: `scale(${heroScale})`, transformOrigin: 'top left' }}>
-              <Phone fixed>
-                <div key={tab} className="fb-fade"><PhoneScreen tab={tab} /></div>
-              </Phone>
-            </div>
-          </div>
-          <div className="fb-tabs" role="tablist" aria-label="Preview">
-            {TABS.map((t) => (
-              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`fb-tab${tab === t.key ? ' is-on' : ''}`} onClick={() => setTab(t.key)}>
-                <i />
-                {t.label}
-              </button>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -611,6 +418,7 @@ export default function LoginLanding({ onSignup, onDemo, demoLoading, demoError 
             <button type="button" onClick={() => openSupportMail('Aurafin support')}>Support</button>
           </div>
         </div>
+        <EducationNote className="mt-8" />
         <div className="fb-footer-base">© 2026 Aurafin · Made in India</div>
       </footer>
     </div>

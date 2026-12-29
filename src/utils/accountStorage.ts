@@ -64,6 +64,13 @@ export async function wipeAccountDataFromDevice(): Promise<void> {
   wipeStorage(typeof localStorage !== 'undefined' ? localStorage : undefined);
   wipeStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined);
 
+  // The saved copy of the old account's profile photo.
+  try {
+    await globalThis.caches?.delete('profile-photos');
+  } catch {
+    /* ignore */
+  }
+
   // Pushed notifications waiting to be filed into the Notifications list.
   try {
     await new Promise<void>((resolve) => {

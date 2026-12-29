@@ -1,3 +1,4 @@
+import EducationNote from './components/EducationNote';
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
 import { doc, onSnapshot, getDocFromServer, type DocumentSnapshot } from 'firebase/firestore';
 import { db } from './firebase/config';
@@ -116,10 +117,8 @@ const StockQuote = lazyWithRetry(() => import('./pages/StockQuote'));
 const Calculators = lazyWithRetry(() => import('./pages/Calculators'));
 const Settings = lazyWithRetry(() => import('./pages/Settings'));
 const Indices = lazyWithRetry(() => import('./pages/Indices'));
-const HighVolume = lazyWithRetry(() => import('./pages/HighVolume'));
 const Watchlist = lazyWithRetry(() => import('./pages/Watchlist'));
 const Note = lazyWithRetry(() => import('./pages/Note'));
-const SwingScanner = lazyWithRetry(() => import('./pages/SwingScanner'));
 const AuraToday = lazyWithRetry(() => import('./pages/AuraToday'));
 const WhatsNew = lazyWithRetry(() => import('./pages/WhatsNew'));
 const Tutorial = lazyWithRetry(() => import('./pages/Tutorial'));
@@ -233,8 +232,6 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
                     <Route path="/valuation" element={<Valuation />} />
                     <Route path="/stock" element={<StockQuote />} />
                     <Route path="/calculators" element={<Calculators />} />
-                    <Route path="/volume" element={<HighVolume />} />
-                    <Route path="/swing" element={<SwingScanner />} />
                     <Route path="*" element={<ViewOnlyBlockedRoute />} />
                   </Routes>
                 ) : (
@@ -254,8 +251,6 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
                   <Route path="/aura-today" element={<AuraToday />} />
                   <Route path="/watchlist" element={<Watchlist />} />
                   <Route path="/note" element={<Note />} />
-                  <Route path="/volume" element={<HighVolume />} />
-                  <Route path="/swing" element={<SwingScanner />} />
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/whats-new" element={<WhatsNew />} />
                   <Route path="/tutorial" element={<Tutorial />} />
@@ -268,6 +263,8 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
               </div>
             </Suspense>
           </ErrorBoundary>
+          {/* Valuation shows its own copy under the search box. */}
+          {location.pathname !== '/valuation' && <EducationNote className="mt-8" />}
         </main>
       </div>
       <BottomNav />
@@ -380,7 +377,7 @@ function DataSync() {
   usePendingFlush();
   // Keeps the saved market tables fresh (once a minute) for offline viewing.
   useBackgroundDataCache();
-  // Preloads other screens' data (watchlist prices, high volume) so they open already filled.
+  // Preloads other screens' data (watchlist prices) so they open already filled.
   useAppWarmup();
   usePauseHoverOnScroll(); // lighter page while scrolling, on every screen
   // Records today's live net worth as the day's history point automatically, so

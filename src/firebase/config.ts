@@ -65,6 +65,8 @@ function createFirestore() {
 
 export const db = createFirestore();
 export const googleProvider = new GoogleAuthProvider();
+// Always show Google's account chooser. Without this, Google silently signs in the last account.
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // More ways in than Gmail: Apple (iPhone/iCloud), Microsoft (Outlook/Hotmail/Live/work) and Yahoo.
 // Each must be switched on in Firebase Console -> Authentication -> Sign-in method.

@@ -30,6 +30,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const submit = async () => {
+    if (busy || googleLoading) return;
     setError('');
     const trimmed = email.trim();
     const eErr = !trimmed ? 'Enter an email' : !/^\S+@\S+\.\S+$/.test(trimmed) ? 'Enter a valid email' : '';
@@ -51,7 +52,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
     setError('');
     setGoogleLoading(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(true);
     } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
@@ -78,7 +79,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
         <button
           type="button"
           onClick={handleGoogle}
-          disabled={googleLoading}
+          disabled={googleLoading || busy}
           className="su-google btn-press"
         >
           <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
@@ -107,6 +108,9 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (emailErr) setEmailErr('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submit();
               }}
               aria-invalid={!!emailErr}
               className="lf-input"

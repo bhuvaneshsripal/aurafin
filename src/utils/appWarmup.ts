@@ -10,7 +10,6 @@ import { fetchLiveQuotes, type LiveQuoteDetail } from './marketPrices';
 import { readSavedStocks, type SavedStock } from './savedStocks';
 import { fetchStockHistory, type Exchange } from './stockDetail';
 import { stockKey } from './watchlistLists';
-import { writeCache } from './fetchCache';
 import { getNetworkQuality } from '../store/networkStore';
 
 // ---- Watchlist helpers (shared with pages/Watchlist.tsx) ----------------------
@@ -90,20 +89,7 @@ export async function warmWatchlistShapes(): Promise<void> {
   }
 }
 
-// ---- Other screens: save their data into the same caches their pages read ------
-async function warmHighVolume(): Promise<void> {
-  if (getNetworkQuality() === 'offline') return;
-  try {
-    const res = await fetch('/api/market/volume', { cache: 'no-store' });
-    const json = await res.json();
-    if (res.ok && Array.isArray(json?.stocks)) writeCache('high-volume-all', json.stocks);
-  } catch {
-    /* keep the previous saved copy */
-  }
-}
-
 export const warmEverything = async (): Promise<void> => {
   await warmWatchlistQuotes();
   await warmWatchlistShapes();
 };
-export { warmHighVolume };

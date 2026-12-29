@@ -40,4 +40,4 @@ is needed.
 
 
 ## Pages open on a share link
-Overview, Wealth (all tabs), Performance, Money, **Essentials, Aura Today, Valuation, stock pages, High volume, Swing scan, Calculators**, All indices. Settings, Import, Watchlist, Feedback, Tutorial and What's new stay closed (they show "not available in view mode"). Essentials needs the owner's age / income / expenses, so the shared copy now includes the financial profile (`financialProfile` in the v2 payload). Old links pick it up once the owner's app is opened and refreshes the copy.
+Overview, Wealth (all tabs), Performance, Money, **Essentials, Aura Today, Valuation, stock pages, Calculators**, All indices. Settings, Import, Watchlist, Feedback, Tutorial and What's new stay closed (they show "not available in view mode"). Essentials needs the owner's age / income / expenses, so the shared copy now includes the financial profile (`financialProfile` in the v2 payload). Old links pick it up once the owner's app is opened and refreshes the copy.

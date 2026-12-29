@@ -1,5 +1,6 @@
 import { removePushSubscription } from '../hooks/usePushSubscription';
 import { create } from 'zustand';
+import { preloadPhoto } from '../utils/preloadPhoto';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -9,6 +10,7 @@ import {
   signOut,
   signInAnonymously,
   sendPasswordResetEmail,
+  deleteUser,
   type User,
 } from 'firebase/auth';
 import { auth, googleProvider, appleProvider, microsoftProvider, yahooProvider } from '../firebase/config';
@@ -111,7 +113,8 @@ interface AuthState {
   verifying: boolean;
   needsOnboarding: boolean;
   init: () => void;
-  loginWithGoogle: () => Promise<void>;
+  /** `allowNewAccount` is true only on the Sign up screen (which is behind the access password). */
+  loginWithGoogle: (allowNewAccount?: boolean) => Promise<void>;
   loginWithProvider: (provider: 'apple' | 'microsoft' | 'yahoo') => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string) => Promise<void>;
@@ -122,6 +125,7 @@ interface AuthState {
 }
 
 const cachedUser = readCachedUser();
+preloadPhoto(cachedUser?.photoURL);
 
 // Guards against re-subscribing onAuthStateChanged multiple times - e.g.
 // React StrictMode's mount/unmount/remount of effects in development, or
@@ -130,6 +134,10 @@ const cachedUser = readCachedUser();
 // Firestore sync effect that depends on `user` (see DataSync in App.tsx)
 // re-ran and re-rendered redundantly.
 let authInitialized = false;
+
+// Set while a "log in only" Google popup is open. Firebase reports the signed-in user before we
+// know whether the account is brand new, so the listener waits for this answer before showing it.
+let loginOnlyCheck: Promise<boolean> | null = null;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   // Hydrate synchronously from the last known session so the very first
@@ -148,6 +156,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       auth,
       async (user) => {
         resolved = true;
+        if (user && loginOnlyCheck && !(await loginOnlyCheck)) return;
         // Another account's (or a previous demo's) copy must never be shown to this sign-in:
         // if one is still on the device, wipe it and start fresh before rendering anything.
         if (user && (await claimDeviceDataFor(user))) {
@@ -156,6 +165,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           return;
         }
         writeCachedUser(user);
+        // Start now: a new sign-up sees onboarding first, so the photo is ready by the dashboard.
+        preloadPhoto(user?.photoURL);
         set({
           user,
           loading: false,
@@ -186,11 +197,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!resolved) set({ loading: false, verifying: false });
     }, fallbackDelay);
   },
-  loginWithGoogle: async () => {
-    const result = await signInWithPopup(auth, googleProvider);
-    if (getAdditionalUserInfo(result)?.isNewUser) {
-      safeSet(onboardingKey(result.user.uid), 'true');
-      set({ needsOnboarding: true });
+  loginWithGoogle: async (allowNewAccount = false) => {
+    let answer: (allowed: boolean) => void = () => {};
+    if (!allowNewAccount) loginOnlyCheck = new Promise<boolean>((resolve) => (answer = resolve));
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const isNew = !!getAdditionalUserInfo(result)?.isNewUser;
+      if (isNew && !allowNewAccount) {
+        answer(false);
+        // Firebase has just created this (empty) account: remove it again.
+        try {
+          await deleteUser(result.user);
+        } catch {
+          await signOut(auth);
+        }
+        throw Object.assign(new Error('No account'), { code: 'aurafin/no-account' });
+      }
+      if (isNew) {
+        safeSet(onboardingKey(result.user.uid), 'true');
+        set({ needsOnboarding: true });
+      }
+      answer(true);
+    } finally {
+      answer(true); // no effect if already answered
+      loginOnlyCheck = null;
     }
   },
   loginWithProvider: async (provider) => {

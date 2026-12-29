@@ -6,6 +6,7 @@ import { Search, Loader2, ChevronDown, X, Star, ArrowUpRight } from 'lucide-reac
 import { Card, CardHeader, PageHeader, Button, Input, CardSkeleton, Badge, RequiredMark, cn } from '../components/ui';
 import ValuationBar from '../components/ValuationBar';
 import ValuationWatchlist, { readWatchlist, writeWatchlist, cleanWatchlist, type WatchItem } from '../components/ValuationWatchlist';
+import EducationNote from '../components/EducationNote';
 import InfoTip from '../components/ui/InfoTip';
 import { searchStockSymbols, type StockSearchResult } from '../utils/marketPrices';
 import { useAuthStore } from '../store/authStore';
@@ -580,6 +581,8 @@ export default function Valuation() {
           </p>
         )}
       </Card>
+
+      <EducationNote className="mb-4" />
 
       {!started && (
         <ValuationWatchlist

@@ -1,8 +1,10 @@
-import { defineConfig, type Plugin, type Connect, type ViteDevServer, type PreviewServer } from 'vite'
+import { defineConfig, loadEnv, type Plugin, type Connect, type ViteDevServer, type PreviewServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
+// @ts-expect-error - plain JS helper shared with api/push/test.js, no .d.ts
+import { checkAccess } from './api/_lib/accessGate.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { searchIndia } from './api/_lib/indiaSearch.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
@@ -27,10 +29,6 @@ import { resolveLogo } from './api/_lib/logo.js'
 import { fetchGlobalIndices } from './api/_lib/globalIndices.js'
 // @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
 import { fetchIndianIndices } from './api/_lib/indianIndices.js'
-// @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
-import { fetchVolumeLeaders, fetchVolumeFor } from './api/_lib/volumeLeaders.js'
-// @ts-expect-error - plain JS helper shared with the api/market/* Vercel functions, no .d.ts
-import { runSwingScan, scanSymbol } from './api/_lib/swingScan.js'
 
 // Local-dev/preview stand-in for the api/market/* serverless functions.
 // A plain URL-rewrite proxy (like /api/mf below) can't work for NSE,
@@ -128,48 +126,6 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
       } catch (err) {
         console.error(`[dev/valuation] ${symbol} failed:`, err instanceof Error ? err.message : err)
         send(502, { error: 'Could not reach the fundamentals source' })
-      }
-      return
-    }
-
-    if (url.pathname === '/api/market/volume' && url.searchParams.get('symbol')) {
-      const stock = await fetchVolumeFor(url.searchParams.get('symbol')).catch(() => null)
-      if (!stock) { send(404, { error: 'No volume data for that stock' }); return }
-      send(200, { stock })
-      return
-    }
-
-    if (url.pathname === '/api/market/swing' && url.searchParams.get('symbol')) {
-      const stock = await scanSymbol(url.searchParams.get('symbol'), url.searchParams.get('name') ?? '').catch(() => null)
-      if (!stock) { send(404, { error: 'Could not scan that stock' }); return }
-      send(200, { stock })
-      return
-    }
-
-    if (url.pathname === '/api/market/volume') {
-      try {
-        const stocks = await fetchVolumeLeaders()
-        if (!stocks) { send(502, { error: 'Could not fetch volume data' }); return }
-        send(200, { stocks, asOf: Date.now() })
-      } catch (err) {
-        console.error('[dev/volume] failed:', err instanceof Error ? err.message : err)
-        send(502, { error: 'Could not reach the volume data source' })
-      }
-      return
-    }
-
-    if (url.pathname === '/api/market/swing') {
-      try {
-        const result = await runSwingScan({
-          index: url.searchParams.get('index') ?? 'NIFTY 200',
-          offset: Number(url.searchParams.get('offset') ?? 0),
-          limit: Number(url.searchParams.get('limit') ?? 60),
-        })
-        if (!result) { send(502, { error: 'Could not build the swing scan' }); return }
-        send(200, { ...result, asOf: Date.now() })
-      } catch (err) {
-        console.error('[dev/swing] failed:', err instanceof Error ? err.message : err)
-        send(502, { error: 'Could not build the swing scan' })
       }
       return
     }
@@ -296,13 +252,34 @@ function marketApiDevMiddleware(): Connect.NextHandleFunction {
   }
 }
 
+// Local stand-in for POST /api/push/test?gate=1 (the access password check).
+function accessGateDevMiddleware(): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    if (req.method !== 'POST' || !req.url?.startsWith('/api/push/test?gate=1')) return next()
+    let raw = ''
+    req.on('data', (c) => { if (raw.length < 1000) raw += c })
+    req.on('end', () => {
+      let password = ''
+      try { password = JSON.parse(raw).password } catch { /* treated as wrong */ }
+      const result = checkAccess(password, req.socket.remoteAddress ?? 'local')
+      res.statusCode = result.status
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(result.body))
+    })
+  }
+}
+
 function marketApiDevPlugin() {
   return {
     name: 'market-api-dev',
     configureServer(server: ViteDevServer) {
+      process.env.ACCESS_PASSWORD_HASH ||= loadEnv(server.config.mode, process.cwd(), 'ACCESS_').ACCESS_PASSWORD_HASH
+      server.middlewares.use(accessGateDevMiddleware())
       server.middlewares.use(marketApiDevMiddleware())
     },
     configurePreviewServer(server: PreviewServer) {
+      process.env.ACCESS_PASSWORD_HASH ||= loadEnv(server.config.mode, process.cwd(), 'ACCESS_').ACCESS_PASSWORD_HASH
+      server.middlewares.use(accessGateDevMiddleware())
       server.middlewares.use(marketApiDevMiddleware())
     },
   }
@@ -412,6 +389,16 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // Google profile photos: show the saved copy at once, refresh it quietly.
+            urlPattern: ({ url }) => url.hostname.endsWith('.googleusercontent.com'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'profile-photos',
+              expiration: { maxEntries: 5, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             // Heavy on-demand chunks left out of the precache above: fetched
             // once when first needed, then served from cache.

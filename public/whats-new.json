@@ -9,16 +9,6 @@
       "description": "Press or slide along any chart to see its values; lift your finger and they hide again. A quick tap shows the value for a moment."
     },
     {
-      "emoji": "📈",
-      "title": "Swing scanner",
-      "description": "Nifty 200 stocks ranked by daily-chart swing setups (breakout, pullback, bounce), with RSI, volume and an entry, stop and target plan for each."
-    },
-    {
-      "emoji": "🔊",
-      "title": "High volume scan",
-      "description": "See which stocks are trading on unusually heavy volume, and sort by volume, price change or volume spike."
-    },
-    {
       "emoji": "⚖️",
       "title": "More accurate valuation (X/2 · X/3)",
       "description": "Lowest P/E and EPS growth are now calculated more carefully, and cyclical or unreliable results are flagged with a \"Things to check\" card."

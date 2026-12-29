@@ -1,4 +1,5 @@
 import { useTopbarMenuFlag } from '../hooks/useTopbarMenuFlag';
+import { useContentZoom } from '../hooks/useContentZoom';
 import { useTopbarZoomLock } from '../hooks/useTopbarZoomLock';
 import RefreshBar from './RefreshBar';
 import { SHORTCUT_HINT } from '../config/shortcuts';
@@ -43,6 +44,7 @@ export default function TopHeader() {
   const location = useLocation();
   // Browser page zoom shouldn't resize the top bar / indices strip.
   useTopbarZoomLock();
+  useContentZoom();
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
