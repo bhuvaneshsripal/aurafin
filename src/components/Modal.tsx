@@ -48,6 +48,8 @@ interface ModalProps {
   dark?: boolean;
   /** Centered dialog only: replaces the usual dim + blur behind the box. */
   backdropClassName?: string;
+  /** Centered dialog only: drawn on the backdrop, outside the box (e.g. a page-style Back button). */
+  backdropContent?: ReactNode;
 }
 
 /** True on phone-width screens; follows rotation/resize. */
@@ -323,6 +325,7 @@ export default function Modal({
   closeOnBackdrop = true,
   dark = false,
   backdropClassName = 'bg-slate-900/60 backdrop-blur-[3px]',
+  backdropContent,
 }: ModalProps) {
   const isMobile = useIsMobile();
   const barsBottom = useBarsBottom(open && fullScreenOnMobile && isMobile);
@@ -414,6 +417,7 @@ export default function Modal({
       style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
       onClick={closeOnBackdrop ? onClose : undefined}
     >
+      {backdropContent}
       <div
         className={`${closing ? 'animate-menu-out' : 'animate-dialog-in'} ${dark ? 'dark ' : ''}bg-surface border border-line shadow-xl w-full ${widthClassName} max-h-[88dvh] max-h-[88vh] flex flex-col`}
         style={{

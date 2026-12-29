@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from './SocialLoginButtons';
+import AuthLoading from './AuthLoading';
 import { friendlyAuthError } from '../utils/authErrors';
 
 interface SignUpScreenProps {
@@ -70,6 +71,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
 
   return (
     <div className="su-screen">
+      {(busy || googleLoading) && <AuthLoading message={googleLoading ? 'Signing you in with Google…' : 'Creating your account…'} />}
       <button type="button" className="su-back" onClick={onBack} aria-label="Back to home">
         <ArrowLeft size={18} /> Back
       </button>

@@ -1,6 +1,6 @@
 import { PAGE_SHORTCUT_BY_PATH } from '../config/shortcuts';
 import ValuationIcon from './icons/ValuationIcon';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -72,8 +72,23 @@ const accountLinks: NavLinkDef[] = [
 const VIEW_ONLY = isViewOnly();
 const navGroups = groups;
 
+/** True when the sidebar shows icons only (collapsed, or a tablet-width screen). Hover tooltips
+ *  are shown only then: next to a visible name they just cover the button below. */
+function useIconRail() {
+  const collapsed = useUiStore((s) => s.sidebarCollapsed);
+  const [tablet, setTablet] = useState(() => window.matchMedia('(max-width: 1023.98px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023.98px)');
+    const on = () => setTablet(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return tablet || collapsed;
+}
+
 function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
   const location = useLocation();
+  const rail = useIconRail();
   return (
     <NavLink
       to={to}
@@ -84,7 +99,7 @@ function NavItem({ to, label, icon: Icon, end }: NavLinkDef) {
         if (location.pathname === to) handleActiveTabTap(e);
       }}
       end={end ?? to === '/'}
-      title={PAGE_SHORTCUT_BY_PATH[to] ? `${label} (${PAGE_SHORTCUT_BY_PATH[to]})` : label}
+      title={!rail ? undefined : PAGE_SHORTCUT_BY_PATH[to] ? `${label} (${PAGE_SHORTCUT_BY_PATH[to]})` : label}
       className={({ isActive }) =>
         `sb-item flex items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium transition-colors duration-150 ${
           isActive
@@ -136,6 +151,7 @@ export default function Sidebar() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const rail = useIconRail();
 
   return (
     <aside
@@ -181,7 +197,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => (VIEW_ONLY ? notifyViewOnly('Feedback') : setFeedbackOpen(true))}
-            title="Feedback"
+            title={rail ? 'Feedback' : undefined}
             className="sb-item flex w-full items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium text-slate-600 hover:bg-surface-hover hover:text-ink transition-colors"
           >
             <MessageSquare size={18} strokeWidth={1.75} className="shrink-0" />
@@ -192,7 +208,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={toggleSidebar}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={!rail ? undefined : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className="sb-item hidden lg:flex w-full items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium text-muted hover:bg-surface-hover hover:text-ink transition-colors"
         >

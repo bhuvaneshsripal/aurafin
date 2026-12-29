@@ -59,6 +59,7 @@ import { useResumeRefresh } from './hooks/useResumeRefresh';
 import { usePageShortcuts } from './hooks/usePageShortcuts';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 import LoadingDots from './components/LoadingDots';
+import AuthLoading from './components/AuthLoading';
 import Sidebar from './components/Sidebar';
 import TopHeader from './components/TopHeader';
 import { useVisualViewportOffset } from './hooks/useVisualViewportOffset';
@@ -483,7 +484,7 @@ function AppReady({ children }: { children: React.ReactNode }) {
     if (!blocked) hideBootShell();
   }, [blocked]);
 
-  if (blocked) return null;
+  if (blocked) return <AuthLoading message="Loading your account…" />;
   return <>{children}</>;
 }
 

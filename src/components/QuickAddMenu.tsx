@@ -17,6 +17,8 @@ import {
   Landmark,
   Camera,
   ChevronDown,
+  ArrowDownRight,
+  Upload,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useAssetsStore } from '../store/assetsStore';
@@ -52,6 +54,16 @@ type QuickAction = 'expense' | 'income' | 'transfer' | 'asset' | 'liability' | '
 /** 'desktop' = the "+ Add" pill with a dropdown (top bar, laptops).
  *  'header'  = the same dropdown behind a round icon-only "+" (top bar, phones).
  *  'fab' / 'center' = the floating round "+" and its fan (no longer used by the bottom bar). */
+/** The phone top bar's menu, top to bottom. No action = the Import page. */
+const HEADER_ITEMS: { action?: Exclude<QuickAction, null>; label: string; icon: typeof Plus; color: string }[] = [
+  { action: 'expense', label: 'Expense', icon: ArrowUpRight, color: 'text-negative' },
+  { action: 'income', label: 'Income', icon: ArrowDownRight, color: 'text-positive' },
+  { action: 'transfer', label: 'Transfer', icon: ArrowLeftRight, color: 'text-ink' },
+  { action: 'asset', label: 'Asset', icon: Coins, color: 'text-blue-700 dark:text-blue-400' },
+  { action: 'liability', label: 'Liability', icon: Landmark, color: 'text-negative' },
+  { label: 'Import statement', icon: Upload, color: 'text-positive' },
+];
+
 export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'desktop' | 'header' | 'fab' | 'center' }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState<QuickAction>(null);
@@ -61,9 +73,8 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
   // so tapping a fan button isn't mistaken for a click outside the menu.
   const fanRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
-  // Vertical centre of the header "+" when the fan opened; the fan's close
-  // button is drawn there, centred on screen, with the actions arcing below.
-  const [anchorY, setAnchorY] = useState(28);
+  // Centre of the header "+" when its menu opened; the close button is drawn there.
+  const [anchor, setAnchor] = useState({ x: 0, y: 28 });
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -173,7 +184,7 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
           onClick={() => {
             if (isHeader && !menuOpen && btnRef.current) {
               const r = btnRef.current.getBoundingClientRect();
-              setAnchorY(r.top + r.height / 2);
+              setAnchor({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
             }
             setMenuOpen((o) => !o);
           }}
@@ -232,46 +243,34 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
 
         {menuOpen && isHeader &&
           createPortal(
-            // Header fan: same round buttons as the bottom-bar fan, but the
-            // close button sits at the top centre and the actions hang below
-            // it in a "U" arc over a dimmed + blurred page.
+            // Phone top bar: the close button sits where the "+" was, with a column of pills
+            // under it, lined up on the right and appearing one after another from the button.
             <div ref={fanRef} className="fixed inset-0 z-[60]">
-              <div className="fan-backdrop absolute inset-0" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-              <div className="absolute left-1/2 h-0 w-0" style={{ top: anchorY }}>
-                {FAN_ITEMS.map(({ action, label, icon: Icon }, i) => {
-                  // Six buttons, 30° apart, symmetric around straight down (165°…15°).
-                  const angle = ((165 - i * 30) * Math.PI) / 180;
-                  const ry = Math.min(FAN_RY_MAX, window.innerHeight * 0.32);
-                  const x = Math.cos(angle) * FAN_RX;
-                  const y = Math.sin(angle) * ry;
-                  return (
-                    <button
-                      key={action}
-                      onClick={() => open(action)}
-                      aria-label={label}
-                      style={
-                        {
-                          '--fx': `${x.toFixed(1)}px`,
-                          '--fy': `${y.toFixed(1)}px`,
-                          transform: 'translate(calc(-50% + var(--fx)), calc(-50% + var(--fy)))',
-                          animationDelay: `${i * 25}ms`,
-                        } as React.CSSProperties
-                      }
-                      className="animate-fan-in keep-round tap-scale absolute left-0 top-0 flex h-[62px] w-[62px] flex-col items-center justify-center gap-0.5 rounded-full border border-line bg-surface text-[10px] font-medium text-ink shadow-lg"
-                    >
-                      <Icon size={18} className="text-muted" />
-                      {label}
-                    </button>
-                  );
-                })}
-                <button
-                  onClick={() => setMenuOpen(false)}
-                  aria-label="Close quick add"
-                  style={{ width: 52, height: 52, marginLeft: -26, marginTop: -26 }}
-                  className="fab-button fab-open tap-scale absolute left-0 top-0 flex items-center justify-center text-white"
-                >
-                  <Plus size={24} className="fab-icon" />
-                </button>
+              <div className="animate-backdrop-in absolute inset-0 bg-slate-900/25" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+              <button
+                onClick={() => setMenuOpen(false)}
+                aria-label="Close quick add"
+                style={{ top: anchor.y - 28, left: anchor.x - 28, width: 56, height: 56 }}
+                className="fab-button fab-open tap-scale absolute flex items-center justify-center text-white"
+              >
+                <Plus size={26} className="fab-icon" />
+              </button>
+              <div className="absolute right-3 flex flex-col items-end gap-2.5" style={{ top: anchor.y + 38 }}>
+                {HEADER_ITEMS.map(({ action, label, icon: Icon, color }, i) => (
+                  <button
+                    key={label}
+                    onClick={() => {
+                      if (action) return open(action);
+                      setMenuOpen(false);
+                      navigate('/import');
+                    }}
+                    style={{ animationDelay: `${i * 30}ms` }}
+                    className="animate-pill-in keep-round tap-scale flex h-12 items-center gap-3 rounded-full border border-line bg-surface pl-4 pr-5 text-[16px] font-medium text-ink shadow-lg whitespace-nowrap"
+                  >
+                    <Icon size={20} className={color} />
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>,
             document.body,

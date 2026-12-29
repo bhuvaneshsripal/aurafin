@@ -2247,3 +2247,14 @@ html[data-hide-bottom-nav] nav[aria-label="Primary"] {
   .sb-fit nav > p { display: none; }
   .sb-fit .sb-item { font-size: 13px; }
 }
+
+/* Phone top bar: equal touch targets (44px, 40px on very narrow phones) with equal space between them. */
+@media (max-width: 767px) {
+  .tb-phone { gap: 0.125rem; margin-right: -0.5rem; }
+  .tb-phone > button, .tb-phone > div > button { width: 2.5rem; height: 2.5rem; flex: none; }
+  .tb-phone > button svg, .tb-phone > div > button svg { width: 1.3125rem; height: 1.3125rem; }
+}
+@media (min-width: 380px) and (max-width: 767px) {
+  .tb-phone { gap: 0.5rem; }
+  .tb-phone > button, .tb-phone > div > button { width: 2.75rem; height: 2.75rem; }
+}

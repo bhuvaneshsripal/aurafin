@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Lock, MailCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, MailCheck } from 'lucide-react';
 import Modal from './Modal';
 import RequestAccessForm from './RequestAccessForm';
 import './accessModal.css';
@@ -77,7 +77,7 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
     onUnlock();
   };
 
-  // "Try demo" (not sign-up) is a full sandal screen with the preview video beside the password box.
+  // "Try demo" (not sign-up) is a full cream screen (like the sign-up page) with the preview video beside the password box.
   const demo = !contactOnly && !requesting;
 
   return (
@@ -85,6 +85,20 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
       open={open}
       onClose={onClose}
       backdropClassName={demo ? 'access-sandal' : undefined}
+      backdropContent={
+        demo ? (
+          <button
+            type="button"
+            className="access-back"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+          >
+            <ArrowLeft size={18} aria-hidden="true" /> Back
+          </button>
+        ) : undefined
+      }
       widthClassName={`max-w-[25rem] ${demo ? 'access-demo' : `access-modal${requesting ? ' access-modal-request' : ''}`}`}
       footer={
         demo ? (

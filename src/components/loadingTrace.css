@@ -1,0 +1,17 @@
+.load-trace { position: relative; }
+.load-trace-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.load-trace-svg rect {
+  x: 0.75px; y: 0.75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px);
+  fill: none; stroke: var(--color-brand-600); stroke-width: 1.5px; stroke-linecap: round;
+}
+.load-trace-svg.is-loading rect { stroke-dasharray: 25 75; animation: load-trace-run 1.4s linear infinite; }
+.load-trace-svg.is-done { animation: load-trace-fade 0.8s ease 2.5s forwards; }
+.load-trace-time {
+  position: absolute; right: 1.25rem; bottom: 0.35rem; pointer-events: none;
+  font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--color-brand-600);
+}
+@keyframes load-trace-run { to { stroke-dashoffset: -100; } }
+@keyframes load-trace-fade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .load-trace-svg.is-loading rect { animation: none; stroke-dasharray: none; }
+}

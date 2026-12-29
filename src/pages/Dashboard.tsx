@@ -41,6 +41,7 @@ import { buildProfileHistory } from '../utils/profileHistory';
 import { useLivePricesStore } from '../store/livePricesStore';
 import { useDayChangeResetWindow } from '../utils/marketHours';
 import NetWorthCard from '../components/NetWorthCard';
+import LoadingTrace from '../components/LoadingTrace';
 import { VIEW_ONLY } from '../utils/viewOnly';
 import { useUiStore } from '../store/uiStore';
 import { useSyncStatusStore } from '../store/syncStatusStore';
@@ -585,6 +586,7 @@ export default function Dashboard() {
           {/* One plain Net worth card. Phones: stacked. Laptop: wide, with Invested / Profit & loss / XIRR across the right. */}
           {[false, true].map((wide) => (
             <div key={String(wide)} className={wide ? 'hidden lg:block' : 'lg:hidden'}>
+              <LoadingTrace loading={!ready}>
               <NetWorthCard
               loading={!ready}
               netWorth={money(hasWealth ? netWorthShown : 0)}
@@ -615,6 +617,7 @@ export default function Dashboard() {
               includeSold={includeSold}
               onToggleSold={hasWealth ? () => setIncludeSold((v) => !v) : undefined}
             />
+              </LoadingTrace>
             </div>
           ))}
         </div>

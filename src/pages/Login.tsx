@@ -12,6 +12,7 @@ import InstallPromptModal from '../components/InstallPromptModal';
 import AccessPasswordModal from '../components/AccessPasswordModal';
 import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import AuthLoading from '../components/AuthLoading';
 
 function FieldError({ message }: { message: string }) {
   return (
@@ -204,6 +205,14 @@ export default function Login() {
 
   // Phone Back on the sign-up page returns to the main page instead of leaving the site.
   useModalBackClose(fullSignup, () => setFullSignup(false));
+
+  const loadingText = demoLoading
+    ? 'Opening the demo…'
+    : googleLoading
+      ? 'Signing you in with Google…'
+      : busy
+        ? mode === 'login' ? 'Logging you in…' : 'Creating your account…'
+        : '';
 
   const authForm = (
     <div className="login-modal-body login-inline">
@@ -439,6 +448,7 @@ export default function Login() {
 
       <InstallBanner hidden={loginOpen || gateOpen || menuOpen} />
       <InstallPromptModal />
+      {loadingText && <AuthLoading message={loadingText} />}
 
       <Modal open={loginOpen} onClose={() => setLoginOpen(false)} title="Welcome back">
         {authForm}
