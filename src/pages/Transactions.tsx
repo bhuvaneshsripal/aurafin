@@ -8,7 +8,7 @@ import BudgetTab from './money/BudgetTab';
 import AccountsTab from './money/AccountsTab';
 import InsightsTab from './money/InsightsTab';
 import { useUrlTab } from '../hooks/useUrlTab';
-import { useSwipeTabs } from '../hooks/useSwipeTabs';
+import SwipePager from '../components/SwipePager';
 import { Button, IconButton, PageHeader, Tabs } from '../components/ui';
 
 const TABS = [
@@ -46,12 +46,6 @@ export default function Money() {
     'transactions'
   );
   const [accountsModalOpen, setAccountsModalOpen] = useState(false);
-  const { slideCls } = useSwipeTabs<TabKey>(
-    ['transactions', 'budget', 'accounts', 'insights'],
-    tab,
-    setTab,
-    { enabled: () => !accountsModalOpen }
-  );
   const navigate = useNavigate();
 
   const active = TABS.find((t) => t.key === tab)!;
@@ -84,12 +78,20 @@ export default function Money() {
         items={TABS.map((t) => ({ key: t.key, label: t.label }))}
       />
 
-      <div key={tab} className={slideCls}>
-        {tab === 'transactions' && <TransactionsTab />}
-        {tab === 'budget' && <BudgetTab />}
-        {tab === 'accounts' && <AccountsTab open={accountsModalOpen} onOpenChange={setAccountsModalOpen} />}
-        {tab === 'insights' && <InsightsTab />}
-      </div>
+      <SwipePager<TabKey>
+        order={['transactions', 'budget', 'accounts', 'insights']}
+        value={tab}
+        onChange={setTab}
+        enabled={() => !accountsModalOpen}
+        render={(t) => (
+          <>
+            {t === 'transactions' && <TransactionsTab />}
+            {t === 'budget' && <BudgetTab />}
+            {t === 'accounts' && <AccountsTab open={accountsModalOpen} onOpenChange={setAccountsModalOpen} />}
+            {t === 'insights' && <InsightsTab />}
+          </>
+        )}
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useExitPresence } from '../hooks/useExitPresence';
 import { useUpdateStore } from '../store/updateStore';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 import { toast } from '../store/toastStore';
-import { fetchDeployedBuildId, startUpdateChecks } from '../utils/updateChecks';
+import { confirmWaitingUpdate, fetchDeployedBuildId, startUpdateChecks } from '../utils/updateChecks';
 import { hardRefresh } from '../utils/hardRefresh';
 
 const DISMISSED_KEY = 'aurafin-dismissed-update';
@@ -69,14 +69,16 @@ export default function UpdateBanner() {
     []
   );
 
-  // The service worker can report an update before the version ping does: look up the id.
+  // The service worker can report an update before the version ping does: check it is a real one.
   useEffect(() => {
     if (!needRefresh || idReady) return;
     let cancelled = false;
-    void fetchDeployedBuildId().then((id) => {
-      if (cancelled) return;
-      if (id) setDeployedId(id);
+    void confirmWaitingUpdate().then(async (real) => {
+      const id = real ? await fetchDeployedBuildId() : null;
+      if (cancelled || !id) return;
+      setDeployedId(id);
       setIdReady(true);
+      setStale(true);
     });
     return () => {
       cancelled = true;
@@ -85,7 +87,7 @@ export default function UpdateBanner() {
 
   // Dismissing the banner doesn't clear the red dots: the update is still pending.
   const setUpdateAvailable = useUpdateStore((s) => s.setUpdateAvailable);
-  const pending = needRefresh || stale;
+  const pending = stale;
   const updateKey = deployedId ?? 'unknown';
   const show = pending && idReady && updateKey !== dismissedId;
   useEffect(() => {
@@ -118,7 +120,9 @@ export default function UpdateBanner() {
       root.style.removeProperty('--update-h');
       return;
     }
-    const measure = () => root.style.setProperty('--update-h', `${el.offsetHeight}px`);
+    // On laptops it is a bottom-right card, so nothing needs to move down.
+    const laptop = window.matchMedia('(min-width: 1024px)');
+    const measure = () => root.style.setProperty('--update-h', laptop.matches ? '0px' : `${el.offsetHeight}px`);
     measure();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(el);
@@ -150,14 +154,14 @@ export default function UpdateBanner() {
     <div
       ref={wrapRef}
       id="app-update-banner"
-      className="max-md:fixed max-md:left-0 max-md:right-0 max-md:top-0 md:sticky md:top-0 z-[35] bg-page px-3 sm:px-6 md:px-8 pt-[calc(env(safe-area-inset-top)_+_8px)] md:pt-3 pb-2"
+      className="max-md:fixed max-md:left-0 max-md:right-0 max-md:top-0 md:sticky md:top-0 z-[35] bg-page px-3 sm:px-6 md:px-8 pt-[calc(env(safe-area-inset-top)_+_8px)] md:pt-3 pb-2 lg:fixed lg:top-auto lg:left-auto lg:right-6 lg:bottom-6 lg:w-[360px] lg:bg-transparent lg:p-0"
     >
       <div
         role="status"
         aria-live="polite"
         {...swipe.bind}
         style={swipe.style}
-        className={`select-none ${swipe.flung ? '' : closing ? 'animate-menu-out' : 'animate-dialog-in'} relative mx-auto w-full max-w-[600px] overflow-hidden flex items-center gap-3 sm:gap-4 rounded-[20px] bg-white dark:bg-[#0a0a0a] border border-[#e4ebe8] dark:border-white/10 pl-5 pr-3 py-3 shadow-[0_6px_22px_-8px_rgba(15,40,30,0.16)]`}
+        className={`select-none ${swipe.flung ? '' : closing ? 'animate-menu-out' : 'animate-dialog-in'} relative mx-auto w-full max-w-[600px] overflow-hidden flex items-center gap-3 sm:gap-4 rounded-[20px] bg-white dark:bg-[#0a0a0a] border border-[#e4ebe8] dark:border-white/10 pl-5 pr-3 py-3 shadow-[0_6px_22px_-8px_rgba(15,40,30,0.16)] lg:flex-wrap lg:p-4 lg:pl-5 lg:shadow-[0_14px_40px_-10px_rgba(15,40,30,0.3)]`}
       >
         {/* Green accent bar on the left edge */}
         <span className="absolute inset-y-0 left-0 w-[5px] bg-[#0a9a4b]" aria-hidden />
@@ -173,7 +177,7 @@ export default function UpdateBanner() {
             A new version is ready.
           </p>
         </div>
-        <div className="shrink-0 flex items-center gap-2">
+        <div className="shrink-0 flex items-center gap-2 lg:w-full lg:justify-end">
           <button
             type="button"
             onClick={updateNow}

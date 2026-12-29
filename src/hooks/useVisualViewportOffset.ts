@@ -11,7 +11,9 @@ export function useVisualViewportOffset() {
       root.style.setProperty('--vv-top', `${vv.offsetTop}px`);
       // Only the vertical pan is followed: the bar spans the page's full width and
       // starts after the sidebar, so shifting it sideways leaves a gap beside it.
-      if (vv.offsetTop > 0) root.setAttribute('data-vv-pan', '');
+      // Only for the keyboard. While zoomed in, the bar stays at its own place on the page (like the
+      // side navigation) instead of following the zoomed view.
+      if (vv.offsetTop > 0 && vv.scale <= 1.01) root.setAttribute('data-vv-pan', '');
       else root.removeAttribute('data-vv-pan');
     };
     // Never let the page drift sideways when an input is focused / the

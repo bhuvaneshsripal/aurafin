@@ -28,7 +28,7 @@ const isIos = () =>
  * and never again after the person installs or taps the close button.
  * Captures `beforeinstallprompt` itself because the app-wide listener only mounts after login.
  */
-export default function InstallBanner() {
+export default function InstallBanner({ hidden = false }: { hidden?: boolean }) {
   const installed = useInstallPromptStore((s) => s.installed);
   const setDeferredPrompt = useInstallPromptStore((s) => s.setDeferredPrompt);
   const setInstalled = useInstallPromptStore((s) => s.setInstalled);
@@ -58,7 +58,7 @@ export default function InstallBanner() {
     };
   }, [installed, setDeferredPrompt, setInstalled]);
 
-  if (!visible || installed) return null;
+  if (!visible || installed || hidden) return null;
 
   const close = () => {
     markSeen();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from './SocialLoginButtons';
@@ -28,6 +28,11 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
   const [passErr, setPassErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  // Start at the top, even if Get Started was tapped far down the main page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const submit = async () => {
     if (busy || googleLoading) return;
@@ -153,7 +158,7 @@ export default function SignUpScreen({ onBack, onLogin }: SignUpScreenProps) {
 
           {error && <p className="su-error" role="alert">{error}</p>}
 
-          <button type="button" onClick={submit} disabled={busy} className="su-submit btn-press">
+          <button type="button" onClick={submit} disabled={busy || googleLoading} className="su-submit btn-press">
             {busy ? 'Creating account…' : 'Sign Up'}
           </button>
         </div>

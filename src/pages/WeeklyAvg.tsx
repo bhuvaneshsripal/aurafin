@@ -232,14 +232,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
       {tabNav}
 
       {/* ---------- hero ---------- */}
-      <div
-        className={`relative overflow-hidden rounded-3xl border p-5 sm:p-6 ${
-          isUp
-            ? 'border-emerald-200/70 dark:border-emerald-900/50 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 dark:from-emerald-950/40 dark:via-transparent dark:to-transparent'
-            : 'border-red-200/70 dark:border-red-900/50 bg-gradient-to-br from-red-50 via-white to-red-50/40 dark:from-red-950/40 dark:via-transparent dark:to-transparent'
-        }`}
-      >
-        <div className={`pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full blur-3xl opacity-40 ${isUp ? 'bg-emerald-300' : 'bg-red-300'}`} />
+      <div className="relative overflow-hidden rounded-[20px] border border-line bg-surface p-5 sm:p-6">
         <div className="relative flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted">

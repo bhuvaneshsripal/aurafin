@@ -1,15 +1,14 @@
 // Owner approval for the "Send digest now" button (Settings > Notifications).
 //
-// The first time someone presses it, the owner gets an email with a link to Accept or Reject them.
-// Once accepted, the button works for that person every time. The automatic Saturday digest does
-// not use this at all.
+// Every press needs its own approval: the owner gets an email with a link to Accept or Reject, and
+// one Accept sends one digest. This applies to everyone, the owner's own account included. The
+// automatic Saturday digest (the on/off switch) does not use this at all.
 //
 // Served through api/push/test.js (Vercel's free plan allows only 12 serverless functions):
 //   GET/POST /api/push/test?digestapprove=<uid>.<secret>
 //
 // State is kept in digestApprovals/{uid}: only the server (Admin SDK) can read or write it.
 // Approval emails go to ACCESS_REQUEST_TO, or aurafinsupport@gmail.com if that is not set.
-// To take someone's access away, delete their document in the Firebase console.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
 import { initFirebaseAdmin } from './pushEnv.js';
@@ -17,7 +16,7 @@ import { runWeeklyDigest } from './digest.js';
 import { sendMail } from './mail.js';
 
 const COLLECTION = 'digestApprovals';
-/** A new approval email for the same person goes out at most once in this time. */
+/** While a request is unanswered (or was rejected), no new approval email goes out for this long. */
 const ASK_AGAIN_MS = 24 * 60 * 60_000;
 
 const ownerEmail = () => String(process.env.ACCESS_REQUEST_TO ?? '').trim() || 'aurafinsupport@gmail.com';
@@ -25,28 +24,25 @@ const hashOf = (v) => createHash('sha256').update(v).digest('hex');
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
- * Says whether this signed-in person may send the digest now. If not, emails the owner a request.
- * Returns { allowed: true } or { allowed: false, message }.
+ * Asks the owner to approve one "Send digest now" press. Never sends the digest itself.
+ * Returns the message to show the person.
  */
-export async function checkDigestApproval(db, user, origin) {
+export async function requestDigestApproval(db, user, origin) {
   const email = String(user.email ?? '').toLowerCase();
-  if (!email) return { allowed: false, message: 'This account has no email address.' };
-  // The owner never has to approve themselves.
-  if (user.emailVerified && email === ownerEmail().toLowerCase()) return { allowed: true };
+  if (!email) return 'This account has no email address.';
 
   const ref = db.collection(COLLECTION).doc(user.uid);
-  const data = (await ref.get()).data();
-  const same = data?.email === email;
-  if (same && data.status === 'approved') return { allowed: true };
-  if (same && Date.now() - data.requestedAt < ASK_AGAIN_MS) {
-    return {
-      allowed: false,
-      message: data.status === 'rejected' ? 'Your request was not approved.' : 'Your request is waiting for approval.',
-    };
-  }
-
   const secret = randomBytes(24).toString('base64url');
-  await ref.set({ email, status: 'pending', hash: hashOf(secret), requestedAt: Date.now() });
+  const blocked = await db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data();
+    const recent = data?.email === email && Date.now() - data.requestedAt < ASK_AGAIN_MS;
+    if (recent && data.status === 'pending') return 'Your request is waiting for approval.';
+    if (recent && data.status === 'rejected') return 'Your request was not approved.';
+    tx.set(ref, { email, status: 'pending', hash: hashOf(secret), requestedAt: Date.now() });
+    return null;
+  });
+  if (blocked) return blocked;
+
   const link = `${origin}/api/push/test?digestapprove=${encodeURIComponent(`${user.uid}.${secret}`)}`;
   try {
     await sendMail({
@@ -63,7 +59,7 @@ export async function checkDigestApproval(db, user, origin) {
     await ref.delete().catch(() => {});
     throw err;
   }
-  return { allowed: false, message: 'Request sent. You can use this button once it is approved.' };
+  return 'Request sent. Your digest will be emailed once it is approved.';
 }
 
 function page(res, status, title, body) {
@@ -92,6 +88,10 @@ export async function digestApprovalPage(req, res) {
     }
     const who = `<b>${escHtml(data.email)}</b>`;
 
+    const answered = () =>
+      page(res, 200, 'Already answered', `<p>This request from ${who} has been answered. A new press of the button sends a new request.</p>`);
+    if (data.status !== 'pending') return answered();
+
     if (req.method !== 'POST') {
       const btn = (value, label, style) =>
         `<button name="decision" value="${value}" style="font-size:15px;padding:12px 22px;border-radius:6px;margin-right:10px;cursor:pointer;${style}">${label}</button>`;
@@ -99,23 +99,27 @@ export async function digestApprovalPage(req, res) {
         res,
         200,
         'Digest request',
-        `<p>${who} wants to use "Send digest now".</p><p>Current status: ${escHtml(data.status)}</p><form method="post">${btn('approved', 'Accept', 'background:#247a4d;color:#fff;border:0')}${btn('rejected', 'Reject', 'background:#fff;border:1px solid #ccc')}</form>`
+        `<p>${who} wants to use "Send digest now". Accept sends one digest.</p><form method="post">${btn('approved', 'Accept', 'background:#247a4d;color:#fff;border:0')}${btn('rejected', 'Reject', 'background:#fff;border:1px solid #ccc')}</form>`
       );
     }
 
     const body = typeof req.body === 'string' ? Object.fromEntries(new URLSearchParams(req.body)) : req.body ?? {};
     const status = body.decision === 'approved' ? 'approved' : 'rejected';
-    const first = status === 'approved' && data.status !== 'approved';
-    await ref.set({ status, decidedAt: Date.now() }, { merge: true });
-    if (status === 'rejected') return page(res, 200, 'Rejected', `<p>${who} cannot use the button.</p>`);
+    // Use up the request first, so pressing Accept twice can never send two emails.
+    const claimed = await db.runTransaction(async (tx) => {
+      const now = (await tx.get(ref)).data();
+      if (now?.status !== 'pending' || now.hash !== data.hash) return false;
+      tx.set(ref, { status, decidedAt: Date.now() }, { merge: true });
+      return true;
+    });
+    if (!claimed) return answered();
+    if (status === 'rejected') return page(res, 200, 'Rejected', `<p>The digest was not sent to ${who}.</p>`);
 
-    // Send the digest they asked for straight away.
-    let note = 'They can now use the button every time.';
-    if (first) {
-      const out = await runWeeklyDigest(db, { onlyUid: uid, test: true }).catch(() => null);
-      note += out?.sent ? ' Their digest has been emailed to them.' : ' Their digest could not be sent now, so they can press the button again.';
-    }
-    return page(res, 200, 'Accepted', `<p>${who}: ${note}</p>`);
+    const out = await runWeeklyDigest(db, { onlyUid: uid, test: true }).catch(() => null);
+    if (out?.sent) return page(res, 200, 'Accepted', `<p>One digest has been emailed to ${who}.</p>`);
+    // Nothing went out: reopen the request so this link can be tried again.
+    await ref.set({ status: 'pending' }, { merge: true });
+    return page(res, 200, 'Not sent', `<p>The digest could not be sent to ${who}. Open the link again to retry.</p>`);
   } catch (err) {
     console.error('digest approval failed', String(err?.message ?? err).slice(0, 200));
     return page(res, 500, 'Something went wrong', '<p>Please open the link again.</p>');

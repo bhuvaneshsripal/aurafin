@@ -1,6 +1,6 @@
 import { Info } from 'lucide-react';
 
-/** The one-line "education only" note shown across the site. */
+/** The one-line "education only" note, shown on the Valuation page only. */
 export default function EducationNote({ className = '' }: { className?: string }) {
   return (
     <p className={`flex items-center justify-center gap-1.5 text-center text-xs text-muted ${className}`}>

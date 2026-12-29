@@ -1,5 +1,5 @@
-/** Asks the server to email the signed-in person their weekly digest right now (Settings > Notifications).
- *  The first use needs the owner's approval. */
+/** Asks for one digest to be emailed now (Settings > Notifications).
+ *  Every press needs the owner's approval. */
 export async function sendTestDigest(): Promise<{ ok: boolean; message: string }> {
   try {
     const { auth } = await import('../firebase/config');

@@ -70,7 +70,7 @@ export default function HeaderPills({ pills }: { pills: HeaderPill[]; singleLine
     <span
       ref={boxRef}
       style={fit ? { fontSize: fit.size } : undefined}
-      className={`mt-1.5 flex w-full flex-nowrap items-center gap-[0.4em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:gap-2 sm:overflow-visible ${
+      className={`mt-1.5 flex w-full flex-wrap items-center gap-[0.4em] sm:gap-2 ${
         fit?.fill ? 'justify-between' : ''
       } sm:justify-start`}
     >

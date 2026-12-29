@@ -1,7 +1,6 @@
 import { exportSheet } from '../utils/exportSheet';
 import { nextSort } from '../utils/sortCycle';
 import { Fragment, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type Dispatch, type SetStateAction } from 'react';
-import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { setReordering } from '../hooks/useCardReorder';
 import { dropRow, followPointer, restingTop, slideRows } from '../utils/rowDrag';
 import { createPortal } from 'react-dom';
@@ -89,6 +88,7 @@ import SuggestInput from '../components/SuggestInput';
 import MarketCapCard from '../components/MarketCapCard';
 import PortfolioScoreCard from '../components/PortfolioScoreCard';
 import HeaderPills from '../components/HeaderPills';
+import SwipePager from '../components/SwipePager';
 import { computeIpo } from '../utils/ipo';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 import { motion } from 'framer-motion';
@@ -371,20 +371,6 @@ export default function Wealth() {
   // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
   // page slides in from the side it lives on (same feel as the Watchlist tabs).
   const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
-  const swipeRootRef = useRef<HTMLDivElement>(null);
-  const tabSlide = useRef<{ tab: Tab; idx: number; dir: 'next' | 'prev'; animate: boolean }>({
-    tab,
-    idx: WEALTH_TAB_ORDER.indexOf(tab),
-    dir: 'next',
-    animate: false,
-  });
-  if (tabSlide.current.tab !== tab) {
-    const idx = WEALTH_TAB_ORDER.indexOf(tab);
-    tabSlide.current = { tab, idx, dir: idx >= tabSlide.current.idx ? 'next' : 'prev', animate: true };
-  }
-  const tabSlideCls = tabSlide.current.animate ? (tabSlide.current.dir === 'next' ? 'animate-tab-slide-next' : 'animate-tab-slide-prev') : '';
-  const swipeLive = useRef({ tab, blocked: false });
-
   const addFlow: EntryType | null =
     !isViewOnly() && searchParams.get('add') === '1'
       ? searchParams.get('entry') === 'liability'
@@ -445,19 +431,9 @@ export default function Wealth() {
     openAdd('asset');
   };
 
-  swipeLive.current = { tab, blocked: addFlow !== null };
-  useHorizontalSwipe(swipeRootRef, {
-    enabled: () => !swipeLive.current.blocked,
-    onSwipe: (dir) => {
-      const i = WEALTH_TAB_ORDER.indexOf(swipeLive.current.tab);
-      const next = WEALTH_TAB_ORDER[i + (dir === 'next' ? 1 : -1)];
-      if (next) setTab(next);
-    },
-  });
-
   if (addFlow) {
     return (
-      <div ref={swipeRootRef}>
+      <div>
       <AddWealthPage
         initialEntryType={addFlow}
         initialCategoryKey={startCategoryKey}
@@ -468,32 +444,38 @@ export default function Wealth() {
   }
 
   return (
-    <div ref={swipeRootRef} className="min-h-[calc(100dvh-15rem)]">
-    <div key={tab} className={`space-y-4 ${tabSlideCls}`}>
-      {(tab === 'assets' || openedFromPerforms) && (
+    <SwipePager<Tab>
+      order={WEALTH_TAB_ORDER}
+      value={tab}
+      onChange={setTab}
+      className="space-y-4"
+      render={(t) => (
+        <>
+      {(t === 'assets' || openedFromPerforms) && (
         <AssetsTab
-          tab={tab}
+          tab={t}
           setTab={setTab}
           onAdd={handleAddAsset}
           onHoldingClosed={openedFromPerforms ? () => setPerfDismissedKey(location.key) : undefined}
         />
       )}
-      {tab === 'liabilities' && (
-        <LiabilitiesTab tab={tab} setTab={setTab} onAdd={() => openAdd('liability')} />
+      {t === 'liabilities' && (
+        <LiabilitiesTab tab={t} setTab={setTab} onAdd={() => openAdd('liability')} />
       )}
-      {tab === 'performs' && !openedFromPerforms && <PerformsTab tab={tab} setTab={setTab} />}
-      {tab === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={tab} setTab={setTab} />} />}
-      {tab === 'trades' && (
+      {t === 'performs' && !openedFromPerforms && <PerformsTab tab={t} setTab={setTab} />}
+      {t === 'weekly' && <WeeklyAvg tabNav={<TabNav tab={t} setTab={setTab} />} />}
+      {t === 'trades' && (
         <Suspense fallback={<PageSkeleton />}>
-          <Trades tabNav={<TabNav tab={tab} setTab={setTab} />} />
+          <Trades tabNav={<TabNav tab={t} setTab={setTab} />} />
         </Suspense>
       )}
-      {tab === 'networth' && <NetWorthTab tab={tab} setTab={setTab} />}
-      {tab === 'allocation' && <AllocationTab tab={tab} setTab={setTab} />}
-      {tab === 'analytics' && <AnalyticsTab tab={tab} setTab={setTab} />}
-      {tab === 'ipo' && <IpoTabPage tab={tab} setTab={setTab} />}
-    </div>
-    </div>
+      {t === 'networth' && <NetWorthTab tab={t} setTab={setTab} />}
+      {t === 'allocation' && <AllocationTab tab={t} setTab={setTab} />}
+      {t === 'analytics' && <AnalyticsTab tab={t} setTab={setTab} />}
+      {t === 'ipo' && <IpoTabPage tab={t} setTab={setTab} />}
+        </>
+      )}
+    />
   );
 }
 
@@ -11251,8 +11233,7 @@ function PerformsTab({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
             ]}
           />
         }
-        actions={<UpdatedStamp />}
-        actionsInline
+        titleAccessory={<UpdatedStamp />}
       />
       <TabNav tab={tab} setTab={setTab} />
       {baseRows.length === 0 ? (

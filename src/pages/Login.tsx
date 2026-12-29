@@ -4,11 +4,13 @@ import { useUiStore } from '../store/uiStore';
 import { useAuthStore } from '../store/authStore';
 import SocialLoginButtons from '../components/SocialLoginButtons';
 import { friendlyAuthError } from '../utils/authErrors';
+import Modal from '../components/Modal';
 import LoginLanding from '../components/LoginLanding';
 import SignUpScreen from '../components/SignUpScreen';
 import InstallBanner from '../components/InstallBanner';
 import InstallPromptModal from '../components/InstallPromptModal';
 import AccessPasswordModal from '../components/AccessPasswordModal';
+import { useModalBackClose } from '../hooks/useModalBackClose';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 function FieldError({ message }: { message: string }) {
@@ -58,6 +60,7 @@ export default function Login() {
   };
   const [googleLoading, setGoogleLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [resetting, setResetting] = useState(false);
   // Access-password gate: whatever the visitor tried to do (log in, sign up,
@@ -184,7 +187,11 @@ export default function Login() {
   // Login opens straight away (no access password). Create-new asks for the
   // access password, or lets the visitor request it (it is sent by email).
   const openAuth = (m: 'login' | 'register') => {
+    // Only one thing on screen at a time: shut the menu and login box before opening the next step.
+    setMenuOpen(false);
+    setMenuClosing(false);
     if (m === 'register') {
+      setLoginOpen(false);
       requireAccess(() => {
         setError('');
         setFullSignup(true);
@@ -192,16 +199,49 @@ export default function Login() {
       return;
     }
     switchMode('login');
-    // The form is on the page itself: bring it into view and put the cursor in it.
-    // Deferred so it also works when coming back from the sign-up screen.
-    window.setTimeout(() => {
-      document.getElementById('signin')?.scrollIntoView({ block: 'center' });
-      document.getElementById('login-email')?.focus({ preventScroll: true });
-    }, 0);
+    setLoginOpen(true);
   };
+
+  // Phone Back on the sign-up page returns to the main page instead of leaving the site.
+  useModalBackClose(fullSignup, () => setFullSignup(false));
 
   const authForm = (
     <div className="login-modal-body login-inline">
+      <button
+        type="button"
+        onClick={handleGoogleLogin}
+        disabled={googleLoading || busy}
+        className="btn-press login-btn login-btn-google flex items-center justify-center gap-[0.6em] font-medium text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <svg className="login-icon" viewBox="0 0 18 18" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"
+          />
+          <path
+            fill="#34A853"
+            d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A9.001 9.001 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"
+          />
+          <path
+            fill="#EA4335"
+            d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"
+          />
+        </svg>
+        {googleLoading ? 'Connecting…' : 'Continue with Google'}
+      </button>
+
+      <SocialLoginButtons onError={setError} disabled={googleLoading} />
+
+      <div className="login-divider flex items-center gap-3">
+        <div className="h-px bg-line flex-1" />
+        <span className="text-ink-2">or use email</span>
+        <div className="h-px bg-line flex-1" />
+      </div>
+
       <div className="login-fields">
         <div className={`lf${emailErr ? ' lf-err' : ''}`}>
           <input
@@ -220,7 +260,8 @@ export default function Login() {
             aria-invalid={!!emailErr}
             className="lf-input"
           />
-          <label htmlFor="login-email" className="lf-label">Email</label>
+          <label htmlFor="login-email" className="lf-label">Email<span className="lf-star" aria-hidden="true">*</span></label>
+          <span className="lf-req" aria-hidden="true">*</span>
           {emailErr && <FieldError message={emailErr} />}
         </div>
         <div className={`lf${passErr ? ' lf-err' : ''}`}>
@@ -240,7 +281,8 @@ export default function Login() {
             aria-invalid={!!passErr}
             className="lf-input has-eye"
           />
-          <label htmlFor="login-password" className="lf-label">Password</label>
+          <label htmlFor="login-password" className="lf-label">Password<span className="lf-star" aria-hidden="true">*</span></label>
+          <span className="lf-req" aria-hidden="true">*</span>
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
@@ -284,41 +326,6 @@ export default function Login() {
           {busy ? (mode === 'login' ? 'Logging in…' : 'Creating account…') : mode === 'login' ? 'Log In' : 'Sign Up'}
         </button>
       </div>
-
-      <div className="login-divider flex items-center gap-3">
-        <div className="h-px bg-line flex-1" />
-        <span className="text-ink-2">or</span>
-        <div className="h-px bg-line flex-1" />
-      </div>
-
-      <button
-        type="button"
-        onClick={handleGoogleLogin}
-        disabled={googleLoading || busy}
-        className="btn-press login-btn login-btn-google flex items-center justify-center gap-[0.6em] font-medium text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <svg className="login-icon" viewBox="0 0 18 18" aria-hidden="true">
-          <path
-            fill="#4285F4"
-            d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"
-          />
-          <path
-            fill="#34A853"
-            d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A9.001 9.001 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"
-          />
-          <path
-            fill="#EA4335"
-            d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.167 6.656 3.58 9 3.58z"
-          />
-        </svg>
-        {googleLoading ? 'Connecting…' : 'Continue with Google'}
-      </button>
-
-      <SocialLoginButtons onError={setError} disabled={googleLoading} />
 
       <p className="login-switch text-ink-2 text-center">
         {mode === 'login' ? "No account yet? " : 'Already have an account? '}
@@ -427,12 +434,15 @@ export default function Login() {
           onDemo={() => requireAccess(tryDemo)}
           demoLoading={demoLoading}
           demoError={demoError}
-          authForm={authForm}
         />
       </main>
 
-      <InstallBanner />
+      <InstallBanner hidden={loginOpen || gateOpen || menuOpen} />
       <InstallPromptModal />
+
+      <Modal open={loginOpen} onClose={() => setLoginOpen(false)} title="Welcome back">
+        {authForm}
+      </Modal>
 
       <AccessPasswordModal open={gateOpen} onClose={closeGate} onUnlock={handleUnlock} contactOnly={gateContactOnly} />
 

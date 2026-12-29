@@ -140,10 +140,10 @@ export default function Sidebar() {
   return (
     <aside
       style={{ width: 'var(--sb-w)' }}
-      className="hidden md:flex md:sticky top-0 left-0 flex-col shrink-0 h-dvh border-r border-line bg-surface px-3 py-4 transition-[width] duration-200"
+      className="sb-fit hidden md:flex md:sticky top-0 left-0 flex-col shrink-0 h-dvh border-r border-line bg-surface px-3 py-2 transition-[width] duration-200"
     >
       {/* Brand */}
-      <div className="sb-brand min-h-9 mb-4 px-1 flex items-center justify-between gap-2">
+      <div className="sb-brand min-h-9 mb-2 px-1 flex items-center justify-between gap-2">
         <span className="flex items-center gap-2.5 min-w-0">
           <AppLogo className="w-7 h-7 rounded-full" />
           <span className="sb-label font-brand text-[17px] text-ink truncate">
@@ -155,15 +155,15 @@ export default function Sidebar() {
       </div>
 
       {/* Profile / account selector */}
-      <div className="mb-5">{hasProfiles ? <ProfileSwitcher /> : <AccountChip />}</div>
+      <div className="mb-2">{hasProfiles ? <ProfileSwitcher /> : <AccountChip />}</div>
 
       {/* Navigation */}
-      <div className="flex-1 overflow-y-auto slim-scroll -mx-1 px-1 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar -mx-1 px-1 space-y-1.5">
         {navGroups.map((g) => (
           <nav key={g.label} aria-label={g.label}>
-            <p className="sb-label px-2.5 mb-1 text-xs font-medium text-faint">{g.label}</p>
-            <div className="sb-rail-only h-px bg-line-soft mx-2 mb-2" />
-            <div className="flex flex-col gap-0.5">
+            <p className="sb-label px-2.5 text-xs font-medium text-faint">{g.label}</p>
+            <div className="sb-rail-only h-px bg-line-soft mx-2 mb-1" />
+            <div className="flex flex-col">
               {g.links.map((link) => (
                 <NavItem key={link.to} {...link} />
               ))}
@@ -173,8 +173,8 @@ export default function Sidebar() {
       </div>
 
       {/* Account */}
-      <div className="pt-3 mt-3 border-t border-line-soft">
-        <nav aria-label="Account" className="flex flex-col gap-0.5">
+      <div className="shrink-0 pt-1 mt-1 border-t border-line-soft">
+        <nav aria-label="Account" className="flex flex-col">
           {accountLinks.map((link) => (
             <NavItem key={link.to} {...link} />
           ))}
@@ -194,7 +194,7 @@ export default function Sidebar() {
           onClick={toggleSidebar}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="sb-item hidden lg:flex mt-1 w-full items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium text-muted hover:bg-surface-hover hover:text-ink transition-colors"
+          className="sb-item hidden lg:flex w-full items-center gap-2.5 h-9 px-2.5 rounded-lg text-[14px] font-medium text-muted hover:bg-surface-hover hover:text-ink transition-colors"
         >
           {collapsed ? <PanelLeftOpen size={18} strokeWidth={1.75} /> : <PanelLeftClose size={18} strokeWidth={1.75} />}
           <span className="sb-label">Collapse</span>

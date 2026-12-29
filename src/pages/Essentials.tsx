@@ -32,7 +32,7 @@ import type { Goal } from '../types';
 import { formatCurrency, hideNumber } from '../utils/privateFormat';
 import CurrencySelect from '../components/CurrencySelect';
 import { useUrlTab } from '../hooks/useUrlTab';
-import { useSwipeTabs } from '../hooks/useSwipeTabs';
+import SwipePager from '../components/SwipePager';
 import { inputClasses, RequiredMark } from '../components/ui';
 import { PageHeader, Tabs, ProgressRing, EmptyState, Button, Card } from '../components/ui';
 import { toast } from '../store/toastStore';
@@ -50,7 +50,6 @@ function scoreTone(score: number) {
 
 export default function Essentials() {
   const [tab, setTab] = useUrlTab<Tab>(['health', 'goals'], 'health');
-  const { slideCls } = useSwipeTabs<Tab>(['health', 'goals'], tab, setTab);
 
   return (
     <div className="space-y-5">
@@ -65,9 +64,12 @@ export default function Essentials() {
         ]}
       />
 
-      <div key={tab} className={slideCls}>
-        {tab === 'health' ? <HealthCheck /> : <GoalsTab />}
-      </div>
+      <SwipePager<Tab>
+        order={['health', 'goals']}
+        value={tab}
+        onChange={setTab}
+        render={(t) => (t === 'health' ? <HealthCheck /> : <GoalsTab />)}
+      />
     </div>
   );
 }

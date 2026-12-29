@@ -98,8 +98,8 @@ arrives whether or not the app is open.
 2. `.github/workflows/weekly-digest.yml` calls the server at 10:00 AM IST every
    Saturday (plus two later safety-net runs; each person gets it once per Saturday).
    It uses the same `APP_URL` and `CRON_SECRET` GitHub secrets as the other workflows.
-3. Test it: Settings > Notifications > **Send digest now** (the first use by anyone other than the owner sends an Accept / Reject
-   email to `ACCESS_REQUEST_TO`, default `aurafinsupport@gmail.com`; the Saturday email needs no approval), or run
+3. Test it: Settings > Notifications > **Send digest now** (every press, by anyone including the owner, sends an Accept / Reject
+   email to `ACCESS_REQUEST_TO`, default `aurafinsupport@gmail.com`; one Accept sends one digest; the Saturday email needs no approval), or run
    the "Weekly digest email" workflow from the Actions tab.
 
 Where the numbers come from:

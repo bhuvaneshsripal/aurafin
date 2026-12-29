@@ -78,3 +78,15 @@ export async function isNewVersionDeployed(): Promise<boolean | null> {
   if (!id) return null;
   return id !== __BUILD_ID__;
 }
+
+/** The browser can report a waiting service worker even though this page is already the deployed
+ *  build (another tab or the installed app kept the old worker alive during the update). Returns
+ *  true only for a real newer build; otherwise the waiting worker is quietly switched in. */
+export async function confirmWaitingUpdate(): Promise<boolean> {
+  const id = await fetchDeployedBuildId();
+  if (!id) return false; // offline: nothing to offer, the version ping asks again later
+  if (id !== __BUILD_ID__) return true;
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+  reg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+  return false;
+}

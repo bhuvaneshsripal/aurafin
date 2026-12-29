@@ -1,4 +1,3 @@
-import EducationNote from './components/EducationNote';
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
 import { doc, onSnapshot, getDocFromServer, type DocumentSnapshot } from 'firebase/firestore';
 import { db } from './firebase/config';
@@ -263,8 +262,6 @@ function AppShell({ viewer }: { viewer?: { ownerName: string; updatedAt: number;
               </div>
             </Suspense>
           </ErrorBoundary>
-          {/* Valuation shows its own copy under the search box. */}
-          {location.pathname !== '/valuation' && <EducationNote className="mt-8" />}
         </main>
       </div>
       <BottomNav />

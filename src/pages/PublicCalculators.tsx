@@ -58,7 +58,7 @@ export default function PublicCalculators() {
           <Calculators />
         </BrowserRouter>
         <p className="mt-10 text-xs text-ink-2">
-          For education purposes only. Not investment advice. Projections are estimates. Nothing you enter here is saved.
+          Projections are estimates. Nothing you enter here is saved.
         </p>
       </main>
     </div>

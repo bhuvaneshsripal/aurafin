@@ -77,11 +77,32 @@ export default function AccessPasswordModal({ open, onClose, onUnlock, contactOn
     onUnlock();
   };
 
+  // "Try demo" (not sign-up) shows the preview video beside the password box.
+  const demo = !contactOnly && !requesting;
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      widthClassName={`max-w-[25rem] access-modal${requesting ? ' access-modal-request' : ''}`}
+      widthClassName={`max-w-[25rem] ${demo ? 'access-demo' : `access-modal${requesting ? ' access-modal-request' : ''}`}`}
+      footer={
+        demo ? (
+          <div className="access-stage">
+            <video
+              className="access-video"
+              src="/demo/aurafin-demo.mp4"
+              poster="/demo/aurafin-demo.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+              disablePictureInPicture
+              tabIndex={-1}
+              aria-label="Aurafin app preview with sample data"
+            />
+          </div>
+        ) : undefined
+      }
       title={
         <span className="flex items-center gap-2.5">
           <img src="/logo-icon.png" alt="" className="h-8 w-8" />

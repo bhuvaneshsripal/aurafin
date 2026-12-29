@@ -46,15 +46,14 @@ export default function WelcomeOverview({
 
   return (
     <div className="flex flex-col gap-5">
-      <section className="ov-rise relative overflow-hidden rounded-[24px] bg-gradient-to-br from-brand-900 via-brand-700 to-brand-500 p-6 text-white shadow-card sm:p-8">
-        <span aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-white/10 blur-2xl" />
+      <section className="ov-rise relative overflow-hidden rounded-[20px] border border-line bg-surface p-6 sm:p-8">
         <div className="relative grid items-center gap-7 lg:grid-cols-[1.15fr_1fr]">
           <div>
-            <p className="text-[13px] font-medium text-white/75">Welcome to Aurafin</p>
-            <h2 className="mt-2 text-[28px] font-semibold leading-tight tracking-tight sm:text-[34px]">
+            <p className="text-[13px] font-medium text-muted">Welcome to Aurafin</p>
+            <h2 className="mt-2 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
               {VIEW_ONLY ? 'Nothing has been added yet' : 'See all your money in one place'}
             </h2>
-            <p className="mt-2 max-w-md text-sm text-white/80">
+            <p className="mt-2 max-w-md text-sm text-muted">
               {VIEW_ONLY
                 ? 'Holdings will appear here once the owner adds them.'
                 : 'Add your first asset and your net worth, charts and allocation appear here.'}
@@ -63,13 +62,13 @@ export default function WelcomeOverview({
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
                   to="/wealth?add=1&entry=asset&step=category"
-                  className="tap-scale inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-brand-800 shadow-lg transition-transform hover:-translate-y-0.5"
+                  className="tap-scale inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
                 >
                   <Plus size={17} /> Add your first asset
                 </Link>
                 <Link
                   to="/import"
-                  className="tap-scale inline-flex items-center gap-2 rounded-full border border-white/35 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                  className="tap-scale inline-flex items-center gap-2 rounded-full border border-line px-5 py-3 text-sm font-semibold text-ink transition-colors hover:bg-surface-hover"
                 >
                   <FileUp size={16} /> Import a file
                 </Link>
@@ -120,32 +119,32 @@ export default function WelcomeOverview({
 /** Decoration only: an unlabelled curve and bars, marked "Example" so it can't pass for real figures. */
 function SamplePreview() {
   return (
-    <div aria-hidden className="hidden rounded-[20px] border sm:block border-white/15 bg-white/10 p-5 backdrop-blur-sm">
-      <div className="flex items-center justify-between text-[12px] text-white/75">
+    <div aria-hidden className="hidden rounded-[20px] border sm:block border-line p-5">
+      <div className="flex items-center justify-between text-[12px] text-muted">
         <span>Net worth over time</span>
-        <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-medium">Example</span>
+        <span className="rounded-full bg-surface-hover px-2.5 py-0.5 font-medium">Example</span>
       </div>
-      <svg viewBox="0 0 300 100" className="mt-3 h-24 w-full" preserveAspectRatio="none">
-        <path d="M0 88 C35 84 55 62 90 66 S140 58 170 42 S225 40 250 24 S285 14 300 8 V100 H0Z" fill="#fff" opacity="0.12" />
+      <svg viewBox="0 0 300 100" className="mt-3 h-24 w-full text-brand-600" preserveAspectRatio="none">
+        <path d="M0 88 C35 84 55 62 90 66 S140 58 170 42 S225 40 250 24 S285 14 300 8 V100 H0Z" fill="currentColor" opacity="0.08" />
         <path
           className="ov-draw"
          
           d="M0 88 C35 84 55 62 90 66 S140 58 170 42 S225 40 250 24 S285 14 300 8"
           fill="none"
-          stroke="#fff"
+          stroke="currentColor"
           strokeWidth="2.5"
           strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
         />
       </svg>
       <div className="mt-4 flex h-2 overflow-hidden rounded-full">
-        <span className="w-[45%] bg-white" />
+        <span className="w-[45%] bg-brand-600" />
         <span className="w-[30%] bg-gold-300" />
         <span className="w-[25%] bg-brand-200" />
       </div>
-      <div className="mt-2.5 flex gap-4 text-[12px] text-white/75">
+      <div className="mt-2.5 flex gap-4 text-[12px] text-muted">
         {[
-          ['bg-white', 'Equity'],
+          ['bg-brand-600', 'Equity'],
           ['bg-gold-300', 'Gold'],
           ['bg-brand-200', 'Cash'],
         ].map(([c, l]) => (

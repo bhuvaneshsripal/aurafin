@@ -14,7 +14,7 @@ const MAX_MS = 1100;
 const EDGE = 16; // ignore swipes that start at the screen edge (system back gesture)
 
 /** True when the touch started somewhere that handles sideways movement itself. */
-function startsInSideScroller(target: EventTarget | null): boolean {
+export function startsInSideScroller(target: EventTarget | null): boolean {
   let el = target instanceof Element ? target : null;
   while (el && el !== document.documentElement) {
     if (el instanceof HTMLElement) {

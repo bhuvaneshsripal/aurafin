@@ -3,7 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshCw } from 'lucide-react';
 import { hardRefresh } from '../utils/hardRefresh';
 import { useUpdateStore } from '../store/updateStore';
-import { startUpdateChecks } from '../utils/updateChecks';
+import { confirmWaitingUpdate, startUpdateChecks } from '../utils/updateChecks';
 
 /** Small "Update" button for the login page's top bar. UpdateBanner only lives
  *  inside the signed-in shell, so signed-out visitors would never hear about a
@@ -35,7 +35,10 @@ export default function LoginUpdateButton() {
   );
 
   const setUpdateAvailable = useUpdateStore((s) => s.setUpdateAvailable);
-  const show = needRefresh || stale;
+  useEffect(() => {
+    if (needRefresh) void confirmWaitingUpdate().then((real) => { if (real) setStale(true); });
+  }, [needRefresh]);
+  const show = stale;
   useEffect(() => {
     if (show) setUpdateAvailable(true);
   }, [show, setUpdateAvailable]);

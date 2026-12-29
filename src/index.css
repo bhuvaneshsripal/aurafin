@@ -2230,3 +2230,15 @@ html[data-hide-bottom-nav] nav[aria-label="Primary"] {
 .ov-rise { animation: ov-rise 0.45s ease-out backwards; }
 .ov-draw { animation: ov-draw 1.2s ease-out 0.2s backwards; }
 @media (prefers-reduced-motion: reduce) { .ov-rise, .ov-draw { animation: none; } }
+
+/* Side navigation: every item fits on one screen without scrolling. The 15 rows share the height
+   that is left after the logo, profile and group names. */
+.sb-fit .sb-item {
+  height: clamp(1.5rem, calc((100dvh - 12rem) / 15), 2.25rem);
+  flex-shrink: 0;
+}
+/* Short windows: the group names give up their space to the items. */
+@media (max-height: 600px) {
+  .sb-fit nav > p { display: none; }
+  .sb-fit .sb-item { height: clamp(1.5rem, calc((100dvh - 9rem) / 15), 2.25rem); font-size: 13px; }
+}
