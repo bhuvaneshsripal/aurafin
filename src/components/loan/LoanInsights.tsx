@@ -24,6 +24,7 @@ import {
   type LoanDetails,
   type LoanKind,
 } from '../../utils/loanMath';
+import { toIsoDate } from '../../utils/date';
 
 interface Props {
   kind: LoanKind;
@@ -72,7 +73,7 @@ export default function LoanInsights({ kind, outstanding, rate, emi, startDate, 
   const enteredEmi = emi && emi > 0 ? emi : 0;
 
   // Remaining months: from the EMI if given, otherwise from the due date.
-  const monthsFromDueDate = dueDate ? Math.max(0, monthsBetween(new Date().toISOString().slice(0, 10), new Date(dueDate))) : 0;
+  const monthsFromDueDate = dueDate ? Math.max(0, monthsBetween(toIsoDate(), new Date(dueDate))) : 0;
   const suggestedEmi = !enteredEmi && P > 0 && monthsFromDueDate > 0 ? emiFor(P, R, monthsFromDueDate) : 0;
   const usedEmi = enteredEmi || suggestedEmi;
 

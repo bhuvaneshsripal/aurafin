@@ -34,11 +34,23 @@ export const MARKET_HOLIDAYS = new Set<string>([
   '2026-11-10', // Diwali Balipratipada
   '2026-11-24', // Guru Nanak Jayanti
   '2026-12-25', // Christmas
+  // 2027 (NSE circular CMTR78111).
+  '2027-01-26', // Republic Day
+  '2027-03-10', // Id-Ul-Fitr
+  '2027-03-22', // Holi
+  '2027-03-26', // Good Friday
+  '2027-04-14', // Dr. Baba Saheb Ambedkar Jayanti
+  '2027-04-15', // Shri Ram Navami
+  '2027-04-19', // Shri Mahavir Jayanti
+  '2027-05-17', // Bakri Id
+  '2027-06-16', // Muharram
+  '2027-10-29', // Diwali Laxmi Pujan
 ]);
 
 /** Special trading sessions on days that are normally closed (IST date -> minutes since midnight).
  *  Diwali Muhurat trading is held on a weekend this year: Sun 8-Nov-2026, 2:20-3:30 PM IST
- *  (pre-open 2:05-2:20 PM, per NSE/BSE). Add the new dates from NSE's circular each year. */
+ *  (pre-open 2:05-2:20 PM, per NSE/BSE). Add the new dates from NSE's circular each year.
+ *  2027: Muhurat trading is on Fri 29-Oct; add it here once NSE announces the timings. */
 export const SPECIAL_SESSIONS: Record<string, { open: number; close: number }> = {
   '2026-11-08': { open: 14 * 60 + 20, close: 15 * 60 + 30 },
 };

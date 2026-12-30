@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { cn } from '../ui';
 import {
   fetchStockHistory,
+  sessionWindow,
   type Exchange,
   type Market,
   type RangeKey,
@@ -17,7 +18,7 @@ const RANGES: { key: RangeKey; label: string }[] = [
   { key: '1Y', label: '1Y' },
 ];
 const W = 300;
-const H = 84;
+const H = 120;
 const PAD = 4;
 
 /**
@@ -85,26 +86,44 @@ export default function MiniPriceChart({
   }, [symbol, market, exchange]);
 
   const chart = useMemo(() => {
-    const closes = (history?.points ?? []).map((p) => p[4]).filter((v) => Number.isFinite(v));
+    const points = (history?.points ?? []).filter((p) => Number.isFinite(p[4]));
+    const closes = points.map((p) => p[4]);
     if (closes.length < 2) return null;
-    const min = Math.min(...closes);
-    const max = Math.max(...closes);
+    // 1D is read against yesterday's close, drawn as a dashed line, so it has to fit on the chart.
+    const prev = range === '1D' ? history?.previousClose ?? null : null;
+    const scale = prev ? [...closes, prev] : closes;
+    const min = Math.min(...scale);
+    const max = Math.max(...scale);
     const span = max - min || 1;
     const step = (W - PAD * 2) / (closes.length - 1);
-    const xy = closes.map((v, i) => [PAD + i * step, PAD + (1 - (v - min) / span) * (H - PAD * 2)] as const);
+    // 1D: the width stands for the whole trading session, so during market hours the line stops at
+    // the latest price and the rest stays empty. It reaches the right edge only at the close.
+    const win = range === '1D' && history ? sessionWindow(points[points.length - 1][0], market, history.timezone) : null;
+    const x = (i: number) => {
+      if (!win) return PAD + i * step;
+      const done = Math.min(1, Math.max(0, (points[i][0] - win[0]) / (win[1] - win[0])));
+      return PAD + done * (W - PAD * 2);
+    };
+    const xy = closes.map((v, i) => [x(i), PAD + (1 - (v - min) / span) * (H - PAD * 2)] as const);
     const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
     const area = `${line} L${xy[xy.length - 1][0].toFixed(1)} ${H} L${xy[0][0].toFixed(1)} ${H} Z`;
     // Today is measured from yesterday's close; longer ranges from the first point.
     const base = range === '1D' && history?.previousClose ? history.previousClose : closes[0];
     const last = closes[closes.length - 1];
-    return { line, area, pct: base ? ((last - base) / base) * 100 : 0 };
-  }, [history, range]);
+    const y = (v: number) => PAD + (1 - (v - min) / span) * (H - PAD * 2);
+    const end = xy[xy.length - 1];
+    // Trading is on while today's session hasn't ended and the latest price is fresh.
+    const lastTs = points[points.length - 1][0];
+    const live = !!win && Date.now() < win[1] && Date.now() - lastTs < 30 * 60_000;
+    return { line, area, live, end, refY: prev ? y(prev) : null, pct: base ? ((last - base) / base) * 100 : 0 };
+  }, [history, range, market]);
 
   const up = (chart?.pct ?? 0) >= 0;
   return (
-    <div className={cn('rounded-2xl border border-line bg-surface p-4', className)}>
+    <div className={cn('rounded-3xl bg-surface p-4 shadow-card dark:border dark:border-white/10', className)}>
       <div className="relative" style={{ height: H }}>
         {chart ? (
+          <>
           <svg
             key={`${symbol}-${range}`}
             viewBox={`0 0 ${W} ${H}`}
@@ -115,13 +134,25 @@ export default function MiniPriceChart({
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
                 <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
               </linearGradient>
             </defs>
+            {chart.refY !== null && (
+              <line x1="0" x2={W} y1={chart.refY} y2={chart.refY} stroke="var(--color-faint)" strokeOpacity="0.5" strokeDasharray="5 6" vectorEffect="non-scaling-stroke" />
+            )}
             <path d={chart.area} fill={`url(#${gradId})`} />
-            <path d={chart.line} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={chart.line} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </svg>
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[6px]',
+              up ? 'bg-emerald-600 ring-emerald-600/20' : 'bg-red-500 ring-red-500/20'
+            )}
+            style={{ left: `${(chart.end[0] / W) * 100}%`, top: `${(chart.end[1] / H) * 100}%` }}
+          />
+          </>
         ) : (
           <div className="mini-chart-loading relative h-full w-full overflow-hidden rounded-xl" role="status" aria-label="Loading chart">
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden className="absolute inset-0 h-full w-full text-emerald-600">
@@ -155,7 +186,7 @@ export default function MiniPriceChart({
                 onClick={() => setRange(r.key)}
                 className={cn(
                   'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
-                  on ? 'bg-ink text-surface' : 'border border-line text-ink-2 hover:bg-surface-hover'
+                  on ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-surface-hover'
                 )}
               >
                 {r.label}
@@ -163,7 +194,9 @@ export default function MiniPriceChart({
             );
           })}
         </div>
-        {chart && (
+        {chart?.live ? (
+          <span className="text-xs text-faint">Market closes {market === 'IN' ? '3:30 PM' : '4:00 PM ET'}</span>
+        ) : chart && (
           <span className={cn('text-xs font-semibold font-numeric', up ? 'text-emerald-600' : 'text-red-500')}>
             {up ? '+' : '−'}
             {Math.abs(chart.pct).toFixed(2)}%

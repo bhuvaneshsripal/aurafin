@@ -10,10 +10,10 @@ import {
   signOut,
   signInAnonymously,
   sendPasswordResetEmail,
-  sendEmailVerification,
   deleteUser,
   type User,
 } from 'firebase/auth';
+import { sendVerificationMail } from '../utils/verifyMail';
 import { auth, googleProvider, appleProvider, microsoftProvider, yahooProvider } from '../firebase/config';
 import { useSyncStatusStore } from './syncStatusStore';
 import { clearDataBackups } from '../utils/dataBackup';
@@ -258,7 +258,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     safeSet(onboardingKey(result.user.uid), 'true');
     set({ needsOnboarding: true });
     // If sending fails, the verify screen has a "send again" button.
-    await sendEmailVerification(result.user).catch(() => {});
+    await sendVerificationMail(result.user).catch(() => {});
   },
   resetPassword: async (email) => {
     try {

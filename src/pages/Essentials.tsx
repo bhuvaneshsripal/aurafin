@@ -38,6 +38,7 @@ import { PageHeader, Tabs, ProgressRing, EmptyState, Button, Card } from '../com
 import { toast } from '../store/toastStore';
 import { confirmAction } from '../store/confirmStore';
 import SuggestInput from '../components/SuggestInput';
+import { toIsoDate } from '../utils/date';
 
 type Tab = 'health' | 'goals';
 
@@ -833,7 +834,7 @@ function GoalForm({ initial, onSave }: { initial: Goal | null; onSave: (g: Goal)
         </Field>
       </div>
       <Field label="Target date (optional)">
-        <DateInput value={targetDate} onChange={setTargetDate} min={new Date().toISOString().slice(0, 10)} className={inputClass} />
+        <DateInput value={targetDate} onChange={setTargetDate} min={toIsoDate()} className={inputClass} />
       </Field>
       <p className="text-xs text-muted -mt-1">
         Progress is calculated automatically from your current Net Worth — no need to update it manually.

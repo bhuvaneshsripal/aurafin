@@ -18,7 +18,7 @@ function Col({ label, data, privacyMode, divider, loading }: { label: string; da
   return (
     <div className={divider ? 'border-l border-line-soft pl-4 min-w-0' : 'min-w-0'}>
       <p className="text-xs text-muted">{label}</p>
-      <p className={`font-numeric text-[19px] font-bold mt-0.5 truncate ${tone}`}>
+      <p className={`font-numeric text-[19px] font-bold mt-0.5 [overflow-wrap:anywhere] ${tone}`}>
         {loading ? <LoadingDots /> : !data ? '—' : privacyMode ? PRIVACY_DOTS : `${data.positive ? '+' : '−'}${data.amount}`}
       </p>
       <p className={`font-numeric text-xs font-medium ${tone}`}>

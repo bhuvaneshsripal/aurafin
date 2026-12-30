@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { sendEmailVerification } from 'firebase/auth';
 import { MailCheck } from 'lucide-react';
 import { auth } from '../firebase/config';
 import { useAuthStore } from '../store/authStore';
 import { hideBootShell } from '../utils/bootShell';
+import { sendVerificationMail } from '../utils/verifyMail';
 
 /** Shown to a new email/password account until the link sent to that address has been opened. */
 export default function VerifyEmail() {
@@ -48,7 +48,7 @@ export default function VerifyEmail() {
     if (!user) return;
     setBusy(true);
     try {
-      await sendEmailVerification(user);
+      await sendVerificationMail(user);
       setMessage({ ok: true, text: 'Sent again. Check your inbox and spam folder.' });
       setWait(60);
     } catch {

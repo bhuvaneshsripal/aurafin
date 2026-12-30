@@ -322,7 +322,7 @@ export default function ImportRealizedPnl() {
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-xs text-muted">{label}</dt>
-                  <dd className={`mt-0.5 truncate text-[15px] font-semibold tabular-nums ${tone(Number(value))}`}>{signed(Number(value))}</dd>
+                  <dd className={`mt-0.5 [overflow-wrap:anywhere] text-[15px] font-semibold tabular-nums ${tone(Number(value))}`}>{signed(Number(value))}</dd>
                 </div>
               ))}
             </dl>

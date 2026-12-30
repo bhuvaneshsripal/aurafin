@@ -153,7 +153,7 @@ export function benchmarkHoldings(holdings: HoldingPnl[]): HoldingPnl[] {
   return holdings.filter(
     (h) =>
       h.kind === 'lot' &&
-      taxGroupOf(h.asset.assetClass) === 'equity' &&
+      taxGroupOf(h.asset) === 'equity' &&
       h.buyLots.length > 0 &&
       // A holding still owned but with no price would count as worth nothing.
       (h.remainingQty <= EPS || h.currentValue > EPS) &&

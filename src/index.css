@@ -289,6 +289,9 @@
 html {
   font-size: 17px;
   scroll-behavior: smooth;
+  /* The space reserved for the scrollbar (below) shows the <html> background, so it
+     has to follow the app theme. Otherwise dark mode gets a light strip on the right. */
+  background-color: var(--color-page);
   /* Keeps the page from jumping sideways when a dialog locks scrolling and the scrollbar disappears. */
   scrollbar-gutter: stable;
   -webkit-tap-highlight-color: transparent;
@@ -303,6 +306,11 @@ html {
      wide tables and chip rows still scroll inside their own box. */
   overscroll-behavior-x: none;
   touch-action: pan-y;
+}
+
+/* Wins over the pre-load background set inline in index.html. */
+html.dark {
+  background-color: var(--color-page);
 }
 
 /* Stock page on phones: white background instead of the sandal page colour. */
@@ -460,6 +468,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   scrollbar-width: thin;
   scrollbar-color: var(--color-slate-300) transparent;
 }
+.dark,
 .dark * {
   scrollbar-color: var(--color-slate-700) transparent;
 }

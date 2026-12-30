@@ -3,6 +3,7 @@ import { DateInput, inputClasses } from '../ui';
 import { formatCurrency } from '../../utils/privateFormat';
 import InfoTip from '../ui/InfoTip';
 import type { EpfDetails } from '../../types';
+import { toIsoDate } from '../../utils/date';
 
 export const DEFAULT_EPF_RATE = 8.25;
 
@@ -45,7 +46,7 @@ export default function EpfSection({
   onInterestRateChange: (v: string) => void;
 }) {
   const set = (patch: Partial<EpfDetails>) => onChange({ ...value, ...patch });
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toIsoDate();
 
   const projection = useMemo(() => {
     const rateNum = Number(interestRate);

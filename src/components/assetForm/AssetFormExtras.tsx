@@ -119,7 +119,7 @@ export function LivePreview({
   const tile = (label: string, content: ReactNode, sub?: ReactNode) => (
     <div className="rounded-lg bg-surface border border-line-soft px-3 py-2.5 min-w-0">
       <p className="text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="font-numeric text-sm font-semibold mt-0.5 truncate">{content}</p>
+      <p className="font-numeric text-sm font-semibold mt-0.5 [overflow-wrap:anywhere]">{content}</p>
       {sub && <p className="text-[11px] text-slate-500 mt-0.5 truncate">{sub}</p>}
     </div>
   );

@@ -58,7 +58,8 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
     <section className="space-y-3" aria-label="Sold history">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-ink">Sold history</h2>
-        <SegmentedControl<SoldRange> size="sm" value={range} onChange={setRange} items={SOLD_RANGES} />
+        {/* Phones: six ranges don't fit at the normal padding, so the control spans the row with tighter buttons (wrapping on very narrow screens). */}
+        <SegmentedControl<SoldRange> size="sm" value={range} onChange={setRange} items={SOLD_RANGES} className="max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:[&>button]:flex-auto max-sm:[&>button]:px-1 max-sm:[&>button]:text-[11px]" />
       </div>
 
       {range === 'custom' && (

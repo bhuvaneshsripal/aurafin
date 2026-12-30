@@ -72,7 +72,7 @@ export function buildRebalancePlan(items: ValuedAsset[], rows: DriftRow[], lots:
           cands.push({ asset: it.asset, category: row.key, value: l.value, gain: l.gain, rate: l.gain > 0 ? rateFor(group, l.term === 'long', slabRate) : 0, group, long: l.term === 'long', known: true });
         }
       } else {
-        cands.push({ asset: it.asset, category: row.key, value: it.value, gain: 0, rate: 0, group: taxGroupOf(it.asset.assetClass), long: false, known: false });
+        cands.push({ asset: it.asset, category: row.key, value: it.value, gain: 0, rate: 0, group: taxGroupOf(it.asset), long: false, known: false });
       }
     }
     // Known lots first, cheapest tax per rupee of sale first (losses sort before gains).

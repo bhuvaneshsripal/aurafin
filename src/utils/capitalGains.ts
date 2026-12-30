@@ -10,8 +10,9 @@
  */
 import type { Asset, AssetClass } from '../types';
 import { accountKey, type HoldingPnl } from './investmentPnl';
+import { normaliseSymbol, sectorFromSymbol } from './sectors';
 
-export type TaxGroup = 'equity' | 'long24' | 'crypto' | 'slab';
+export type TaxGroup = 'equity' | 'metalEtf' | 'long24' | 'crypto' | 'slab';
 
 export interface TaxRule {
   group: TaxGroup;
@@ -29,6 +30,7 @@ export const LTCG_EXEMPTION = 125000;
 
 export const TAX_RULES: Record<TaxGroup, TaxRule> = {
   equity: { group: 'equity', label: 'Listed equity & equity funds', ltDays: 365, stcgRate: 20, ltcgRate: 12.5, exemption: true },
+  metalEtf: { group: 'metalEtf', label: 'Gold & silver ETFs', ltDays: 365, stcgRate: null, ltcgRate: 12.5, exemption: false },
   long24: { group: 'long24', label: 'Gold, silver & foreign equity', ltDays: 730, stcgRate: null, ltcgRate: 12.5, exemption: false },
   crypto: { group: 'crypto', label: 'Crypto & NFTs (VDA)', ltDays: Infinity, stcgRate: 30, ltcgRate: 30, exemption: false },
   slab: { group: 'slab', label: 'Other (taxed at slab rate)', ltDays: Infinity, stcgRate: null, ltcgRate: null, exemption: false },
@@ -38,10 +40,28 @@ const EQUITY_CLASSES = new Set<AssetClass>(['stock', 'etf', 'equity_mutual_fund'
 const LONG24_CLASSES = new Set<AssetClass>(['international_equity', 'gold', 'silver', 'platinum', 'esop_rsu']);
 const CRYPTO_CLASSES = new Set<AssetClass>(['crypto_coin', 'nft']);
 
-export function taxGroupOf(assetClass: AssetClass): TaxGroup {
-  if (EQUITY_CLASSES.has(assetClass)) return 'equity';
-  if (LONG24_CLASSES.has(assetClass)) return 'long24';
-  if (CRYPTO_CLASSES.has(assetClass)) return 'crypto';
+/** Exchange-traded classes a gold or silver ETF can be saved under (broker imports often say "stock"). */
+const TRADED_CLASSES = new Set<AssetClass>(['etf', 'stock', 'equity_other']);
+
+/** Gold and silver ETFs are listed like shares but aren't equity, so the equity rates don't apply. */
+function isMetalEtf(a: Pick<Asset, 'assetClass' | 'name' | 'symbol'>): boolean {
+  if (!TRADED_CLASSES.has(a.assetClass)) return false;
+  const symbol = normaliseSymbol(a.symbol);
+  const sector = sectorFromSymbol(symbol);
+  // In the ETF class any gold / silver name counts; a "stock" must say it's an ETF, so that
+  // companies such as Goldiam or Sky Gold stay equity.
+  const text = `${a.name} ${symbol}`;
+  if (/miner|mining|jewel|equity/i.test(text)) return false;
+  if (/(gold|silver).*(etf|bees)|(etf|bees).*(gold|silver)/i.test(text)) return true;
+  return a.assetClass === 'etf' && (/gold(?!man)|silver/i.test(text) || sector === 'gold' || sector === 'silver');
+}
+
+export function taxGroupOf(a: Pick<Asset, 'assetClass' | 'name' | 'symbol' | 'market'>): TaxGroup {
+  // A US-listed gold ETF is a foreign asset (24 months), not an Indian-listed one.
+  if (isMetalEtf(a)) return a.market === 'US' ? 'long24' : 'metalEtf';
+  if (EQUITY_CLASSES.has(a.assetClass)) return 'equity';
+  if (LONG24_CLASSES.has(a.assetClass)) return 'long24';
+  if (CRYPTO_CLASSES.has(a.assetClass)) return 'crypto';
   return 'slab';
 }
 
@@ -97,7 +117,7 @@ interface OpenLot {
  */
 export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot[]; soldByLot: Map<string, number> } {
   const a: Asset = h.asset;
-  const group = taxGroupOf(a.assetClass);
+  const group = taxGroupOf(a);
   const rule = TAX_RULES[group];
   type Ev = { id?: string; t: 'buy' | 'sell'; date: string | undefined; sort: string; qty: number; price: number; fees: number; acct: string };
   const evs: Ev[] = [
@@ -118,7 +138,9 @@ export function fifoMatch(h: HoldingPnl): { realised: GainSlice[]; open: OpenLot
       const take = Math.min(lot.qty, remaining);
       const days = lot.date && e.date ? daysBetween(lot.date, e.date) : undefined;
       const assumed = days === undefined;
-      const term: 'short' | 'long' = days !== undefined && days > rule.ltDays ? 'long' : 'short';
+      // ETF units bought from 1-Apr-2023 and sold before 1-Apr-2025 were short-term however long they were held (Sec. 50AA).
+      const alwaysShort = group === 'metalEtf' && !!lot.date && !!e.date && lot.date >= '2023-04-01' && e.date < '2025-04-01';
+      const term: 'short' | 'long' = !alwaysShort && days !== undefined && days > rule.ltDays ? 'long' : 'short';
       const cost = take * lot.price;
       const proceeds = take * (e.price - feePerUnit);
       realised.push({
@@ -201,39 +223,22 @@ export function summariseFy(fy: string, slices: GainSlice[], slabRate: number): 
     if (gs.length === 0) continue;
     const stcg = gs.filter((s) => s.term === 'short').reduce((a, s) => a + s.gain, 0);
     const ltcg = gs.filter((s) => s.term === 'long').reduce((a, s) => a + s.gain, 0);
+    // VDA losses can't be set off against anything.
+    const netStcg = g === 'crypto' ? Math.max(0, stcg) : stcg;
+    const netLtcg = g === 'crypto' ? Math.max(0, ltcg) : ltcg;
+    groups.push({ group: g, rule, stcg, ltcg, netStcg, netLtcg, exemptionUsed: 0, taxableStcg: 0, taxableLtcg: 0, tax: 0, usesSlab: false });
+  }
 
-    let netStcg = stcg;
-    let netLtcg = ltcg;
-    if (g === 'crypto') {
-      // VDA losses can't be set off against anything.
-      netStcg = Math.max(0, stcg);
-      netLtcg = Math.max(0, ltcg);
-    } else {
-      if (netStcg < 0 && netLtcg > 0) {
-        const off = Math.min(-netStcg, netLtcg);
-        netLtcg -= off;
-        netStcg += off;
-      }
-    }
-    const exemptionUsed = rule.exemption ? Math.min(LTCG_EXEMPTION, Math.max(0, netLtcg)) : 0;
-    const taxableStcg = Math.max(0, netStcg);
-    const taxableLtcg = Math.max(0, netLtcg - exemptionUsed);
-    const stRate = rule.stcgRate ?? slabRate;
-    const ltRate = rule.ltcgRate ?? slabRate;
-    const tax = (taxableStcg * stRate) / 100 + (taxableLtcg * ltRate) / 100;
-    groups.push({
-      group: g,
-      rule,
-      stcg,
-      ltcg,
-      netStcg,
-      netLtcg,
-      exemptionUsed,
-      taxableStcg,
-      taxableLtcg,
-      tax,
-      usesSlab: (rule.stcgRate === null && taxableStcg > 0) || (rule.ltcgRate === null && taxableLtcg > 0),
-    });
+  setOffLosses(groups, slabRate);
+
+  for (const x of groups) {
+    x.exemptionUsed = x.rule.exemption ? Math.min(LTCG_EXEMPTION, Math.max(0, x.netLtcg)) : 0;
+    x.taxableStcg = Math.max(0, x.netStcg);
+    x.taxableLtcg = Math.max(0, x.netLtcg - x.exemptionUsed);
+    const stRate = x.rule.stcgRate ?? slabRate;
+    const ltRate = x.rule.ltcgRate ?? slabRate;
+    x.tax = (x.taxableStcg * stRate) / 100 + (x.taxableLtcg * ltRate) / 100;
+    x.usesSlab = (x.rule.stcgRate === null && x.taxableStcg > 0) || (x.rule.ltcgRate === null && x.taxableLtcg > 0);
   }
   return {
     fy,
@@ -242,6 +247,43 @@ export function summariseFy(fy: string, slices: GainSlice[], slabRate: number): 
     totalGain: slices.reduce((s, x) => s + x.gain, 0),
     totalTax: groups.reduce((s, g) => s + g.tax, 0),
   };
+}
+
+/**
+ * Sets the year's losses off against gains in every bucket (crypto excluded): long-term losses
+ * only against long-term gains, short-term losses against either. The highest-taxed gains are
+ * reduced first, and gains already covered by the exemption last.
+ */
+function setOffLosses(groups: FyGroupSummary[], slabRate: number): void {
+  const pool = groups.filter((g) => g.group !== 'crypto');
+  type Key = 'netStcg' | 'netLtcg';
+  const targets = (keys: Key[]) =>
+    pool
+      .flatMap((g) =>
+        keys.map((key) => ({
+          g,
+          key,
+          rate: (key === 'netStcg' ? g.rule.stcgRate : g.rule.ltcgRate) ?? slabRate,
+          /** Part of this gain that carries no tax anyway. */
+          free: key === 'netLtcg' && g.rule.exemption ? LTCG_EXEMPTION : 0,
+        }))
+      )
+      .sort((a, b) => b.rate - a.rate);
+
+  const absorb = (from: FyGroupSummary, fromKey: Key, keys: Key[]) => {
+    for (const taxedOnly of [true, false]) {
+      for (const t of targets(keys)) {
+        const room = t.g[t.key] - (taxedOnly ? t.free : 0);
+        const off = Math.min(Math.max(0, -from[fromKey]), Math.max(0, room));
+        t.g[t.key] -= off;
+        from[fromKey] += off;
+      }
+    }
+  };
+
+  // Long-term losses first, because they have fewer places to go.
+  for (const g of pool) absorb(g, 'netLtcg', ['netLtcg']);
+  for (const g of pool) absorb(g, 'netStcg', ['netStcg', 'netLtcg']);
 }
 
 export interface UnrealisedLot {
@@ -259,7 +301,7 @@ export interface UnrealisedLot {
 
 export function unrealisedLots(h: HoldingPnl, today: string): UnrealisedLot[] {
   if (h.currentPrice === undefined) return [];
-  const group = taxGroupOf(h.asset.assetClass);
+  const group = taxGroupOf(h.asset);
   const rule = TAX_RULES[group];
   return fifoMatch(h).open.map((l) => {
     const days = l.date ? daysBetween(l.date, today) : undefined;

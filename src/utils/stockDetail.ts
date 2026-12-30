@@ -203,3 +203,19 @@ export function pointTimeLabel(ms: number, range: RangeKey, tz: string): string 
     return `${opts({ day: '2-digit', month: 'short' })}, ${opts({ hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}`;
   return opts({ day: '2-digit', month: 'short', year: 'numeric' });
 }
+
+/** Regular trading session, minutes after local midnight. NSE/BSE 9:15-15:30, US 9:30-16:00. */
+export const SESSION: Record<Market, [number, number]> = { IN: [9 * 60 + 15, 15 * 60 + 30], US: [9 * 60 + 30, 16 * 60] };
+
+/** Start / end (ms) of the trading day that `ms` falls in, read in the exchange's own time zone. */
+export function sessionWindow(ms: number, market: Market, tz: string): [number, number] {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(ms)
+      .map((p) => [p.type, p.value])
+  );
+  const sinceMidnight = ((Number(parts.hour) * 60 + Number(parts.minute)) * 60 + Number(parts.second)) * 1000;
+  const dayStart = ms - sinceMidnight - (ms % 1000);
+  const [open, close] = SESSION[market];
+  return [dayStart + open * 60_000, dayStart + close * 60_000];
+}

@@ -2,6 +2,7 @@
 import type { Asset } from '../types';
 import { newId } from './id';
 import { computeHoldingPnl } from './investmentPnl';
+import { toIsoDate } from './date';
 
 /** Id prefix of the purchase lot created by an allotment, so a later correction replaces it. */
 const LOT_PREFIX = 'ipo-';
@@ -15,7 +16,7 @@ export function isAllotmentDue(asset: Asset, todayIso: string): boolean {
 /** "Allotted": records shares + issue price, adds them as a purchase so they count in Wealth. */
 export function applyIpoAllotment(asset: Asset, input: { shares: number; price: number; date?: string }): Asset {
   const { shares, price } = input;
-  const date = (input.date || asset.ipo?.allotmentDate || new Date().toISOString()).slice(0, 10);
+  const date = (input.date || asset.ipo?.allotmentDate || toIsoDate()).slice(0, 10);
   const lots = [
     ...(asset.shareLots ?? []).filter((l) => !l.id.startsWith(LOT_PREFIX)),
     { id: `${LOT_PREFIX}${newId()}`, date, quantity: shares, price },

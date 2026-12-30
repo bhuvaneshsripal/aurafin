@@ -1405,12 +1405,12 @@ function NetWorthRange({
       <div className="mt-2.5 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] text-muted">Low</p>
-          <p className="font-numeric text-sm font-semibold text-red-500 truncate">{money(low.netWorth)}</p>
+          <p className="font-numeric text-sm font-semibold text-red-500 [overflow-wrap:anywhere]">{money(low.netWorth)}</p>
           <p className="text-[11px] text-muted">{formatDate(low.date)}</p>
         </div>
         <div className="min-w-0 text-right">
           <p className="text-[11px] text-muted">High</p>
-          <p className="font-numeric text-sm font-semibold text-emerald-600 dark:text-emerald-400 truncate">{money(high.netWorth)}</p>
+          <p className="font-numeric text-sm font-semibold text-emerald-600 dark:text-emerald-400 [overflow-wrap:anywhere]">{money(high.netWorth)}</p>
           <p className="text-[11px] text-muted">{formatDate(high.date)}</p>
         </div>
       </div>

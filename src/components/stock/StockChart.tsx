@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isMarketOpen } from '../../utils/marketHours';
-import { fmtPrice, pointTimeLabel, type Candle, type Market, type RangeKey } from '../../utils/stockDetail';
+import { fmtPrice, pointTimeLabel, SESSION, sessionWindow, type Candle, type Market, type RangeKey } from '../../utils/stockDetail';
 import { visibleInterval } from '../../utils/visibleInterval';
 
 export const STOCK_UP = '#00b386';
@@ -8,22 +8,6 @@ export const STOCK_DOWN = '#eb5b3c';
 
 const PAD_TOP = 34; // room for the value + time shown above the crosshair
 const PAD_BOTTOM = 2;
-
-/** Regular trading session, minutes after local midnight. NSE/BSE 9:15-15:30, US 9:30-16:00. */
-const SESSION: Record<Market, [number, number]> = { IN: [9 * 60 + 15, 15 * 60 + 30], US: [9 * 60 + 30, 16 * 60] };
-
-/** Start / end (ms) of the trading day that `ms` falls in, read in the exchange's own time zone. */
-function sessionWindow(ms: number, market: Market, tz: string): [number, number] {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-      .formatToParts(ms)
-      .map((p) => [p.type, p.value])
-  );
-  const sinceMidnight = ((Number(parts.hour) * 60 + Number(parts.minute)) * 60 + Number(parts.second)) * 1000;
-  const dayStart = ms - sinceMidnight - (ms % 1000);
-  const [open, close] = SESSION[market];
-  return [dayStart + open * 60_000, dayStart + close * 60_000];
-}
 
 /** Is this exchange trading right now? NSE/BSE use the app's holiday-aware calendar; the US is
  *  checked by New York weekday + 9:30-16:00 (holidays are caught by the stale-data check below). */

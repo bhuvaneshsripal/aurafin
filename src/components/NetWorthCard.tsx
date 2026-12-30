@@ -228,18 +228,19 @@ export default function NetWorthCard(props: NetWorthCardProps) {
       )}
 
       {!includeSold && (
-        <div className="mt-5 grid grid-cols-2 gap-4 border-t border-line-soft pt-5">
+        <div className="mt-5 grid grid-cols-[minmax(min-content,1fr)_minmax(min-content,1fr)] gap-3 border-t border-line-soft pt-5">
           <div className="min-w-0">
             <p className="text-[12px] text-muted">Total invested</p>
-            <p className="mt-0.5 font-numeric text-[17px] font-semibold truncate text-ink">
+            <p className="mt-0.5 font-numeric text-[clamp(15px,4.8vw,17px)] font-semibold whitespace-nowrap text-ink">
               {loading ? <LoadingDots /> : invested}
             </p>
           </div>
           <div className="min-w-0 border-l border-line-soft pl-4">
             <p className="text-[12px] text-muted">Profit / loss</p>
-            <p className={`mt-0.5 font-numeric text-[17px] font-semibold truncate ${pnlTone}`}>
-              {loading ? <LoadingDots /> : pnl}
-              {!loading && pnlPercent && <span className="ml-1.5 text-[12.5px] font-medium">{pnlPercent}</span>}
+            {/* Wraps the % onto a second line on narrow phones instead of cutting it off. */}
+            <p className={`mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-numeric text-[clamp(15px,4.8vw,17px)] font-semibold ${pnlTone}`}>
+              {loading ? <LoadingDots /> : <span className="whitespace-nowrap">{pnl}</span>}
+              {!loading && pnlPercent && <span className="whitespace-nowrap text-[12.5px] font-medium">{pnlPercent}</span>}
             </p>
           </div>
         </div>

@@ -937,7 +937,7 @@ function StatBox({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-3">
       <p className="text-[11px] text-muted mb-0.5">{label}</p>
-      <p className="font-numeric text-[14px] font-bold text-ink truncate">{value}</p>
+      <p className="font-numeric text-[14px] font-bold text-ink [overflow-wrap:anywhere]">{value}</p>
     </div>
   );
 }

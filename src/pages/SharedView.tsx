@@ -42,16 +42,17 @@ function Panel({ title, children, right }: { title: string; children: React.Reac
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: 'pos' | 'neg' }) {
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'pos' | 'neg' }) {
   return (
     <div className="bg-surface rounded-[20px] shadow-card dark:bg-surface-muted dark:border dark:border-white/10 dark:shadow-none p-4 min-w-0">
       <p className="text-xs text-muted">{label}</p>
       <p
-        className={`mt-1.5 text-lg sm:text-xl font-semibold tabular-nums truncate ${
+        className={`mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-lg sm:text-xl font-semibold tabular-nums ${
           tone === 'pos' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'neg' ? 'text-red-600 dark:text-red-400' : 'text-ink'
         }`}
       >
-        {value}
+        <span className="max-w-full truncate">{value}</span>
+        {sub && <span className="whitespace-nowrap text-sm font-medium">{sub}</span>}
       </p>
     </div>
   );
@@ -207,9 +208,10 @@ export default function SharedView({ token }: { token: string }) {
                 label="Profit / loss"
                 value={
                   view.hasPnl
-                    ? `${view.pnl >= 0 ? '+' : '−'}${fmt(Math.abs(view.pnl))}${view.pnlPct !== null ? ` (${Math.abs(view.pnlPct).toFixed(1)}%)` : ''}`
+                    ? `${view.pnl >= 0 ? '+' : '−'}${fmt(Math.abs(view.pnl))}`
                     : '—'
                 }
+                sub={view.hasPnl && view.pnlPct !== null ? `(${Math.abs(view.pnlPct).toFixed(1)}%)` : undefined}
                 tone={view.hasPnl ? (view.pnl >= 0 ? 'pos' : 'neg') : undefined}
               />
             </div>

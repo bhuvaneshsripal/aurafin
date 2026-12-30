@@ -6,7 +6,7 @@ import { dropRow, followPointer, restingTop, slideRows } from '../utils/rowDrag'
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
-  Plus,
+  Plus, Minus,
   Layers,
   Trash2,
   Pencil,
@@ -2908,15 +2908,15 @@ function AssetsTab({
             singleLine
             pills={[
               { value: headerTotals.count, label: headerTotals.count === 1 ? 'asset' : 'assets' },
-              { value: privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.value), label: 'current value', shortLabel: 'value', tone: 'neutral' },
+              { value: !totalsReady ? <LoadingDots /> : privacyMode ? PRIVACY_DOTS : formatPreciseCurrency(headerTotals.value), label: 'current value', shortLabel: 'value', tone: 'neutral' },
               ...(headerTotals.invested > 0
                 ? [
                     {
-                      value: privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(headerTotals.pnl, 'INR', 0)} (${rawPercentMagnitude(headerTotals.pnlPercent)})`,
+                      value: !totalsReady ? <LoadingDots /> : privacyMode ? PRIVACY_DOTS : `${rawSignedCurrency(headerTotals.pnl, 'INR', 0)} (${rawPercentMagnitude(headerTotals.pnlPercent)})`,
                       label: 'overall P&L',
                       shortLabel: 'P&L',
-                      tone: (headerTotals.pnl >= 0 ? 'brand' : 'red') as 'brand' | 'red',
-                      valueTone: (headerTotals.pnl >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
+                      tone: (!totalsReady ? 'neutral' : headerTotals.pnl >= 0 ? 'brand' : 'red') as 'neutral' | 'brand' | 'red',
+                      valueTone: !totalsReady ? undefined : ((headerTotals.pnl >= 0 ? 'positive' : 'negative') as 'positive' | 'negative'),
                     },
                   ]
                 : []),
@@ -4510,6 +4510,21 @@ function SipBuyMoreModal({
   );
 }
 
+/** One figure on the holding page. Phones: a label / value row inside one card. Wider screens: its own
+ *  small card, washed green / red when `tinted`. */
+function StatTile({ label, value, sub, tone, tinted, wideOnly, gapAbove }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: 'good' | 'bad'; tinted?: boolean; wideOnly?: boolean; gapAbove?: boolean }) {
+  const wash = tinted && tone ? (tone === 'good' ? 'md:bg-positive-soft' : 'md:bg-negative-soft') : 'md:bg-surface';
+  return (
+    <div className={`${wideOnly ? 'hidden md:block' : 'flex items-center justify-between gap-3 md:block'} ${gapAbove ? 'max-md:pt-2' : ''} min-w-0 md:rounded-[20px] ${wash} md:px-4 md:py-3.5 md:shadow-card md:dark:border md:dark:border-white/10`}>
+      <div className="text-sm text-slate-600 dark:text-slate-300 md:text-xs md:text-muted">{label}</div>
+      <div className={`text-right text-sm font-semibold break-words md:mt-1 md:text-left md:text-xl md:font-bold md:font-numeric ${tone === 'good' ? 'text-emerald-600' : tone === 'bad' ? 'text-red-500' : 'text-ink'}`}>
+        {value}
+        {sub !== undefined && <span className="ml-1 whitespace-nowrap before:content-['('] after:content-[')'] md:ml-1.5 md:text-[13px] md:before:content-none md:after:content-none">{sub}</span>}
+      </div>
+    </div>
+  );
+}
+
 /** Broker-app-style "Holding details" screen — mirrors the layout of a
  *  Kite/Groww holding page (Current/Invested, Unrealised/1D returns, Mkt
  *  price/Avg price/Qty, XIRR, per-lot breakdown, order history, and a
@@ -4875,26 +4890,26 @@ function HoldingDetailView({
         <button
           type="button"
           onClick={() => (onBuy ? onBuy(asset) : setTxMode('buy'))}
-          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97]"
+          className="tap-scale inline-flex h-[54px] items-center justify-center gap-1.5 rounded-2xl text-sm sm:text-base font-bold transition-[filter,background-color] active:scale-[0.97] bg-brand-600 text-white shadow-sm hover:brightness-110"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-positive text-surface"><TrendingUp size={15} aria-hidden /></span>
+          <Plus size={18} strokeWidth={2.6} aria-hidden />
           Buy
         </button>
         <button
           type="button"
           onClick={() => (combinedFrom ? setPickMode('sell') : setTxMode('sell'))}
           disabled={(asset.quantity ?? 0) <= 0}
-          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97] disabled:opacity-40 disabled:shadow-none disabled:hover:bg-surface"
+          className="tap-scale inline-flex h-[54px] items-center justify-center gap-1.5 rounded-2xl text-sm sm:text-base font-bold transition-[filter,background-color] active:scale-[0.97] bg-[#d63447] text-white shadow-sm hover:brightness-110 disabled:opacity-40 disabled:shadow-none disabled:hover:brightness-100"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-negative text-white"><TrendingDown size={15} aria-hidden /></span>
+          <Minus size={18} strokeWidth={2.6} aria-hidden />
           Sell
         </button>
         <button
           type="button"
           onClick={() => (combinedFrom ? setPickMode('dividend') : setTxMode('dividend'))}
-          className="tap-scale inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-line bg-surface pl-1.5 pr-2 text-[13px] sm:text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-surface-hover active:scale-[0.97]"
+          className="tap-scale inline-flex h-[54px] items-center justify-center gap-1.5 rounded-2xl text-sm sm:text-base font-bold transition-[filter,background-color] active:scale-[0.97] bg-surface text-ink shadow-card hover:bg-surface-hover"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-500 text-white dark:bg-slate-600"><Banknote size={15} aria-hidden /></span>
+          <Banknote size={18} aria-hidden />
           Dividend
         </button>
       </div>
@@ -4909,56 +4924,62 @@ function HoldingDetailView({
         />
       )}
 
-      <div className="bg-surface rounded-2xl border border-line p-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs text-slate-600">Current</p>
-            <p className="text-2xl sm:text-3xl font-bold text-ink mt-0.5">
-              {maskPreciseAmount(value, asset.currency, privacyMode)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-slate-600">Invested</p>
-            <p className="text-lg font-normal text-ink -mt-0.5">
-              {maskPreciseAmount(invested ?? value, asset.currency, privacyMode)}
-            </p>
-          </div>
-        </div>
-
-        <div className="border-t border-dashed border-line my-4" />
-
-        <div className="space-y-3">
-          {pnl !== undefined && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">Unrealised returns</span>
-              <span className={`font-semibold ${positive ? 'text-emerald-600' : 'text-red-500'}`}>
-                {mSigned(pnl, asset.currency)}
-                {invested ? ` (${mPct((pnl / invested) * 100)})` : ''}
-              </span>
+      {/* Every figure of the holding, one tile each. */}
+      <div className="bg-surface rounded-2xl border border-line p-5 space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-3 md:border-0 md:bg-transparent md:p-0">
+          {/* Phones keep the large Current / Invested heading above the rows. */}
+          <div className="md:hidden">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs text-slate-600">Current</p>
+                <p className="text-2xl sm:text-3xl font-bold text-ink mt-0.5">{maskPreciseAmount(value, asset.currency, privacyMode)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-600">Invested</p>
+                <p className="text-lg font-normal text-ink -mt-0.5">{maskPreciseAmount(invested ?? value, asset.currency, privacyMode)}</p>
+              </div>
             </div>
+            <div className="border-t border-dashed border-line mt-4 mb-1" />
+          </div>
+          <StatTile wideOnly label="Current" value={maskPreciseAmount(value, asset.currency, privacyMode)} />
+          <StatTile wideOnly label="Invested" value={maskPreciseAmount(invested ?? value, asset.currency, privacyMode)} />
+          {pnl !== undefined && (
+            <StatTile
+              label="Unrealised returns"
+              value={mSigned(pnl, asset.currency)}
+              sub={invested ? mPct((pnl / invested) * 100) : undefined}
+              tone={positive ? 'good' : 'bad'}
+              tinted
+            />
+          )}
+          {dayChangeTotal !== undefined && dayChangePercent !== undefined && (
+            <StatTile
+              label="1D returns"
+              value={<>{dayChangeTotal !== 0 && <TrendArrow up={dayChangeTotal > 0} className="mr-1" />}{mSigned(dayChangeTotal, asset.currency)}</>}
+              sub={mPct(dayChangePercent)}
+              tone={dayChangeTotal >= 0 ? 'good' : 'bad'}
+              tinted
+            />
+          )}
+          {currentPrice !== undefined && <StatTile gapAbove label="Mkt price" value={mPrecise(currentPrice, asset.currency)} />}
+          {asset.avgCost !== undefined && <StatTile label="Avg price" value={mPrecise(asset.avgCost, asset.currency)} />}
+          {qty > 0 && <StatTile label="Total qty" value={mNum(WEIGHT_TRACKED_CLASSES.has(asset.assetClass) ? `${formatGrams(qty)} g` : qty)} />}
+          {sectorName && <StatTile label="Sector" value={sectorName} />}
+          {xirr !== null && (
+            <StatTile
+              gapAbove
+              label={<span className="flex items-center gap-1">XIRR <InfoTip size={12}>XIRR is your annualised return, accounting for the dates of each purchase and sale.</InfoTip></span>}
+              value={mNum(`${xirr.toFixed(2)}%`)}
+            />
           )}
           {/* Daily interest breakdown for deposit-like assets */}
           {DEPOSIT_LIKE_CLASSES.has(asset.assetClass) && asset.startDate && pnl !== undefined && pnl > 0 && (
             <>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300">Days elapsed</span>
-                <span className="font-semibold text-ink">
-                  {Math.floor((Date.now() - new Date(asset.startDate).getTime()) / (24 * 60 * 60 * 1000))} days
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300">Daily interest (avg)</span>
-                <span className="font-semibold text-emerald-600">
-                  {mSigned(
+              <StatTile label="Days elapsed" value={<>{Math.floor((Date.now() - new Date(asset.startDate).getTime()) / (24 * 60 * 60 * 1000))} days</>} />
+              <StatTile label="Daily interest (avg)" value={mSigned(
                     pnl / Math.max(1, Math.floor((Date.now() - new Date(asset.startDate).getTime()) / (24 * 60 * 60 * 1000))),
                     asset.currency
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300">Total interest earned</span>
-                <span className="font-semibold text-emerald-600">{mSigned(pnl, asset.currency)}</span>
-              </div>
+                  )} tone="good" />
+              <StatTile label="Total interest earned" value={mSigned(pnl, asset.currency)} tone="good" />
             </>
           )}
           {/* PPF: term, maturity and this year's deposit room */}
@@ -4970,40 +4991,26 @@ function HoldingDetailView({
             return (
               <>
                 {matDate && (
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-600 dark:text-slate-300">Matures on</span>
-                    <span className="font-semibold text-ink">{formatDate(matDate)}</span>
-                  </div>
+                  <StatTile label="Matures on" value={formatDate(matDate)} />
                 )}
                 {adv && matDate && matDate >= toIsoDate() && (
                   <>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-600 dark:text-slate-300">Deposited in FY {adv.fyLabel}</span>
-                      <span className="font-semibold text-ink">{maskPreciseAmount(adv.deposited, asset.currency, privacyMode)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-600 dark:text-slate-300">Room left this year</span>
-                      <span className="font-semibold text-ink">{maskPreciseAmount(adv.headroom, asset.currency, privacyMode)}</span>
-                    </div>
+                    <StatTile label={<>Deposited in FY {adv.fyLabel}</>} value={maskPreciseAmount(adv.deposited, asset.currency, privacyMode)} />
+                    <StatTile label="Room left this year" value={maskPreciseAmount(adv.headroom, asset.currency, privacyMode)} />
                   </>
                 )}
               </>
             );
           })()}
           {/* IPO tracker: stage, GMP-implied listing, listing gain, upcoming dates, lock-in */}
-          {asset.ipo && <IpoSummary ipo={asset.ipo} currency={asset.currency} />}
-          {asset.ipo?.stage === 'applied' && <IpoAllotmentActions asset={asset} onSave={onQuickUpdate} />}
+          {asset.ipo && <div className="col-span-full"><IpoSummary ipo={asset.ipo} currency={asset.currency} /></div>}
+          {asset.ipo?.stage === 'applied' && <div className="col-span-full"><IpoAllotmentActions asset={asset} onSave={onQuickUpdate} /></div>}
           {/* Residential property: use, size, growth, rental yield, loan equity and lease */}
           {asset.assetClass === 'residential_property' && asset.property && (() => {
             const pd = asset.property;
             const sum = summarizeProperty(asset, trackedLoans, value);
             if (!sum) return null;
-            const row = (label: string, val: ReactNode, tone?: 'good' | 'bad') => (
-              <div key={label} className="flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300">{label}</span>
-                <span className={`font-semibold ${tone === 'good' ? 'text-emerald-600' : tone === 'bad' ? 'text-red-500' : 'text-ink'}`}>{val}</span>
-              </div>
-            );
+            const row = (label: string, val: ReactNode, tone?: 'good' | 'bad') => <StatTile key={label} label={label} value={val} tone={tone} />;
             const usageLabel = { self_occupied: 'Self-occupied', rented: 'Rented out', vacant: 'Vacant', under_construction: 'Under construction' }[pd.usage ?? 'self_occupied'];
             const { appreciation: ap, rental: rt, loan: ln } = sum;
             return (
@@ -5024,62 +5031,6 @@ function HoldingDetailView({
               </>
             );
           })()}
-          {dayChangeTotal !== undefined && dayChangePercent !== undefined && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">1D returns</span>
-              <span className={`font-semibold ${dayChangeTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                {dayChangeTotal !== 0 && <TrendArrow up={dayChangeTotal > 0} className="mr-1" />}
-                {mSigned(dayChangeTotal, asset.currency)} ({mPct(dayChangePercent)})
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-3 mt-5">
-          {currentPrice !== undefined && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">Mkt price</span>
-              <span className="font-semibold text-ink">
-                {mPrecise(currentPrice, asset.currency)}
-              </span>
-            </div>
-          )}
-          {asset.avgCost !== undefined && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">Avg price</span>
-              <span className="font-semibold text-ink">
-                {mPrecise(asset.avgCost, asset.currency)}
-              </span>
-            </div>
-          )}
-          {qty > 0 && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">Total qty</span>
-              <span className="font-semibold text-ink">
-                {mNum(WEIGHT_TRACKED_CLASSES.has(asset.assetClass) ? `${formatGrams(qty)} g` : qty)}
-              </span>
-            </div>
-          )}
-          {sectorName && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">Sector</span>
-              <span className="font-semibold text-ink text-right">{sectorName}</span>
-            </div>
-          )}
-        </div>
-
-        {xirr !== null && (
-          <>
-            <div className="space-y-3 mt-5">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                  XIRR <InfoTip size={12}>XIRR is your annualised return, accounting for the dates of each purchase and sale.</InfoTip>
-                </span>
-                <span className="font-semibold text-ink">{mNum(`${xirr.toFixed(2)}%`)}</span>
-              </div>
-            </div>
-          </>
-        )}
       </div>
 
       {asset.assetClass === 'sip' && <SipQuickActions asset={asset} onUpdate={onQuickUpdate} />}
@@ -5672,7 +5623,7 @@ function BuySellDividendModal({
       ],
     };
     const fy = financialYearOf(date);
-    const group = taxGroupOf(asset.assetClass);
+    const group = taxGroupOf(asset);
     const sliceFor = (a: Asset) =>
       fifoMatch(computeHoldingPnl(a, undefined, false)).realised.filter((x) => x.fy === fy);
     const before = sliceFor(asset);

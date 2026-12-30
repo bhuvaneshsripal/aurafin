@@ -96,7 +96,7 @@ export default function ImportReview({ fileName, rows, onClassChange, onRemove, 
           ].map(([label, text, color]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted">{label}</dt>
-              <dd className={`mt-0.5 truncate text-[15px] font-semibold tabular-nums ${color}`}>{text}</dd>
+              <dd className={`mt-0.5 [overflow-wrap:anywhere] text-[15px] font-semibold tabular-nums ${color}`}>{text}</dd>
             </div>
           ))}
         </dl>

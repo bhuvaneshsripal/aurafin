@@ -101,7 +101,7 @@ export default function TaxTab({ data }: { data: AnalyticsData }) {
 
       {summary.groups.length > 0 && (
         <Card padding="none">
-          <CardHeader divided padded title="Tax summary" description="Losses are set off against gains within the same bucket (short-term loss against either; long-term loss only against long-term)" />
+          <CardHeader divided padded title="Tax summary" description="Losses are set off across buckets, except crypto: short-term loss against any gain, long-term loss only against long-term" />
           <TableContainer>
             <Table>
               <THead>
@@ -179,7 +179,7 @@ export default function TaxTab({ data }: { data: AnalyticsData }) {
       )}
 
       <p className="text-xs leading-relaxed text-muted">
-        Estimates use Indian rules in force since 23 Jul 2024: listed equity and equity funds 20% short-term / 12.5% long-term above ₹1.25 lakh a year (12-month threshold); gold, silver and foreign equity 12.5% long-term after 24 months, short-term at your slab rate; crypto a flat 30% with no loss set-off. Debt funds and other assets are taxed at your slab rate. Cess, surcharge, grandfathering of pre-2018 equity, and brokerage/STT are not modelled. {undated > 0 && `* ${undated} lot match${undated === 1 ? ' has' : 'es have'} no buy or sell date, so it's treated as short-term. `}This is not tax advice, so please confirm with a CA.
+        Estimates use Indian rules in force since 23 Jul 2024: listed equity and equity funds 20% short-term / 12.5% long-term above ₹1.25 lakh a year (12-month threshold); gold, silver and foreign equity 12.5% long-term after 24 months, short-term at your slab rate; Indian-listed gold and silver ETFs the same, but long-term after 12 months; crypto a flat 30% with no loss set-off. Debt funds and other assets are taxed at your slab rate. Cess, surcharge, grandfathering of pre-2018 equity, and brokerage/STT are not modelled. {undated > 0 && `* ${undated} lot match${undated === 1 ? ' has' : 'es have'} no buy or sell date, so it's treated as short-term. `}This is not tax advice, so please confirm with a CA.
       </p>
     </div>
   );

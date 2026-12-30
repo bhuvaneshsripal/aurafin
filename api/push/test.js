@@ -13,6 +13,7 @@ import { getApp } from 'firebase-admin/app';
 import { mailConfigured, sendMail } from '../_lib/mail.js';
 import { accessRequest } from '../_lib/accessRequest.js';
 import { accessGate } from '../_lib/accessGate.js';
+import { verifyEmailSend } from '../_lib/verifyEmail.js';
 import { requestDigestApproval, digestApprovalPage } from '../_lib/digestApproval.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -99,6 +100,9 @@ const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 const appOrigin = (req) => {
   const env = String(process.env.APP_URL ?? '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(env)) return env;
+  // Vercel sets this itself, so emailed links don't depend on what the request claims its host is.
+  const prod = String(process.env.VERCEL_PROJECT_PRODUCTION_URL ?? '').trim();
+  if (prod) return `https://${prod}`;
   const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
   return `https://${host}`;
 };
@@ -197,6 +201,7 @@ export default async function handler(req, res) {
   if (req.query?.resubscribe) return resubscribe(req, res);
   if (req.query?.access) return accessRequest(req, res);
   if (req.query?.gate) return accessGate(req, res);
+  if (req.query?.verify) return verifyEmailSend(req, res, appOrigin(req));
   if (req.query?.pinreset) return resetFlow(req, res, RESET_KINDS.pin);
   if (req.query?.pwreset) return resetFlow(req, res, RESET_KINDS.password);
 
