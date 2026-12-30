@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "start": "node server.js",
     "logos": "node scripts/fetch-broker-logos.mjs"
   },
   "dependencies": {
