@@ -2,10 +2,14 @@ import { create } from 'zustand';
 
 // Base values these scales are relative to — matches the static values that
 // used to live directly in index.css (html font-size, and the .app-scale
-// zoom on the content column). Font defaults to 90%, screen defaults to 100%.
+// zoom on the content column). First-time defaults: laptop 90% font / 100% screen,
+// phone 90% font / 90% screen. The person can change both at any time.
 const BASE_FONT_PX = 17;
 const DEFAULT_FONT_SCALE = 0.9;
 const DEFAULT_SCREEN_SCALE = 1;
+const PHONE_SCREEN_SCALE = 0.9;
+// Narrow screens, plus phones held sideways (wider, but short and touch-only).
+const PHONE_QUERY = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
 
 const FONT_STEP = 0.05;
 const FONT_MIN = 0.85;
@@ -49,6 +53,15 @@ function clamp(value: number, min: number, max: number) {
 // +/- taps.
 function round(value: number) {
   return Math.round(value * 100) / 100;
+}
+
+function deviceScreenScale() {
+  return window.matchMedia(PHONE_QUERY).matches ? PHONE_SCREEN_SCALE : DEFAULT_SCREEN_SCALE;
+}
+
+/** True if this browser was already using the app before (signed in, or picked a theme). */
+function isReturningUser() {
+  return localStorage.getItem('aurafin-cached-user') !== null || localStorage.getItem('aurafin-theme') !== null;
 }
 
 function applyFontScale(scale: number) {
@@ -116,12 +129,14 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>((set, get) =
       FONT_MIN,
       FONT_MAX
     );
-    const storedScreen = parseFloat(localStorage.getItem(SCREEN_KEY) ?? '');
-    const screenScale = clamp(
-      Number.isFinite(storedScreen) ? storedScreen : DEFAULT_SCREEN_SCALE,
-      SCREEN_MIN,
-      SCREEN_MAX
-    );
+    let storedScreen = parseFloat(localStorage.getItem(SCREEN_KEY) ?? '');
+    if (!Number.isFinite(storedScreen)) {
+      // Nothing chosen yet. Decide once and save it: first-time users get the default for
+      // their device, people already using the app keep the 100% they have been seeing.
+      storedScreen = isReturningUser() ? DEFAULT_SCREEN_SCALE : deviceScreenScale();
+      try { localStorage.setItem(SCREEN_KEY, String(storedScreen)); } catch { /* best-effort */ }
+    }
+    const screenScale = clamp(storedScreen, SCREEN_MIN, SCREEN_MAX);
     applyFontScale(fontScale);
     applyScreenScale(screenScale);
     set({ fontScale, screenScale });
@@ -158,9 +173,10 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>((set, get) =
     set({ screenScale: next });
   },
   resetScreen: () => {
-    applyScreenScale(DEFAULT_SCREEN_SCALE);
-    localStorage.setItem(SCREEN_KEY, String(DEFAULT_SCREEN_SCALE));
-    set({ screenScale: DEFAULT_SCREEN_SCALE });
+    const next = deviceScreenScale();
+    applyScreenScale(next);
+    localStorage.setItem(SCREEN_KEY, String(next));
+    set({ screenScale: next });
   },
 }));
 

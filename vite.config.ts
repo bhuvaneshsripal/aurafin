@@ -337,7 +337,7 @@ export default defineConfig({
       // reopened. A new version only arrives when the person taps Update (Settings > New version),
       // which clears the old worker and registers the new build's.
       filename: `sw-${BUILD_ID}.js`,
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'favicon-32.png', 'favicon-16.png', 'maskable-512.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'favicon-32.png', 'favicon-16.png', 'maskable-coin-512.png'],
       manifest: {
         name: 'Aurafin · Net Worth Tracker',
         short_name: 'Aurafin',
@@ -356,7 +356,7 @@ export default defineConfig({
           { src: '/favicon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           // Dedicated maskable icon with safe-zone padding so Android's
           // round/squircle masks don't crop the logo.
-          { src: '/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/maskable-coin-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
           { name: 'Wealth', url: '/wealth', icons: [{ src: '/favicon-192.png', sizes: '192x192' }] },

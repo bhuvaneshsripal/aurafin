@@ -25,6 +25,7 @@ import { useAssetsStore } from '../store/assetsStore';
 import { useLiabilitiesStore } from '../store/liabilitiesStore';
 import { useSnapshotsStore } from '../store/snapshotsStore';
 import { useHouseholdProfilesStore } from '../store/householdProfilesStore';
+import { useTransactionsStore } from '../store/transactionsStore';
 import { upsertDoc } from '../hooks/useFirestoreSync';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useTopbarMenuFlag } from '../hooks/useTopbarMenuFlag';
@@ -56,11 +57,11 @@ type QuickAction = 'expense' | 'income' | 'transfer' | 'asset' | 'liability' | '
  *  'fab' / 'center' = the floating round "+" and its fan (no longer used by the bottom bar). */
 /** The phone top bar's menu, top to bottom. No action = the Import page. */
 const HEADER_ITEMS: { action?: Exclude<QuickAction, null>; label: string; icon: typeof Plus; color: string }[] = [
+  { action: 'asset', label: 'Asset', icon: Coins, color: 'text-blue-700 dark:text-blue-400' },
+  { action: 'liability', label: 'Liability', icon: Landmark, color: 'text-negative' },
   { action: 'expense', label: 'Expense', icon: ArrowUpRight, color: 'text-negative' },
   { action: 'income', label: 'Income', icon: ArrowDownRight, color: 'text-positive' },
   { action: 'transfer', label: 'Transfer', icon: ArrowLeftRight, color: 'text-ink' },
-  { action: 'asset', label: 'Asset', icon: Coins, color: 'text-blue-700 dark:text-blue-400' },
-  { action: 'liability', label: 'Liability', icon: Landmark, color: 'text-negative' },
   { label: 'Import statement', icon: Upload, color: 'text-positive' },
 ];
 
@@ -325,19 +326,19 @@ export default function QuickAddMenu({ variant = 'desktop' }: { variant?: 'deskt
         {menuOpen && !isFab && !isHeader && (
           <div className="animate-menu-in absolute right-0 mt-2 w-60 bg-surface border border-line rounded-xl shadow-lg overflow-hidden z-30 pb-1">
             <p className="px-4 pt-3 pb-1 text-xs font-medium text-faint">
-              Cashflow
-            </p>
-            <MenuItem icon={ArrowDownLeft} color="text-muted" label="Expense" onClick={() => open('expense')} />
-            <MenuItem icon={ArrowUpRight} color="text-muted" label="Income" onClick={() => open('income')} />
-            <MenuItem icon={ArrowLeftRight} color="text-muted" label="Transfer" onClick={() => open('transfer')} />
-
-            <div className="border-t border-line-soft mt-1" />
-            <p className="px-4 pt-3 pb-1 text-xs font-medium text-faint">
               Wealth
             </p>
             <MenuItem icon={Coins} color="text-muted" label="Asset" hint={isHeader ? undefined : SHORTCUT_HINT.addAsset} onClick={() => open('asset')} />
             <MenuItem icon={Landmark} color="text-muted" label="Liability" onClick={() => open('liability')} />
             <MenuItem icon={Camera} color="text-muted" label="Snapshot" hint={isHeader ? undefined : SHORTCUT_HINT.snapshot} onClick={() => open('snapshot')} />
+
+            <div className="border-t border-line-soft mt-1" />
+            <p className="px-4 pt-3 pb-1 text-xs font-medium text-faint">
+              Cashflow
+            </p>
+            <MenuItem icon={ArrowDownLeft} color="text-muted" label="Expense" onClick={() => open('expense')} />
+            <MenuItem icon={ArrowUpRight} color="text-muted" label="Income" onClick={() => open('income')} />
+            <MenuItem icon={ArrowLeftRight} color="text-muted" label="Transfer" onClick={() => open('transfer')} />
           </div>
         )}
       </div>
@@ -414,6 +415,25 @@ function MenuItem({
 
 const inputClass = inputClasses;
 
+const DEFAULT_CATEGORIES: Record<string, string[]> = {
+  expense: ['Food', 'Groceries', 'Transport', 'Rent', 'Bills', 'Shopping'],
+  income: ['Salary', 'Interest', 'Dividend', 'Freelance', 'Gift', 'Refund'],
+};
+
+/** Small tappable shortcut under a field. */
+function Chip({ active, onClick, children }: { active?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`tap-scale rounded-full border px-3 py-1 text-xs font-medium ${active ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-surface text-ink-2 hover:bg-surface-hover'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <label className="block">
@@ -433,9 +453,25 @@ export function TransactionForm({ type, onDone }: { type: TransactionType; onDon
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [date, setDate] = useState(toIsoDate());
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const transactions = useTransactionsStore((s) => s.transactions);
+  const mine = transactions.filter((t) => t.type === type && (!activeProfileId || t.profileId === activeProfileId));
 
-  const submit = async () => {
+  // Most-used categories first, topped up with common ones.
+  const counts = new Map<string, number>();
+  mine.forEach((t) => counts.set(t.category, (counts.get(t.category) ?? 0) + 1));
+  const used = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!);
+  const chips = [...used, ...DEFAULT_CATEGORIES[type].filter((c) => !used.some((u) => u.toLowerCase() === c.toLowerCase()))].slice(0, 6);
+
+  const now = new Date();
+  const yesterday = toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const monthTotal = mine
+    .filter((t) => t.date.slice(0, 7) === date.slice(0, 7) && t.currency === currency)
+    .reduce((sum, t) => sum + t.amount, 0);
+  const recent = [...mine].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+
+  const submit = async (another = false) => {
     if (busy || !user) return;
     const value = Number(amount);
     if (!category.trim()) {
@@ -455,13 +491,23 @@ export function TransactionForm({ type, onDone }: { type: TransactionType; onDon
         amount: value,
         currency,
         date,
+        note: note.trim() || undefined,
         // Same as the Money page's own Add form: file it under the profile
         // that's currently selected. Without this the record had no owner and
         // was hidden from every profile-specific view (Money, Overview...).
         profileId: activeProfileId ?? undefined,
       };
+      // Firestore rejects undefined fields.
+      if (!t.note) delete t.note;
       await upsertDoc(user, 'transactions', t);
-      onDone();
+      if (another) {
+        setCategory('');
+        setAmount('');
+        setNote('');
+        toast.success('Saved. Add the next one.');
+      } else {
+        onDone();
+      }
     } catch {
       toast.error('Could not save this. Please check your connection and try again.');
     } finally {
@@ -479,6 +525,11 @@ export function TransactionForm({ type, onDone }: { type: TransactionType; onDon
           placeholder={type === 'income' ? 'e.g. Salary' : 'e.g. Rent, Groceries'}
         />
       </Field>
+      <div className="flex flex-wrap gap-2">
+        {chips.map((c) => (
+          <Chip key={c} active={category === c} onClick={() => setCategory(c)}>{c}</Chip>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Amount" required>
           <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0" />
@@ -487,12 +538,54 @@ export function TransactionForm({ type, onDone }: { type: TransactionType; onDon
           <CurrencySelect value={currency} onChange={setCurrency} className={inputClass} />
         </Field>
       </div>
+      <div className="flex flex-wrap gap-2">
+        {[100, 500, 1000, 5000].map((n) => (
+          <Chip key={n} onClick={() => setAmount(String((Number(amount) || 0) + n))}>+{n.toLocaleString('en-IN')}</Chip>
+        ))}
+        {amount && <Chip onClick={() => setAmount('')}>Clear</Chip>}
+      </div>
       <Field label="Date" required>
         <DateInput value={date} onChange={(v) => setDate(v)} className={inputClass} />
       </Field>
-      <button onClick={submit} disabled={busy} className="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors w-full bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-60 disabled:cursor-not-allowed">
-        {busy ? 'Saving…' : 'Save'}
-      </button>
+      <div className="flex gap-2">
+        <Chip active={date === toIsoDate()} onClick={() => setDate(toIsoDate())}>Today</Chip>
+        <Chip active={date === yesterday} onClick={() => setDate(yesterday)}>Yesterday</Chip>
+      </div>
+      <Field label="Note">
+        <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} placeholder="Optional" />
+      </Field>
+      <p className="text-xs text-muted">
+        {type === 'income' ? 'Received' : 'Spent'} this month: {formatPreciseCurrency(monthTotal, currency)}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => submit(true)} disabled={busy} className={buttonClasses('secondary', 'md', 'w-full justify-center')}>
+          Save &amp; add another
+        </button>
+        <button onClick={() => submit()} disabled={busy} className={buttonClasses('primary', 'md', 'w-full justify-center')}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      {recent.length > 0 && (
+        <div className="border-t border-line-soft pt-3">
+          <p className="text-xs font-medium text-faint mb-1">Recent, tap to repeat</p>
+          {recent.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setCategory(t.category);
+                setAmount(String(t.amount));
+                setCurrency(t.currency);
+                setNote(t.note ?? '');
+              }}
+              className="flex w-full justify-between rounded-lg px-2 py-1.5 text-sm text-ink-2 hover:bg-surface-hover"
+            >
+              <span>{t.category}</span>
+              <span>{formatPreciseCurrency(t.amount, t.currency)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -505,6 +598,11 @@ function TransferForm({ onDone }: { onDone: () => void }) {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const from = assets.find((a) => a.id === fromId);
+  const to = assets.find((a) => a.id === toId);
+  const value = Number(amount);
+  const options = assets.map((a) => ({ value: a.id, label: `${a.name.toUpperCase()} · ${formatPreciseCurrency(a.value, a.currency ?? 'INR')}` }));
+
   if (assets.length < 2) {
     return (
       <p className="text-sm text-slate-500">
@@ -515,9 +613,6 @@ function TransferForm({ onDone }: { onDone: () => void }) {
 
   const submit = async () => {
     if (busy || !user) return;
-    const value = Number(amount);
-    const from = assets.find((a) => a.id === fromId);
-    const to = assets.find((a) => a.id === toId);
     if (!from || !to) {
       toast.error('Pick both accounts.');
       return;
@@ -561,20 +656,46 @@ function TransferForm({ onDone }: { onDone: () => void }) {
           value={fromId}
           onChange={setFromId}
           className={inputClass}
-          options={assets.map((a) => ({ value: a.id, label: a.name.toUpperCase() }))}
+          options={options}
         />
       </Field>
+      <div className="flex justify-center">
+        <Chip onClick={() => { setFromId(toId); setToId(fromId); }}>⇅ Swap</Chip>
+      </div>
       <Field label="To" required>
         <CustomSelect
           value={toId}
           onChange={setToId}
           className={inputClass}
-          options={assets.map((a) => ({ value: a.id, label: a.name.toUpperCase() }))}
+          options={options}
         />
       </Field>
       <Field label="Amount" required>
         <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0" />
       </Field>
+      {from && (
+        <div className="flex flex-wrap gap-2">
+          {[25, 50, 100].map((pct) => (
+            <Chip key={pct} onClick={() => setAmount(String(Math.floor(from.value * pct) / 100))}>
+              {pct === 100 ? 'All' : `${pct}%`}
+            </Chip>
+          ))}
+        </div>
+      )}
+      {from && to && from.id !== to.id && value > 0 && (from.currency ?? 'INR') === (to.currency ?? 'INR') && (
+        <div className="rounded-lg border border-line p-3 text-sm space-y-1">
+          {value > from.value ? (
+            <p className="text-negative">That's more than the balance in {from.name}.</p>
+          ) : (
+            [[from, from.value - value] as const, [to, to.value + value] as const].map(([a, after]) => (
+              <div key={a.id} className="flex justify-between gap-3">
+                <span className="text-muted">{a.name} after</span>
+                <span className="font-medium text-ink">{formatPreciseCurrency(after, a.currency ?? 'INR')}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
       <button onClick={submit} disabled={busy} className="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors w-full bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-60 disabled:cursor-not-allowed">
         {busy ? 'Recording…' : 'Record Transfer'}
       </button>
@@ -605,6 +726,7 @@ function SnapshotForm({ onDone }: { onDone: () => void }) {
   // squash the Overview chart's x-axis (every tick reads the same day) and
   // draw a misleading near-vertical jump between them.
   const todaysSnapshot = snapshots.find((s) => s.date === today);
+  const previous = snapshots.filter((s) => s.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
 
   const submit = async () => {
     if (!user) return;
@@ -647,6 +769,14 @@ function SnapshotForm({ onDone }: { onDone: () => void }) {
           <span className="font-semibold text-ink">{formatPreciseCurrency(netWorth)}</span>
         </div>
       </div>
+      {previous && (
+        <p className="text-sm text-muted">
+          Change since {previous.date.split('-').reverse().join('/')}:{' '}
+          <span className={netWorth >= previous.netWorth ? 'text-positive' : 'text-negative'}>
+            {netWorth >= previous.netWorth ? '+' : '−'}{formatPreciseCurrency(Math.abs(netWorth - previous.netWorth))}
+          </span>
+        </p>
+      )}
       <button onClick={submit} className="inline-flex items-center justify-center gap-2 h-10 sm:h-9 px-4 text-sm font-medium rounded-lg transition-colors w-full bg-brand-600 hover:bg-brand-700 text-white">
         Save Snapshot
       </button>
