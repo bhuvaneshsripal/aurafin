@@ -3399,7 +3399,7 @@ function AssetsTab({
               screens. The full table below is for sm+ screens where there's
               room for every column. */}
           {!isSmUp && (
-          <div className="bg-surface divide-y divide-line-soft -mx-4">
+          <Card padding="none" className={cn('divide-y divide-line-soft', !draggingId && 'overflow-hidden')}>
             {displayRows.map((r) => {
               const a = r.asset;
               const invested = r.invested ?? r.value;
@@ -3438,17 +3438,22 @@ function AssetsTab({
                     }
                   }}
                   style={{ touchAction: armedId === a.id ? 'none' : undefined, WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
-                  className={`grid grid-cols-[1fr_auto] items-center gap-2 px-4 py-3 active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer select-none ${
+                  className={`grid grid-cols-[1fr_auto] items-center gap-2 pl-3 pr-1.5 py-3.5 transition-colors active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer select-none ${
                     isBeingDragged ? 'relative z-10 bg-surface rounded-xl shadow-2xl ring-2 ring-brand-400 touch-none' : armedId === a.id ? 'ring-2 ring-inset ring-brand-400' : ''
                   }`}
                 >
                   <div className="min-w-0 flex items-center gap-2.5">
-                    {MARKET_SELECTABLE_CLASSES.has(a.assetClass) && (a.symbol || a.assetClass === 'etf') && (
-                      <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={30} />
+                    {MARKET_SELECTABLE_CLASSES.has(a.assetClass) && (a.symbol || a.assetClass === 'etf') ? (
+                      <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={34} />
+                    ) : (
+                      // Same-sized tile for holdings with no company logo, so every name starts in one line.
+                      <span aria-hidden className="h-[34px] w-[34px] shrink-0 inline-flex items-center justify-center rounded-lg bg-surface-muted text-muted">
+                        <Wallet size={18} />
+                      </span>
                     )}
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink leading-snug break-words">{a.name}</p>
-                      <p className="text-[11px] text-slate-600 mt-0.5 truncate flex items-center gap-1">
+                      <p className="text-xs text-muted mt-1 truncate flex items-center gap-1">
                         <span className="truncate">{subtitle}{a.combinedFrom ? ` · ${a.combinedFrom.length} profiles` : ''}</span>
                         {isUnknownHolding(a) && (
                           <span title="Unknown" aria-label="Unknown" className="shrink-0 inline-flex">
@@ -3468,7 +3473,7 @@ function AssetsTab({
                         Market price for every row (same as the header
                         toggle) instead of opening the holding. */}
                     <div
-                      className="text-right shrink-0 cursor-pointer -my-3 py-3 pl-3"
+                      className="text-right shrink-0 cursor-pointer -my-3 py-3 pl-1"
                       onClick={(e) => {
                         e.stopPropagation();
                         if (suppressRowClickRef.current) return;
@@ -3522,16 +3527,16 @@ function AssetsTab({
                           e.stopPropagation();
                           openHoldingsMenu(a.id, e.currentTarget);
                         }}
-                        className="h-8 w-8 -mr-1 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600"
+                        className="h-9 w-6 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-faint"
                       >
-                        <MoreVertical size={13} />
+                        <MoreVertical size={16} />
                       </button>
                     </div>
                   </div>
                 </div>
               );
             })}
-          </div>
+          </Card>
           )}
 
           {/* Per-holding table (sm and up). Column headers are clickable and
