@@ -47,6 +47,29 @@ async function readBody(req) {
   try { return JSON.parse(text); } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
 }
 
+// Vercel's CDN keeps API answers for the `s-maxage` the handler asks for. Render has no
+// such cache in front of a web service, so keep them in memory here.
+const cache = new Map();
+
+function remember(req, res, key) {
+  const hit = cache.get(key);
+  if (hit && hit.expires > Date.now()) {
+    res.writeHead(200, hit.headers).end(hit.body);
+    return true;
+  }
+  const end = res.end.bind(res);
+  res.end = (body, ...rest) => {
+    const control = String(res.getHeader('Cache-Control') ?? '');
+    const seconds = Number(/s-maxage=(\d+)/.exec(control)?.[1] ?? 0);
+    if (res.statusCode === 200 && seconds > 0 && body && body.length < 1e6) {
+      if (cache.size >= 500) cache.delete(cache.keys().next().value);
+      cache.set(key, { body, headers: { ...res.getHeaders() }, expires: Date.now() + seconds * 1000 });
+    }
+    return end(body, ...rest);
+  };
+  return false;
+}
+
 function addVercelHelpers(res) {
   res.status = (code) => ((res.statusCode = code), res);
   res.json = (data) => {
@@ -71,6 +94,9 @@ async function handleApi(req, res, url) {
       query[key] = all.length > 1 ? all : all[0];
     }
     route.names.forEach((name, i) => (query[name] = decodeURIComponent(match[i + 1])));
+    // Only public market data is cached, never signed-in requests.
+    const shared = req.method === 'GET' && !req.headers.authorization && /^\/api\/(market|mf)\//.test(url.pathname);
+    if (shared && remember(req, res, url.pathname + url.search)) return;
     req.query = query;
     req.body = await readBody(req);
     addVercelHelpers(res);

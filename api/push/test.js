@@ -98,7 +98,7 @@ const maskEmail = (email) => {
 };
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const appOrigin = (req) => {
-  const env = String(process.env.APP_URL ?? '').trim().replace(/\/+$/, '');
+  const env = String(process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(env)) return env;
   // Vercel sets this itself, so emailed links don't depend on what the request claims its host is.
   const prod = String(process.env.VERCEL_PROJECT_PRODUCTION_URL ?? '').trim();

@@ -153,7 +153,7 @@ const NAVY = '#0B1226';
 
 /** Public address of the app, used for the logo in the email header. */
 function appUrl() {
-  const v = process.env.APP_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'aurafin-five.vercel.app';
+  const v = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'aurafin-five.vercel.app';
   return /^https?:\/\//i.test(v) ? v.replace(/\/+$/, '') : `https://${v.replace(/\/+$/, '')}`;
 }
 
