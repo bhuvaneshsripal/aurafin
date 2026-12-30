@@ -3443,13 +3443,11 @@ function AssetsTab({
                   }`}
                 >
                   <div className="min-w-0 flex items-center gap-2.5">
-                    {MARKET_SELECTABLE_CLASSES.has(a.assetClass) && (a.symbol || a.assetClass === 'etf') ? (
+                    {a.assetClass === 'stock' && a.symbol ? (
                       <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={34} />
                     ) : (
-                      // Same-sized tile for holdings with no company logo, so every name starts in one line.
-                      <span aria-hidden className="h-[34px] w-[34px] shrink-0 inline-flex items-center justify-center rounded-lg bg-surface-muted text-muted">
-                        <Wallet size={18} />
-                      </span>
+                      // Logos are for stocks only; this blank space keeps every name starting in one line.
+                      <span aria-hidden className="h-[34px] w-[34px] shrink-0" />
                     )}
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink leading-snug break-words">{a.name}</p>
@@ -3635,8 +3633,10 @@ function AssetsTab({
                                 isBeingDragged ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                               }`}
                             />
-                            {MARKET_SELECTABLE_CLASSES.has(a.assetClass) && (a.symbol || a.assetClass === 'etf') && (
+                            {a.assetClass === 'stock' && a.symbol ? (
                               <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={34} />
+                            ) : (
+                              <span aria-hidden className="h-[34px] w-[34px] shrink-0" />
                             )}
                             <div className="min-w-0">
                               <p className="font-medium text-ink truncate max-w-[16rem]">{a.name}</p>
