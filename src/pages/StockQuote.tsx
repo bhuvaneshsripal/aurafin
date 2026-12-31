@@ -219,7 +219,7 @@ export default function StockQuote() {
     setAlert(null);
     const msg = `${name} is ${alert.dir === 'above' ? 'above' : 'below'} ${fmtPrice(alert.target, market)} — now ${fmtPrice(price, market)}`;
     useAlertsStore.getState().add({ kind: alert.dir === 'above' ? 'up' : 'down', title: 'Price alert', body: msg });
-    toast(msg, 'info', 'top', 8000);
+    toast(msg, 'info', 'bottom', 8000);
   }, [price, alert, market, name, toast]);
 
 

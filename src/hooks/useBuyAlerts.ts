@@ -75,7 +75,8 @@ export function useBuyAlerts() {
       const money = (v: number) => formatCurrency(v, currency, { fractionDigits: 2 });
       const title = `${n.name.toUpperCase()} hit your target`;
       const body = `Now ${money(prices[buyNoteKey(n)])} · target ${money(n.buyPrice)}`;
-      toast.success(`${title} of ${money(n.buyPrice)}`);
+      // Title on the first line, detail on the second (see Toaster).
+      toast.success(`${title}\n${body}`);
       useAlertsStore.getState().add({ id: `note-${n.id}:${n.buyPrice}`, kind: 'down', title, body, url: '/note' });
       // Quiet hours: listed in the bell, no phone pop-up.
       if (quiet) continue;

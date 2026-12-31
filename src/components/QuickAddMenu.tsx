@@ -62,6 +62,7 @@ const HEADER_ITEMS: { action?: Exclude<QuickAction, null>; label: string; icon: 
   { action: 'expense', label: 'Expense', icon: ArrowUpRight, color: 'text-negative' },
   { action: 'income', label: 'Income', icon: ArrowDownRight, color: 'text-positive' },
   { action: 'transfer', label: 'Transfer', icon: ArrowLeftRight, color: 'text-ink' },
+  { action: 'snapshot', label: 'Snapshot', icon: Camera, color: 'text-muted' },
   { label: 'Import statement', icon: Upload, color: 'text-positive' },
 ];
 

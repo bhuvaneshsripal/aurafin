@@ -793,7 +793,11 @@ export function useWealthFilterSync() {
     const ref = doc(db, 'users', user.uid, 'meta', 'wealthFilters');
     const unsub = onSnapshot(
       ref,
+      // Also report when the server confirms what the on-device cache said.
+      { includeMetadataChanges: true },
       (snap) => {
+        // "Nothing saved" from the cache alone may just mean not downloaded yet: wait for the server.
+        if (!snap.exists() && snap.metadata.fromCache && navigator.onLine) return;
         const data = snap.data();
         syncFromRemote(
           data

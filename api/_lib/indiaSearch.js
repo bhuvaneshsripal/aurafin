@@ -111,7 +111,8 @@ async function searchYahooIndia(q) {
       )
       .map((r) => ({
         symbol: r.symbol,
-        name: r.shortname ?? r.longname ?? r.symbol,
+        name: r.longname || r.shortname || r.symbol,
+        _full: Boolean(r.longname),
         exchDisp: r.exchDisp,
         exchange: r.exchange,
         quoteType: r.quoteType,
@@ -167,12 +168,18 @@ export async function searchIndia(query) {
   const quotes = [];
   // Known nicknames first (their live name, when an upstream returned one, wins below).
   const upstream = lists.filter(Boolean).flat();
-  const liveName = new Map(upstream.map((r) => [baseOf(r.symbol), r.name]));
+  // Best live name per share: a full registered name beats an abbreviated one, and either
+  // beats NSE's entry, which has no company name.
+  const liveName = new Map();
+  for (const r of [...upstream].sort((x, y) => Number(!!x._full) - Number(!!y._full))) {
+    const key = baseOf(r.symbol);
+    if (r.name && r.name.toUpperCase() !== String(r.symbol).toUpperCase() && r.name.toUpperCase() !== key) liveName.set(key, r.name);
+  }
   for (const r of [...aliasHits, ...upstream]) {
     const key = baseOf(r.symbol);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    quotes.push(r._alias && liveName.get(key) && liveName.get(key) !== key ? { ...r, name: liveName.get(key) } : r);
+    quotes.push(liveName.has(key) ? { ...r, name: liveName.get(key) } : r);
   }
 
   // Most relevant first: nicknames, then exact / prefix matches on the symbol or name.
@@ -192,5 +199,5 @@ export async function searchIndia(query) {
     .map((r, i) => ({ r, i, s: score(r) }))
     .sort((a, b) => a.s - b.s || a.i - b.i)
     .map((x) => x.r);
-  return { quotes: ranked.slice(0, 10).map(({ _alias, ...r }) => r), partial: failed > 0 };
+  return { quotes: ranked.slice(0, 10).map(({ _alias, _full, ...r }) => r), partial: failed > 0 };
 }

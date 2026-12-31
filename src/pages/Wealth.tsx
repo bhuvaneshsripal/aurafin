@@ -99,6 +99,7 @@ import { showSuccessFlash } from '../utils/successFlash';
 import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfilesStore';
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
 import { upsertDoc, removeDoc, saveWealthFilters, saveWealthFilterExtras, saveWealthSort } from '../hooks/useFirestoreSync';
+import SwingPanel from '../components/SwingPanel';
 import { useWealthFilterStore, type WealthExtraFilterField } from '../store/wealthFilterStore';
 import { useHoldingsExport } from '../hooks/useHoldingsExport';
 import ExportButton from '../components/ExportButton';
@@ -188,7 +189,7 @@ import {
   computeSipLiveValue,
   type MfSearchResult,
 } from '../utils/mutualFunds';
-import { fetchLivePrices, fetchFxRate, searchStockSymbols, shortCompanyName, type StockSearchResult } from '../utils/marketPrices';
+import { fetchLivePrices, fetchFxRate, searchStockSymbols, fullCompanyName, type StockSearchResult } from '../utils/marketPrices';
 import { buildCategoryBreakdown, type CategoryBreakdown } from '../utils/portfolioAnalytics';
 import { useAnalyticsData } from './analytics/useAnalyticsData';
 import CategoryBreakdownList from './analytics/CategoryBreakdown';
@@ -228,7 +229,7 @@ import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, y
 import { inToast } from '../utils/toastGuard';
 import { confirmAction } from '../store/confirmStore';
 
-type Tab = 'assets' | 'liabilities' | 'performs' | 'weekly' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
+type Tab = 'assets' | 'swing' | 'liabilities' | 'performs' | 'weekly' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
 const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'pnlPct', 'alloc', 'dayChange'] as const;
 type SortKey = 'recent' | 'manual' | 'name' | 'qty' | 'avgCost' | 'perUnit' | 'invested' | 'value' | 'pnl' | 'pnlPct' | 'alloc' | 'dayChange';
 type EntryType = 'asset' | 'liability';
@@ -360,7 +361,7 @@ export default function Wealth() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useUrlTab<Tab>(['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
+  const [tab, setTab] = useUrlTab<Tab>(['assets', 'swing', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'], 'assets');
   const [startCategoryKey, setStartCategoryKey] = useState<string | undefined>();
   // A holding opened from the Performance tab keeps the URL on ?tab=performs. Its details page is drawn by
   // AssetsTab, and once it is closed (Back / arrow) the Performance tab itself is shown again, not the Assets list.
@@ -369,7 +370,7 @@ export default function Wealth() {
 
   // Phones: swipe sideways to move between the tabs (Assets -> Liabilities -> Performance -> ...), and the
   // page slides in from the side it lives on (same feel as the Watchlist tabs).
-  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
+  const WEALTH_TAB_ORDER: Tab[] = ['assets', 'swing', 'liabilities', 'performs', 'weekly', 'trades', 'networth', 'allocation', 'analytics', 'ipo'];
   const addFlow: EntryType | null =
     !isViewOnly() && searchParams.get('add') === '1'
       ? searchParams.get('entry') === 'liability'
@@ -440,6 +441,9 @@ export default function Wealth() {
           onAdd={() => openAddRef.current('asset')}
           onHoldingClosed={openedFromPerforms ? () => setPerfDismissedKey(location.key) : undefined}
         />
+      )}
+      {t === 'swing' && (
+        <AssetsTab tab={t} setTab={setTab} onAdd={() => openAddRef.current('asset')} footer={<SwingPanel />} />
       )}
       {t === 'liabilities' && (
         <LiabilitiesTab tab={t} setTab={setTab} onAdd={() => openAddRef.current('liability')} />
@@ -605,7 +609,8 @@ function AddWealthPage({
       // A newly added stock/ETF starts as "Known" so its marker is never empty.
       // The form always sends a profileId key; an empty one means "common" (All profiles) on purpose.
       const withProfile = asset.profileId || 'profileId' in asset ? asset : { ...asset, profileId: activeProfileId ?? undefined };
-      const toSave = withDefaultKnown(withProfile);
+      const added = withDefaultKnown(withProfile);
+      const toSave = searchParams.get('tab') === 'swing' ? { ...added, swing: true } : added;
       // Each add is its own entry. To add to an existing holding (and re-average the
       // cost), the user opens that holding from the duplicate notice and adds a purchase.
       // If this asset class is arranged A-Z by hand, slot the new holding in
@@ -1041,6 +1046,7 @@ function TabNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       onChange={setTab}
       items={[
         { key: 'assets', label: 'Assets' },
+        { key: 'swing', label: 'Swing' },
         { key: 'liabilities', label: 'Liabilities' },
         { key: 'performs', label: 'Performance' },
         { key: 'weekly', label: 'Weekly AVG' },
@@ -1293,7 +1299,9 @@ function AssetsTab({
   setTab,
   onAdd,
   onHoldingClosed,
+  footer,
 }: {
+  footer?: React.ReactNode;
   tab: Tab;
   setTab: (t: Tab) => void;
   onAdd: () => void;
@@ -1310,7 +1318,12 @@ function AssetsTab({
   // What the list shows. In "All profiles" the same stock held in several profiles is ONE row at the
   // weighted-average cost (display only: `assets` above stays the real, saved holdings, and every save /
   // delete / reorder below still works on those). With a single profile selected nothing is combined.
-  const viewAssets = useMemo(() => (activeProfileId ? assets : combineAcrossProfiles(assets)), [assets, activeProfileId]);
+  // Swing trades and long-term holdings are combined separately, so one never absorbs the other.
+  const viewAssets = useMemo(
+    () => (activeProfileId ? assets : [false, true].flatMap((sw) => combineAcrossProfiles(assets.filter((a) => !!a.swing === sw)))),
+    [assets, activeProfileId]
+  );
+  const swingTab = tab === 'swing';
   const livePrices = useLivePricesStore((s) => s.prices);
   const previousCloses = useLivePricesStore((s) => s.previousCloses);
   const dayChangeResetActive = useDayChangeResetWindow();
@@ -1390,13 +1403,6 @@ function AssetsTab({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // Start from the synced sort (kept in the filter store, which follows the
-  // account across devices) so coming back to this page doesn't reset it.
-  const [sortKey, setSortKey] = useState<SortKey>(() => {
-    const k = useWealthFilterStore.getState().sortKey;
-    return (SORT_KEYS as readonly string[]).includes(k) ? (k as SortKey) : 'recent';
-  });
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(() => useWealthFilterStore.getState().sortDir);
   // Filter selection, synced across devices via wealthFilterStore /
   // useWealthFilterSync (mounted at the app root, see App.tsx) instead of
   // localStorage — so choosing a filter here shows up already applied the
@@ -1431,24 +1437,17 @@ function AssetsTab({
       saveWealthFilters(user, { categories: selectedCategories, types: selectedTypes, currencies });
     }
   };
-  // Sort sync. Remote -> local: a sort chosen on another device (or loaded
-  // at login) is applied here. Local -> remote: a sort chosen here is saved.
-  // Each side only acts when the two differ, so they can't ping-pong.
-  const remoteSortKey = useWealthFilterStore((s) => s.sortKey);
-  const remoteSortDir = useWealthFilterStore((s) => s.sortDir);
-  useEffect(() => {
-    if (!filtersLoaded) return;
-    if ((SORT_KEYS as readonly string[]).includes(remoteSortKey)) {
-      setSortKey((prev) => (prev === remoteSortKey ? prev : (remoteSortKey as SortKey)));
-    }
-    setSortDir((prev) => (prev === remoteSortDir ? prev : remoteSortDir));
-  }, [filtersLoaded, remoteSortKey, remoteSortDir]);
-  useEffect(() => {
-    if (!user || !filtersLoaded) return;
-    if (sortKey === remoteSortKey && sortDir === remoteSortDir) return;
-    void saveWealthSort(user, { sortKey, sortDir });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortKey, sortDir]);
+  // The sort lives only in the synced store (no second copy on this page to drift from it). Every
+  // choice made here updates the store at once and is saved to the account, even if made before the
+  // saved value has finished loading.
+  const storedSortKey = useWealthFilterStore((s) => s.sortKey);
+  const sortKey: SortKey = (SORT_KEYS as readonly string[]).includes(storedSortKey) ? (storedSortKey as SortKey) : 'recent';
+  const sortDir = useWealthFilterStore((s) => s.sortDir);
+  const setSort = (key: SortKey, dir: 'asc' | 'desc') => {
+    if (key === sortKey && dir === sortDir) return;
+    useWealthFilterStore.setState({ sortKey: key, sortDir: dir });
+    if (user) saveWealthSort(user, { sortKey: key, sortDir: dir }).catch((err) => console.error('Failed to save sort', err));
+  };
   // Tags, Analysis and the "Advanced" filters (Demat account / Profit-loss / Today's move / Holding period /
   // Sector) live in the same synced store as Category/Type/Currency, so they survive a refresh and follow the
   // account to other devices. Tags are typed per asset in the edit form ("Show details"), so the Tag filter
@@ -1960,13 +1959,13 @@ function AssetsTab({
     // (Current, Invested, Returns, ...) is active — not relative to the
     // stored manual order. The visible arrangement becomes the new manual
     // order, with the chosen holding shifted one step from where it's shown.
-    const ids = displayRows.map((r) => r.asset.id);
+    const ids = listedRows.map((r) => r.asset.id);
     const idx = ids.indexOf(id);
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (idx === -1 || swapIdx < 0 || swapIdx >= ids.length) return;
     [ids[idx], ids[swapIdx]] = [ids[swapIdx], ids[idx]];
     rememberOrderBaseline();
-    setSortKey('manual');
+    setSort('manual', sortDir);
     const finalIds = orderFromVisible(ids);
     try {
       await Promise.all(
@@ -2088,11 +2087,10 @@ function AssetsTab({
       // as Stock name A-Z), not from the saved order — otherwise the list
       // jumps back to the saved order the moment a row is picked up.
       dragSeedRef.current = {
-        ids: orderFromVisible(displayRows.map((r) => r.asset.id)),
+        ids: orderFromVisible(listedRows.map((r) => r.asset.id)),
         createdBaseline: rememberOrderBaseline(),
         wasSorted: sortKey !== 'manual',
       };
-      if (sortKey !== 'manual') setSortKey('manual');
       setManualDragIds(dragSeedRef.current.ids);
       setDraggingId(id);
       navigator.vibrate?.(12);
@@ -2174,7 +2172,8 @@ function AssetsTab({
     // nothing to reset (unless a sort was active — that view stays as shown).
     const unchanged = !!ids && !!seed && ids.length === seed.ids.length && ids.every((x, i) => x === seed.ids[i]);
     if (unchanged && seed?.createdBaseline && !seed.wasSorted) setOrderBaseline(null);
-    if (ids && user) {
+    if (!unchanged) setSort('manual', sortDir);
+    if (ids && user && !unchanged) {
       // Saved together, so a long list doesn't wait for one write at a time.
       await Promise.all(
         ids.map((x, i) => {
@@ -2264,8 +2263,7 @@ function AssetsTab({
   // never saved, so a refresh always brings back the saved manual order.
   // This returns to that saved order without refreshing.
   const resetOrder = async () => {
-    setSortKey('recent');
-    setSortDir('desc');
+    setSort('recent', 'desc');
     const baseline = orderBaselineRef.current;
     setOrderBaseline(null);
     if (!baseline || !user) return;
@@ -2285,8 +2283,7 @@ function AssetsTab({
   // (A → Z, Z → A for the name).
   const toggleSort = (key: SortKey) => {
     const next = nextSort<SortKey>({ key: sortKey, dir: sortDir }, key, { key: 'recent', dir: 'desc' }, ['name']);
-    setSortKey(next.key);
-    setSortDir(next.dir);
+    setSort(next.key, next.dir);
   };
 
   // Compact "Sort  < Current (Invested) > " control above the Holdings
@@ -2319,6 +2316,7 @@ function AssetsTab({
     { key: 'pnlPct', label: 'Returns %' },
     { key: 'dayChange', label: 'Day Change %' },
     { key: 'name', label: 'Stock name' },
+    ...(sortKey === 'manual' ? [{ key: 'manual' as SortKey, label: 'My order (dragged)' }] : []),
   ];
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const sortSheetRef = useSheetSwipeClose(() => setSortSheetOpen(false));
@@ -2342,8 +2340,7 @@ function AssetsTab({
     setSortSheetOpen(true);
   };
   const applySortSheet = () => {
-    setSortKey(draftSortKey);
-    setSortDir(draftSortDir);
+    setSort(draftSortKey, draftSortDir);
     setSortSheetOpen(false);
   };
 
@@ -2567,6 +2564,8 @@ function AssetsTab({
         // lingering here as a "0 shares" ghost card — it isn't deleted,
         // just no longer an active position. See utils/investmentPnl.ts.
         if (isFullySold(a)) return false;
+        // The Assets totals cover everything; the Swing tab's totals cover swing trades only.
+        if (swingTab && !a.swing) return false;
         const matchesSearch =
           !q || a.name.toLowerCase().includes(q) || (a.symbol ?? '').toLowerCase().includes(q);
         const category = ASSET_CLASS_TO_CATEGORY[a.assetClass];
@@ -2702,6 +2701,7 @@ function AssetsTab({
 
     return { filtered, rows, sortedRows, totalInvested, totalCurrentValue, totalPnl, totalPnlPercent, has1dData, total1dAbs, total1dPercent, excludedCount };
   }, [
+    swingTab,
     viewAssets,
     search,
     selectedCategories,
@@ -2775,6 +2775,8 @@ function AssetsTab({
         .map((id) => sortedRows.find((r) => r.asset.id === id))
         .filter((r): r is (typeof sortedRows)[number] => !!r))
     : sortedRows;
+  // Swing trades are counted in the Assets totals but listed only on the Swing tab.
+  const listedRows = swingTab ? displayRows : displayRows.filter((r) => !r.asset.swing);
 
   const openEdit = (a: Asset, fromDetail = false, addPurchase = false) => {
     if (isViewOnly()) return;
@@ -2796,7 +2798,7 @@ function AssetsTab({
           <ProfileScopedAssetEdit
             key={editing.id}
             editing={editing}
-            allAssets={allAssets}
+            allAssets={allAssets.filter((a) => !!a.swing === !!editing.swing)}
             onSave={handleSave}
             onClose={closeEdit}
             onDeleteHolding={async (id) => {
@@ -2947,7 +2949,7 @@ function AssetsTab({
             </Button>
             <ExportButton onExport={handleExport} fileName={`${exportBaseName}.xlsx`} disabled={assets.length === 0} />
             <Button onClick={onAdd} leftIcon={<Plus size={16} />} className="flex-1 sm:flex-none">
-              Add asset
+              {swingTab ? 'Add swing trade' : 'Add asset'}
             </Button>
           </>
         }
@@ -3400,7 +3402,7 @@ function AssetsTab({
               room for every column. */}
           {!isSmUp && (
           <Card padding="none" className={cn('divide-y divide-line-soft', !draggingId && 'overflow-hidden')}>
-            {displayRows.map((r) => {
+            {listedRows.map((r) => {
               const a = r.asset;
               const invested = r.invested ?? r.value;
               const qty = a.quantity ?? 0;
@@ -3477,6 +3479,11 @@ function AssetsTab({
                     >
                       {loading ? (
                         <span className="inline-block h-3 w-12 rounded skeleton-shimmer ml-auto" />
+                      ) : a.assetClass === 'cash' ? (
+                        // Bank / broker / wallet accounts have no returns: current value only, in every view.
+                        <div className="text-sm font-semibold text-ink animate-value-in">
+                          <SplitAmount text={maskPreciseAmount(r.value, a.currency, privacyMode)} decimalClassName="text-[0.78em] font-medium text-faint" />
+                        </div>
                       ) : displayMetric === 'returns' ? (
                         <>
                           <div className={`text-sm font-semibold animate-value-in ${(r.pnl ?? 0) >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
@@ -3579,7 +3586,7 @@ function AssetsTab({
                   </tr>
                 </THead>
                 <TBody>
-                  {displayRows.map((r) => {
+                  {listedRows.map((r) => {
                     const a = r.asset;
                     const invested = r.invested ?? r.value;
                     const qty = a.quantity ?? 0;
@@ -3677,7 +3684,7 @@ function AssetsTab({
                           )}
                         </Td>
                         <Td numeric className="font-normal text-ink-2">
-                          {maskPreciseAmount(invested, a.currency, privacyMode)}
+                          {a.assetClass === 'cash' ? '—' : maskPreciseAmount(invested, a.currency, privacyMode)}
                         </Td>
                         <Td numeric>
                           {pending ? (
@@ -3766,6 +3773,8 @@ function AssetsTab({
           )}
         </div>
       )}
+
+      {footer}
 
       {/* The open row menu (Edit/Duplicate/Move/Delete), portaled straight
           onto <body> and positioned with fixed viewport coordinates
@@ -3894,7 +3903,7 @@ function AssetsTab({
                       </span>
                       <span className="text-[15px] text-ink">{opt.label}</span>
                     </button>
-                    {selected && (
+                    {selected && opt.key !== 'manual' && (
                       <div className="flex items-center gap-2.5 pl-8 pt-3">
                         <button
                           type="button"
@@ -7640,12 +7649,11 @@ function AssetDetailsForm({
       setIpoGmpNote(gmpHint(e));
       return;
     }
-    if (!name.trim() && result.name) setName(shortCompanyName(result.name));
+    if (!name.trim() && result.name) setName(fullCompanyName(result.name));
   };
 
   // The Name box fills itself from the ticker -- even one typed in directly instead of picked from
-  // the list -- with a short, readable name ("KMC SPECIALITY HOSPITALS"), so nobody has to type the
-  // full registered name. Never overwrites anything the person typed.
+  // the list -- with the full company name ("POWER FINANCE CORPORATION LIMITED"). Never overwrites anything the person typed.
   useEffect(() => {
     if (!symbolIsSearchable || nameTouched.current || name.trim()) return;
     const sym = symbol.trim();
@@ -7654,10 +7662,15 @@ function AssetDetailsForm({
     const timer = setTimeout(() => {
       searchStockSymbols(sym, isMarketSelectable ? market : 'IN').then((results) => {
         if (cancelled || nameTouched.current || !results) return;
-        const hit = results.find((r) => r.symbol.toUpperCase() === sym.toUpperCase());
+        // Match with or without the exchange suffix: "PFC" and "PFC.NS" are the same share.
+        const typed = sym.toUpperCase();
+        const base = (t: string) => t.toUpperCase().replace(/\.(NS|BO)$/, '');
+        const hit =
+          results.find((r) => r.symbol.toUpperCase() === typed) ??
+          results.find((r) => base(r.symbol) === base(typed));
         // NSE's autocomplete has no company name and echoes the symbol back -- nothing useful to fill.
         if (!hit?.name || hit.name.toUpperCase() === hit.symbol.toUpperCase()) return;
-        setName(shortCompanyName(hit.name));
+        setName(fullCompanyName(hit.name));
       });
     }, 500);
     return () => {
@@ -8001,7 +8014,7 @@ function AssetDetailsForm({
       <Field
         label="Name"
         required={!isUnitTracked}
-        hint={isUnitTracked ? 'Fills in from ticker — short name is enough' : undefined}
+        hint={isUnitTracked ? 'Full name fills in from ticker' : undefined}
       >
         <input
           value={name}

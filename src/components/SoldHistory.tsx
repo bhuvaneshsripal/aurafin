@@ -17,7 +17,7 @@ type SoldRange = Range | 'all';
 const SOLD_RANGES: { key: SoldRange; label: string }[] = [{ key: 'all', label: 'All time' }, ...RANGES];
 
 /** Every recorded sale, newest day first, with what the price has done since. */
-export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) => void }) {
+export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: ActivityEntry) => void; swingOnly?: boolean }) {
   const [range, setRange] = useState<SoldRange>('all');
   // An empty side of the custom period means "no limit" on that side.
   const [customFrom, setCustomFrom] = useState('');
@@ -28,9 +28,9 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
 
   const allSells = useMemo(() => {
     const scoped = activeProfileId ? allAssets.filter((a) => a.profileId === activeProfileId) : allAssets;
-    const holdings = scoped.filter((a) => a.assetClass !== 'cash' && (a.saleLots?.length || a.shareLots?.length || a.purchaseLots?.length));
+    const holdings = scoped.filter((a) => (!swingOnly || a.swing) && a.assetClass !== 'cash' && (a.saleLots?.length || a.shareLots?.length || a.purchaseLots?.length));
     return buildActivityFeed(holdings.map((a) => computeHoldingPnl(a, undefined, false))).filter((e) => e.type === 'sell');
-  }, [allAssets, activeProfileId]);
+  }, [allAssets, activeProfileId, swingOnly]);
 
   const [from, to] = range === 'all' ? ['', ''] : rangeBounds(range, [customFrom, customTo]);
   // A sale with no date can only be shown under "All time" (or an open custom period).
@@ -162,9 +162,9 @@ export default function SoldHistory({ onNote }: { onNote: (sale: ActivityEntry) 
                       </div>
                       {soldLookup(t.asset) && (
                         <div className="ml-auto shrink-0">
-                          <IconButton label={`Add a note for ${t.asset.name}`} onClick={() => onNote(t)}>
+                          {onNote && <IconButton label={`Add a note for ${t.asset.name}`} onClick={() => onNote(t)}>
                             <NotebookPen size={15} />
-                          </IconButton>
+                          </IconButton>}
                         </div>
                       )}
                     </div>

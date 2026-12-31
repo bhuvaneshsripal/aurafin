@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, Trash2, X } from 'lucide-react';
 import { useToastStore, type Toast, type ToastTone } from '../store/toastStore';
 import { useBottomSlot } from '../store/bottomSlotStore';
 import { useUiStore } from '../store/uiStore';
@@ -9,6 +9,12 @@ const TONE_CLASSES: Record<ToastTone, string> = {
   error: 'bg-red-600',
   success: 'bg-emerald-700',
   info: 'bg-[#171717] dark:bg-[#171717] dark:border dark:border-white/10',
+};
+
+const TONE_ICONS = {
+  error: { Icon: CircleAlert, color: 'text-red-500' },
+  success: { Icon: CircleCheck, color: 'text-emerald-400' },
+  info: { Icon: Info, color: 'text-white' },
 };
 
 const RING_R = 13;
@@ -92,16 +98,34 @@ function SwipeToast({ id, tone, message, edge, action, lifetimeMs }: { id: numbe
       </div>
     );
   }
+  // Plain notices use the same box as the "Low network connection" banner.
+  // A message may carry a title and a detail line, separated by a newline.
+  const { Icon, color } = TONE_ICONS[tone];
+  const [title, ...rest] = message.split('\n');
   return (
-    <button
-      type="button"
+    <div
       {...swipe.bind}
       style={swipe.style}
       onClick={() => { if (!swipe.wasDragged()) dismiss(id); }}
-      className={base}
+      className={`${swipe.flung ? '' : 'animate-dialog-in'} select-none pointer-events-auto w-full max-w-md flex items-center gap-3.5 rounded-2xl px-4 py-3 bg-[#1b1d23] text-white border border-white/5 shadow-lg`}
     >
-      {message}
-    </button>
+      <Icon size={26} className={`shrink-0 ${color}`} aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold leading-tight break-words">{title}</p>
+        {rest.length > 0 && <p className="text-xs text-slate-400 mt-0.5">{rest.join(' ')}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismiss(id);
+        }}
+        aria-label="Dismiss"
+        className="tap-scale shrink-0 h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white transition-colors"
+      >
+        <X size={18} />
+      </button>
+    </div>
   );
 }
 

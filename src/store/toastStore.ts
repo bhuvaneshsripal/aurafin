@@ -29,7 +29,7 @@ let nextId = 1;
 
 export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
-  push: (message, tone, placement = 'top', lifetimeMs = TOAST_LIFETIME_MS, action) => {
+  push: (message, tone, placement = 'bottom', lifetimeMs = TOAST_LIFETIME_MS, action) => {
     // Don't stack identical notices (e.g. several saves in a row).
     // A repeated Undo notice replaces the old one, so the latest delete can always be undone.
     const same = (t: Toast) => t.message === message && t.placement === placement;

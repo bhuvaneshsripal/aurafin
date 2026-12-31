@@ -32,7 +32,7 @@ async function searchYahoo(q) {
   const quotes = Array.isArray(data?.quotes) ? data.quotes : [];
   return quotes.map((q) => ({
     symbol: q.symbol,
-    name: q.shortname ?? q.longname ?? q.symbol,
+    name: q.longname || q.shortname || q.symbol,
     exchDisp: q.exchDisp,
     exchange: q.exchange,
     quoteType: q.quoteType,

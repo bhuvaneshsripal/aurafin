@@ -9,6 +9,8 @@ import { useLivePricesStore } from '../store/livePricesStore';
 import { useUiStore } from '../store/uiStore';
 import { computePortfolioPnl } from '../utils/investmentPnl';
 import { resolveAssetValues } from '../utils/assetValues';
+import { computeBookDayChange } from '../utils/dayChange';
+import { resolvePreviousClose } from '../store/livePricesStore';
 import { dailyCloses, loadStartPrices, symbolInfo } from '../utils/periodPnl';
 import { holdingRows, lockPatch, mergeLedger, mergeRow, rowKey, viewDay, type DayView, type Ledger } from '../utils/dailyLedger';
 import { useDailyLedger } from '../hooks/useDailyLedger';
@@ -54,6 +56,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
   const sipValues = useLivePricesStore((s) => s.sipValues);
   const gold = useLivePricesStore((s) => s.goldPricePerGram);
   const privacyMode = useUiStore((s) => s.privacyMode);
+  const previousCloses = useLivePricesStore((s) => s.previousCloses);
 
   // Every profile is calculated and saved; the chosen profile only filters what is shown.
   // Fully sold stocks stay in, so selling never changes an earlier day.
@@ -124,9 +127,29 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
         day.rows![key] = mergeRow(day.rows![key], row);
       }
     }
+    // Today uses exactly the same sum as the Assets tab's "1D returns" (same holdings, live price and
+    // official previous close), so the two screens agree. Ended days are still worked out from daily closes.
+    if (tradingToday) {
+      const rows: NonNullable<Ledger[string]['rows']> = {};
+      for (const a of allAssets) {
+        const day = computeBookDayChange([a], livePrices, sipValues, gold, previousCloses, false);
+        if (!day) continue;
+        const prev = resolvePreviousClose(a.symbol, previousCloses)!;
+        const close = resolveAssetValues(a, livePrices, sipValues, gold).currentPrice!;
+        const q = a.quantity ?? 0;
+        const symbol = a.symbol!.replace(/\.(NS|BO)$/i, '');
+        const market = a.market ?? 'IN';
+        const profileId = a.profileId ?? '';
+        const key = rowKey(profileId, market, symbol);
+        rows[key] = mergeRow(rows[key], {
+          v: day.amount, b: prev * q, a: 0, prev, close, q, name: a.name, symbol, market, profileId, ...(a.isin ? { isin: a.isin } : {}),
+        });
+      }
+      if (Object.keys(rows).length > 0) computed[todayIso] = { rows };
+    }
     return { computed, lockBefore, complete: complete && items.length > 0, historyFrom };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdings, livePrices, sipValues, gold, tick, todayIso]);
+  }, [holdings, allAssets, livePrices, previousCloses, sipValues, gold, tick, todayIso]);
 
   const { saved, ready, save, setOverride, reset } = useDailyLedger();
   // Save ended days. Nothing is saved while prices are loading.

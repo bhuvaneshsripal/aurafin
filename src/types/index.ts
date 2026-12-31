@@ -258,6 +258,8 @@ export interface PropertyDetails {
 
 export interface Asset {
   id: string;
+  /** Held as a swing trade: listed on Wealth > Swing, not on Assets, but counted in all totals. */
+  swing?: boolean;
   name: string;
   assetClass: AssetClass;
   value: number;

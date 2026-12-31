@@ -44,7 +44,7 @@ export function holdingKeys(a: Asset): string[] {
 export function findMergeTarget(incoming: Asset, existing: Asset[]): Asset | undefined {
   const keys = new Set(holdingKeys(incoming));
   if (keys.size === 0) return undefined;
-  return existing.find((a) => a.id !== incoming.id && !isFullySold(a) && holdingKeys(a).some((k) => keys.has(k)));
+  return existing.find((a) => a.id !== incoming.id && !!a.swing === !!incoming.swing && !isFullySold(a) && holdingKeys(a).some((k) => keys.has(k)));
 }
 
 /** Groups of 2+ currently-held rows that are really the same stock. */
@@ -61,7 +61,9 @@ export function findDuplicateGroups(assets: Asset[]): Asset[][] {
   for (const a of held) parent.set(a.id, a.id);
   const owner = new Map<string, string>(); // key -> first asset id seen
   for (const a of held) {
-    for (const k of holdingKeys(a)) {
+    // Swing trades are never merged with long-term holdings of the same stock.
+    for (const key of holdingKeys(a)) {
+      const k = `${a.swing ? 'swing:' : ''}${key}`;
       const o = owner.get(k);
       if (o === undefined) owner.set(k, a.id);
       else parent.set(find(a.id), find(o));
