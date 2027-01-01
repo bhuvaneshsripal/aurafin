@@ -6,6 +6,13 @@ import { applyGoldPremium, useGoldSettingsStore } from '../store/goldSettingsSto
 import { formatCurrency } from '../utils/currency';
 import GoldDetailsModal from './GoldDetailsModal';
 
+/** "4:38 pm" for today's rate; adds the date when the saved rate is from an earlier day. */
+function updatedLabel(asOf: number) {
+  const date = new Date(asOf);
+  const today = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString('en-IN', { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit' });
+}
+
 /** One purity in its own box: the 1 g price, with the 8 g (1 sovereign) price right under it. */
 function Rate({ label, perGram, dot }: { label: string; perGram: number; dot: string }) {
   return (
@@ -39,15 +46,19 @@ export default function GoldPriceCard() {
   const error = useLivePricesStore((s) => s.goldPriceError);
   const setGoldPrice = useLivePricesStore((s) => s.setGoldPrice);
   const premiumPercent = useGoldSettingsStore((s) => s.premiumPercent);
+  const asOf = useLivePricesStore((s) => s.goldPriceAsOf);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Manual refresh: ask for the newest rate now (skipping the 60-second cache) and apply the same calibration %.
   const refresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
+    setRefreshFailed(false);
     const [result] = await Promise.all([fetchLiveGoldPrice(true), new Promise((r) => setTimeout(r, 600))]);
-    if (result) setGoldPrice(applyGoldPremium(result.pricePerGram24k, premiumPercent), result.asOf);
+    if (result) setGoldPrice(applyGoldPremium(result.pricePerGram24k, premiumPercent), result.asOf, result);
+    else setRefreshFailed(true);
     setRefreshing(false);
   };
 
@@ -64,10 +75,10 @@ export default function GoldPriceCard() {
             <ChevronRight size={16} className="text-muted" />
           </button>
         </h3>
-        {price24k !== null && !loading && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary-ink">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-500 animate-pulse" />
-            Live
+        {price24k !== null && asOf !== null && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted" aria-live="polite">
+            <span className={`w-1.5 h-1.5 rounded-full ${refreshFailed ? 'bg-amber-500' : 'bg-brand-500'}`} />
+            {refreshFailed ? "Couldn't refresh" : `Updated ${updatedLabel(asOf)}`}
           </span>
         )}
         <button

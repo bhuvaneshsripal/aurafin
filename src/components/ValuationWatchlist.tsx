@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { Badge, Card, cn } from './ui';
 import { money, type Exchange } from '../utils/valuation';
+import StockNameLink from './StockNameLink';
 
 /** A saved stock with the numbers from the last time it was valued. */
 export type WatchItem = {
@@ -177,7 +178,7 @@ export default function ValuationWatchlist({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-semibold text-ink">
-                      {w.name || w.symbol}
+                      <StockNameLink symbol={w.symbol} market={w.exchange === 'US' ? 'US' : 'IN'} exchange={w.exchange} name={w.name || w.symbol} />
                       {w.exchange === 'US' && <span className="ml-1.5 rounded border border-line px-1 py-px align-middle text-[10px] font-semibold text-muted">US</span>}
                     </span>
                     <Badge className={cn('!rounded-full px-2.5 shrink-0', st.badge)}>{st.label}</Badge>

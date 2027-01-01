@@ -109,9 +109,14 @@ interface LivePricesState {
    *  person holds a Gold asset — see src/utils/goldPrice.ts. */
   goldPricePerGram: number | null;
   goldPriceAsOf: number | null;
+  /** When this device last received a gold rate (drives the hourly refresh). */
+  goldPriceFetchedAt: number | null;
+  /** Dollar price and exchange rate from the same fetch as the rupee rate. */
+  goldUsdPerOz: number | null;
+  goldUsdInr: number | null;
   goldPriceLoading: boolean;
   goldPriceError: boolean;
-  setGoldPrice: (pricePerGram: number, asOf: number) => void;
+  setGoldPrice: (pricePerGram: number, asOf: number, quote?: { usdPerOz?: number; usdInr?: number }) => void;
   setGoldPriceLoading: (loading: boolean) => void;
   setGoldPriceError: (error: boolean) => void;
 }
@@ -174,11 +179,21 @@ export const useLivePricesStore = create<LivePricesState>()(
         }),
       goldPricePerGram: null,
       goldPriceAsOf: null,
+      goldPriceFetchedAt: null,
+      goldUsdPerOz: null,
+      goldUsdInr: null,
       goldPriceLoading: false,
       goldPriceError: false,
-      setGoldPrice: (goldPricePerGram, goldPriceAsOf) =>
+      setGoldPrice: (goldPricePerGram, goldPriceAsOf, quote) =>
         whenCalm(() => {
-          set({ goldPricePerGram, goldPriceAsOf, goldPriceLoading: false, goldPriceError: false });
+          set({
+            goldPricePerGram,
+            goldPriceAsOf,
+            goldPriceFetchedAt: Date.now(),
+            ...(quote?.usdPerOz ? { goldUsdPerOz: quote.usdPerOz, goldUsdInr: quote.usdInr ?? null } : {}),
+            goldPriceLoading: false,
+            goldPriceError: false,
+          });
         }),
       setGoldPriceLoading: (goldPriceLoading) =>
         whenCalm(() => {
@@ -206,6 +221,8 @@ export const useLivePricesStore = create<LivePricesState>()(
         pricesUpdatedAt: s.pricesUpdatedAt,
         goldPricePerGram: s.goldPricePerGram,
         goldPriceAsOf: s.goldPriceAsOf,
+        goldUsdPerOz: s.goldUsdPerOz,
+        goldUsdInr: s.goldUsdInr,
       }),
     }
   )

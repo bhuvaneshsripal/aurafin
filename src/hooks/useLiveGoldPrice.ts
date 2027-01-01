@@ -3,11 +3,11 @@ import { useLivePricesStore } from '../store/livePricesStore';
 import { fetchLiveGoldPrice } from '../utils/goldPrice';
 import { useGoldSettingsStore, applyGoldPremium } from '../store/goldSettingsStore';
 
-// Checked every second, like the share prices, so the gold ticker and every value built on it
-// update as soon as a new rate exists. (The API response is CDN-cached for up to 60s, see
-// api/market/gold.js, so most checks are answered from cache and the number only moves when the
-// upstream rate does.)
-const REFRESH_MS = 1_000;
+// The gold rate refreshes on its own once an hour (and once when the app opens). For a newer rate
+// at any time, the refresh button on the Live gold price card fetches it immediately.
+const REFRESH_MS = 60 * 60 * 1000;
+// How often to check whether the hour is up. This only reads the clock; it does not call the API.
+const CHECK_MS = 60 * 1000;
 
 /**
  * Polls the live 24K gold rate (see api/market/gold.js) app-wide, so the
@@ -33,11 +33,11 @@ export function useLiveGoldPrice() {
     const refresh = async () => {
       if (fetching.current) return;
       fetching.current = true;
-      // Only the very first fetch shows "loading"; flipping it on/off every second would just churn the store.
+      // Only the very first fetch shows "loading"; later ones keep the saved rate on screen.
       if (useLivePricesStore.getState().goldPricePerGram === null) setGoldPriceLoading(true);
       const result = await fetchLiveGoldPrice();
       if (result) {
-        setGoldPrice(applyGoldPremium(result.pricePerGram24k, premiumPercent), result.asOf);
+        setGoldPrice(applyGoldPremium(result.pricePerGram24k, premiumPercent), result.asOf, result);
       } else {
         setGoldPriceError(true);
         setGoldPriceLoading(false);
@@ -46,19 +46,24 @@ export function useLiveGoldPrice() {
       setGoldAttempted(true);
     };
 
-    let lastRun = Date.now();
+    let lastAttempt = 0;
     const run = () => {
-      lastRun = Date.now();
+      lastAttempt = Date.now();
       void refresh();
     };
     run();
-    const id = setInterval(() => {
-      // In the background, refresh the saved rate once a minute instead of every 30s.
-      if (!document.hidden || Date.now() - lastRun >= 60_000) run();
-    }, REFRESH_MS);
-    // Catch up immediately when the app comes back to the foreground.
+
+    // A manual refresh also updates goldPriceFetchedAt, so the next automatic one is an hour after it.
+    // If a fetch failed, the saved time stays old and this tries again at the next check.
+    const runIfDue = () => {
+      const fetchedAt = useLivePricesStore.getState().goldPriceFetchedAt ?? 0;
+      const now = Date.now();
+      if (now - fetchedAt >= REFRESH_MS && now - lastAttempt >= CHECK_MS) run();
+    };
+    const id = setInterval(runIfDue, CHECK_MS);
+    // Timers pause or slow down in the background, so check again on returning to the app.
     const onVisible = () => {
-      if (!document.hidden) refresh();
+      if (!document.hidden) runIfDue();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {

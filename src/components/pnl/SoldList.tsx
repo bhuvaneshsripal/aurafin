@@ -13,6 +13,7 @@ import { ASSET_CLASS_LABELS } from '../../utils/taxonomy';
 import { maskAmount } from '../../utils/currency';
 import { hideNumber } from '../../utils/privateFormat';
 import { formatDate, formatLocaleDate, toIsoDate } from '../../utils/date';
+import StockNameLink from '../StockNameLink';
 
 type Result = 'all' | 'profit' | 'loss';
 type Sort = 'latest' | 'profit' | 'loss' | 'return' | 'name';
@@ -256,9 +257,10 @@ export default function SoldList({
                       <CompanyLogo symbol={h.asset.symbol} name={h.asset.name} market={h.asset.market ?? 'IN'} isin={h.asset.isin} size={36} />
                       <div className="min-w-0 flex-1">
                         {/* The button stretches over the whole card, so a tap anywhere opens the details. */}
-                        <button type="button" onClick={() => onOpen(h)} className="block max-w-full truncate text-left text-sm font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl">
-                          {h.asset.name}
-                        </button>
+                        <p className="truncate text-sm font-semibold text-ink">
+                          <StockNameLink asset={h.asset} />
+                        </p>
+                        <button type="button" onClick={() => onOpen(h)} aria-label={`Sale details for ${h.asset.name}`} className="absolute inset-0 rounded-2xl" />
                         <p className="truncate text-[11.5px] text-muted">
                           {ASSET_CLASS_LABELS[h.asset.assetClass]}{h.status === 'partial' ? ' · Partly sold' : ''}
                         </p>

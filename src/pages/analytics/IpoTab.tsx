@@ -6,6 +6,7 @@ import { hideNumber } from '../../utils/privateFormat';
 import { computeIpo, IPO_STAGES } from '../../utils/ipo';
 import { formatDate } from '../../utils/date';
 import type { AnalyticsData } from './useAnalyticsData';
+import StockNameLink from '../../components/StockNameLink';
 
 export default function IpoTab({ data }: { data: AnalyticsData }) {
   const { assets, currency } = data;
@@ -60,7 +61,7 @@ export default function IpoTab({ data }: { data: AnalyticsData }) {
                 const date = ipo.listingDate ?? ipo.allotmentDate ?? ipo.closeDate ?? ipo.lockInEnd;
                 return (
                   <Tr key={a.id}>
-                    <Td className="font-medium text-ink">{a.name}</Td>
+                    <Td className="font-medium text-ink"><StockNameLink asset={a} /></Td>
                     <Td><Badge variant={ipo.stage === 'listed' ? 'success' : ipo.stage === 'not_allotted' ? 'neutral' : ipo.stage === 'applied' ? 'warning' : 'info'}>{stageLabel(ipo.stage)}</Badge></Td>
                     <Td className="text-right">{c.applicationAmount !== undefined ? <Amount value={c.applicationAmount} currency={a.currency} /> : '—'}</Td>
                     <Td className="text-right">{ipo.issuePrice ?? ipo.priceBandHigh ?? '—'}</Td>

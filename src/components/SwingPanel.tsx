@@ -12,6 +12,7 @@ import { resolveAssetValues } from '../utils/assetValues';
 import { buildActivityFeed, computeHoldingPnl, isFullySold } from '../utils/investmentPnl';
 import { toast } from '../store/toastStore';
 import type { Asset } from '../types';
+import StockNameLink from './StockNameLink';
 
 const firstBuy = (a: Asset) =>
   [...(a.shareLots ?? []), ...(a.purchaseLots ?? [])].map((l) => l.date).filter(Boolean).sort()[0];
@@ -69,7 +70,7 @@ export default function SwingPanel() {
             return (
               <div key={a.id} className="space-y-2 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <p className="min-w-0 truncate font-semibold text-ink">{a.name}</p>
+                  <p className="min-w-0 truncate font-semibold text-ink"><StockNameLink asset={a} /></p>
                   <p className="shrink-0 text-xs text-muted">
                     {price ? `Now ${maskPreciseAmount(price, a.currency, privacy)}` : ''}
                     {risk > 0 && reward > 0 ? ` · Reward : risk ${(reward / risk).toFixed(1)}` : ''}

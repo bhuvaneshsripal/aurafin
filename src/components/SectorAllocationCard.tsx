@@ -15,6 +15,7 @@ import { splitAdd, splitTrim, type JointPlan } from '../utils/rebalanceMath';
 import { SINGLE_STOCK_LIMIT_PCT } from '../utils/portfolioScore';
 import { confirmAction } from '../store/confirmStore';
 import SuggestInput from './SuggestInput';
+import StockNameLink from './StockNameLink';
 
 const PILL: Record<'low' | 'high' | 'ok', string> = {
   low: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
@@ -246,7 +247,7 @@ function SectorHoldings({
           const a = addMap?.get(h.id);
           return (
             <li key={h.id} className="flex items-center justify-between gap-3 text-xs">
-              <span className="min-w-0 truncate text-ink">{h.name}</span>
+              <span className="min-w-0 truncate text-ink"><StockNameLink assetId={h.id} name={h.name} /></span>
               <span className="font-numeric text-muted shrink-0 text-right">
                 {pctLabel(h.pct)} · {money(h.value)}
                 {t && t.trim > 0 && <span className="ml-2 text-red-600 dark:text-red-400">sell {money(t.trim)} → {money(t.endsAt)}</span>}

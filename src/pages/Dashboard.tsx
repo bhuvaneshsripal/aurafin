@@ -76,6 +76,7 @@ import type { Goal, Snapshot } from '../types';
 import ProfileSwitcher from '../components/ProfileSwitcher';
 import WelcomeOverview from '../components/overview/WelcomeOverview';
 import { readSavedStocks } from '../utils/savedStocks';
+import StockNameLink from '../components/StockNameLink';
 
 const INVESTMENT_CLASSES = new Set([
   'stock',
@@ -380,7 +381,7 @@ export default function Dashboard() {
       if (!held.some((a) => a.assetClass === 'gold')) return;
       const g = await fetchLiveGoldPrice();
       if (g) {
-        store.setGoldPrice(applyGoldPremium(g.pricePerGram24k, goldPremiumPercent), g.asOf);
+        store.setGoldPrice(applyGoldPremium(g.pricePerGram24k, goldPremiumPercent), g.asOf, g);
         anySuccess = true;
       } else anyFailure = true;
     };
@@ -1742,7 +1743,7 @@ function TopHoldingsCard({
           {rows.map(({ asset, value, pnlPercent }) => (
             <li key={asset.id} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink truncate">{asset.name}</p>
+                <p className="text-sm font-medium text-ink truncate"><StockNameLink asset={asset} /></p>
                 <p className="text-xs text-muted truncate">{ASSET_CLASS_LABELS[asset.assetClass]}</p>
               </div>
               <div className="text-right shrink-0">

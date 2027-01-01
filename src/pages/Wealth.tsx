@@ -228,6 +228,7 @@ import { propertyCost, rateBasedValue, summarizeProperty } from '../utils/proper
 import { computePpfNow, migrateLegacyPpf, ppfMaturityDate, ppfRate, ppfStatus, yearAdvice } from '../utils/ppf';
 import { inToast } from '../utils/toastGuard';
 import { confirmAction } from '../store/confirmStore';
+import StockNameLink from '../components/StockNameLink';
 
 type Tab = 'assets' | 'swing' | 'liabilities' | 'performs' | 'weekly' | 'trades' | 'networth' | 'allocation' | 'analytics' | 'ipo';
 const SORT_KEYS = ['recent', 'manual', 'name', 'qty', 'avgCost', 'perUnit', 'invested', 'value', 'pnl', 'pnlPct', 'alloc', 'dayChange'] as const;
@@ -2076,7 +2077,7 @@ function AssetsTab({
 
   const handleRowPointerDown = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (isViewOnly() || (e.target as Element).closest('button, a, input, select, textarea')) return;
+    if (isViewOnly() || (e.target as Element).closest('button, a, [role="link"], input, select, textarea')) return;
     const startY = e.clientY;
     const pickUp = () => {
       if (!dragRef.current || dragRef.current.id !== id) return;
@@ -3452,7 +3453,7 @@ function AssetsTab({
                       <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={34} />
                     )}
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink leading-snug break-words">{a.name}</p>
+                      <p className="text-sm font-semibold text-ink leading-snug break-words"><StockNameLink asset={a} /></p>
                       <p className="text-xs text-muted mt-1 truncate flex items-center gap-1">
                         <span className="truncate">{subtitle}{a.combinedFrom ? ` · ${a.combinedFrom.length} profiles` : ''}</span>
                         {isUnknownHolding(a) && (
@@ -3644,7 +3645,7 @@ function AssetsTab({
                               <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={34} />
                             )}
                             <div className="min-w-0">
-                              <p className="font-medium text-ink truncate max-w-[16rem]">{a.name}</p>
+                              <p className="font-medium text-ink truncate max-w-[16rem]"><StockNameLink asset={a} /></p>
                               <p className="text-xs text-muted mt-0.5 truncate max-w-[16rem]">
                                 {ASSET_CLASS_LABELS[a.assetClass]}
                                 {a.symbol ? ` · ${a.symbol}` : ''}
@@ -6411,7 +6412,7 @@ function AssetDetailPage({
           <ArrowLeft size={18} />
         </button>
         <div className="flex-1 min-w-0">
-          <h2 className="text-2xl sm:text-3xl font-bold text-ink truncate">{asset.name}</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold text-ink truncate"><StockNameLink asset={asset} /></h2>
           <p className="text-slate-600 text-sm">{category?.label ?? ASSET_CLASS_LABELS[asset.assetClass]}</p>
         </div>
         <button
@@ -11019,7 +11020,7 @@ function PerformsList({
               >
                 <CompanyLogo symbol={a.symbol} name={a.name} market={a.market ?? 'IN'} isin={a.isin} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink truncate">{a.name}</p>
+                  <p className="text-sm font-medium text-ink truncate"><StockNameLink asset={a} /></p>
                   <p className="text-xs text-muted truncate">
                     {r.price !== undefined ? formatPreciseCurrency(r.price, a.currency) : a.symbol ?? ''}
                     {a.quantity ? ` · ${formatGrams(a.quantity)} qty` : ''}

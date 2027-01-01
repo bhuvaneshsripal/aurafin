@@ -14,6 +14,7 @@ import CompanyLogo from '../CompanyLogo';
 import IndexCompare from './IndexCompare';
 import { card, chip, chipRow } from './styles';
 import { MARKET_SELECTABLE_CLASSES } from '../../utils/taxonomy';
+import StockNameLink from '../StockNameLink';
 
 type TabKey = 'holdings' | 'sold' | 'activity' | 'realized' | 'classes' | 'stats' | 'benchmark';
 export interface ListTab {
@@ -117,7 +118,7 @@ function HoldingsTab({ holdings, totalValue, onOpen, ...m }: Money & { holdings:
                   {r.h.asset.symbol && MARKET_SELECTABLE_CLASSES.has(r.h.asset.assetClass) && (
                     <CompanyLogo symbol={r.h.asset.symbol} name={r.name} market={r.h.asset.market ?? 'IN'} isin={r.h.asset.isin} size={28} />
                   )}
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{r.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink"><StockNameLink asset={r.h.asset} /></span>
                   <span className={`shrink-0 font-numeric text-sm font-semibold ${tone(r.pnl)}`}>{signed(r.pnl, m)}</span>
                 </span>
                 <span className="mt-2 flex justify-between gap-2 font-numeric text-xs text-muted">
@@ -155,7 +156,7 @@ function HoldingsTab({ holdings, totalValue, onOpen, ...m }: Money & { holdings:
                         <CompanyLogo symbol={r.h.asset.symbol} name={r.name} market={r.h.asset.market ?? 'IN'} isin={r.h.asset.isin} size={28} />
                       </span>
                     )}
-                    <span className="block max-w-[96px] sm:max-w-[200px] truncate font-medium text-ink">{r.name}</span>
+                    <span className="block max-w-[96px] sm:max-w-[200px] truncate font-medium text-ink"><StockNameLink asset={r.h.asset} /></span>
                   </button>
                 </Td>
                 <Td align="right" className="font-numeric font-semibold"><span className={tone(r.pnl)}>{signed(r.pnl, m)}</span>

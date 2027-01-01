@@ -121,7 +121,7 @@ export default function NoteCard({ note: n, now, loading, onSave, onDelete }: Pr
 
       {draft ? (
         <form onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && setDraft(null)} className="relative z-10 mt-4 space-y-3 border-t border-line-soft pt-4">
-          <NumberBox big autoFocus label="Target price" sign={sign} value={draft.buy} onChange={(buy) => setDraft({ ...draft, buy })} />
+          <NumberBox autoFocus label="Target price" sign={sign} value={draft.buy} onChange={(buy) => setDraft({ ...draft, buy })} />
           <div className="grid grid-cols-2 gap-3">
             <NumberBox label="Bought at" sign={sign} value={draft.bought} onChange={(bought) => setDraft({ ...draft, bought })} />
             <NumberBox label="Sold at" sign={sign} value={draft.sell} onChange={(sell) => setDraft({ ...draft, sell })} />

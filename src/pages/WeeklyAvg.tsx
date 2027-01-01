@@ -17,6 +17,7 @@ import { useDailyLedger } from '../hooks/useDailyLedger';
 import DailyHistory from '../components/DailyHistory';
 import { toIsoDate } from '../utils/date';
 import { formatPreciseCurrency, formatPercentMagnitude } from '../utils/privateFormat';
+import StockNameLink from '../components/StockNameLink';
 
 /* ---------- helpers ---------- */
 const money = (n: number) => formatPreciseCurrency(Math.abs(n));
@@ -388,7 +389,7 @@ export default function WeeklyAvg({ tabNav }: { tabNav: ReactNode }) {
                     <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-slate-900 ${s.total >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-ink truncate">{s.name}</p>
+                    <p className="text-sm font-semibold text-ink truncate"><StockNameLink symbol={s.symbol} market={s.market} name={s.name} /></p>
                     <p className="text-xs text-muted mt-0.5 truncate">
                       {privacyMode ? 'Hidden' : `${s.qty > 0 ? `${s.qty} qty` : 'Sold'} · ${formatPreciseCurrency(s.startPrice)} → ${formatPreciseCurrency(s.price)}`}
                     </p>

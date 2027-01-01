@@ -11,6 +11,7 @@ import { toIsoDate, formatDate } from '../../utils/date';
 import { exportSheet } from '../../utils/exportSheet';
 import { ASSET_CLASS_LABELS } from '../../utils/currency';
 import type { AnalyticsData } from './useAnalyticsData';
+import StockNameLink from '../../components/StockNameLink';
 
 export default function TaxTab({ data }: { data: AnalyticsData }) {
   const { taxAssets, currency, livePrices, sipValues, gold } = data;
@@ -165,7 +166,7 @@ export default function TaxTab({ data }: { data: AnalyticsData }) {
               <TBody>
                 {fySlices.map((s, i) => (
                   <Tr key={i}>
-                    <Td>{s.assetName}</Td>
+                    <Td><StockNameLink assetId={s.assetId} name={s.assetName} /></Td>
                     <Td>{s.buyDate ? formatDate(s.buyDate) : '—'}</Td>
                     <Td>{s.sellDate ? formatDate(s.sellDate) : '—'}</Td>
                     <Td className={`text-right ${s.gain < 0 ? 'text-negative' : 'text-positive'}`}><Amount value={s.gain} currency={currency} /></Td>
@@ -193,7 +194,7 @@ function LotList({ title, description, lots, currency, tone, showDays }: { title
         {lots.map((l, i) => (
           <li key={i} className="flex items-center justify-between gap-3 py-2 text-sm">
             <span className="min-w-0 truncate text-ink">
-              {l.asset.name}
+              <StockNameLink asset={l.asset} />
               <span className="ml-1 text-xs text-muted">{showDays && l.daysToLong ? `· long-term in ${l.daysToLong}d` : l.buyDate ? `· bought ${formatDate(l.buyDate)}` : ''}</span>
             </span>
             <span className={`shrink-0 font-medium ${tone === 'positive' ? 'text-positive' : 'text-negative'}`}>

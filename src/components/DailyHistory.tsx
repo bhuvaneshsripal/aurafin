@@ -6,6 +6,7 @@ import { confirmAction } from '../store/confirmStore';
 import { formatPreciseCurrency } from '../utils/privateFormat';
 import type { DayView } from '../utils/dailyLedger';
 import { toIsoDate } from '../utils/date';
+import StockNameLink from './StockNameLink';
 
 const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
 const tone = (n: number) => (n > 0.004 ? 'text-positive' : n < -0.004 ? 'text-negative' : 'text-muted');
@@ -169,7 +170,7 @@ export default function DailyHistory({ days, privacyMode, canRecalculate, onOver
               .map((r, i) => (
                 <li key={`${r.profileId}-${r.symbol}-${i}`} className="flex items-center justify-between gap-3 py-1.5 text-sm">
                   <span className="min-w-0 truncate text-ink">
-                    {r.name}
+                    <StockNameLink symbol={r.symbol} market={r.market} name={r.name} />
                     {r.q <= 0 && <span className="ml-1.5 text-xs text-muted">sold</span>}
                   </span>
                   <span className={cn('shrink-0 font-numeric font-medium', tone(r.v))}>{show(r.v)}</span>

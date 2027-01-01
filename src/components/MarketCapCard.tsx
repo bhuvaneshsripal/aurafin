@@ -7,6 +7,7 @@ import { maskAmount } from '../utils/currency';
 import { buildCapAllocation, isSectorAsset } from '../utils/sectors';
 import { useSectorProfiles } from '../hooks/useSectorProfiles';
 import type { ValuedAsset } from '../utils/portfolioAnalytics';
+import StockNameLink from './StockNameLink';
 
 const pctLabel = (p: number) => (p <= 0 ? '0%' : p < 0.1 ? '<0.1%' : `${p.toFixed(1)}%`);
 
@@ -83,7 +84,7 @@ export default function MarketCapCard({ items, currency }: { items: ValuedAsset[
                   <ul className="space-y-1.5">
                     {r.holdings.map((h) => (
                       <li key={h.id} className="flex items-center justify-between gap-3 text-xs">
-                        <span className="min-w-0 truncate text-ink">{h.name}</span>
+                        <span className="min-w-0 truncate text-ink"><StockNameLink assetId={h.id} name={h.name} /></span>
                         <span className="font-numeric text-muted shrink-0">
                           {pctLabel(h.pct)} · {money(h.value)}
                         </span>

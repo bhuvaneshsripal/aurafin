@@ -201,16 +201,16 @@ export default function Note() {
         <form
           onSubmit={add}
           aria-label="New note"
-          className="grid grid-cols-1 gap-5 @min-[640px]:grid-cols-6 @min-[640px]:gap-x-3 @min-[640px]:gap-y-4 @min-[880px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] @min-[880px]:items-start"
+          className="grid grid-cols-1 gap-3 @min-[640px]:grid-cols-6 @min-[640px]:gap-x-3 @min-[640px]:gap-y-3 @min-[880px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] @min-[880px]:items-start"
         >
           <div className="relative min-w-0 @min-[640px]:col-span-3 @min-[880px]:col-span-1">
             {picked ? (
               <>
-                <p className="mb-1.5 text-sm font-medium text-ink @min-[640px]:text-[13px] @min-[640px]:leading-normal">Stock</p>
-                <div className="flex items-center gap-2 rounded-xl bg-primary-soft py-2.5 pl-4 pr-2 @min-[640px]:h-14 @min-[640px]:py-0">
+                <p className="mb-1 text-[13px] font-medium text-muted">Stock</p>
+                <div className="flex items-center gap-2 rounded-lg bg-primary-soft py-2 pl-3 pr-1 @min-[640px]:h-10 @min-[640px]:py-0">
                   <div className="min-w-0 flex-1">
-                    <p title={picked.name} className="line-clamp-2 text-[15px] font-semibold uppercase leading-snug text-ink @min-[640px]:line-clamp-1 @min-[640px]:text-sm">{picked.name}</p>
-                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted @min-[640px]:flex-nowrap @min-[640px]:overflow-hidden @min-[640px]:whitespace-nowrap">
+                    <p title={picked.name} className="line-clamp-2 text-sm font-semibold uppercase leading-snug text-ink @min-[640px]:line-clamp-1 @min-[640px]:text-[13px] @min-[640px]:leading-tight">{picked.name}</p>
+                    <p className="flex flex-wrap gap-x-3 text-xs text-muted @min-[640px]:flex-nowrap @min-[640px]:overflow-hidden @min-[640px]:whitespace-nowrap">
                       <span className="uppercase @min-[880px]:hidden">{picked.symbol}</span>
                       <span className="@min-[880px]:hidden">{exchangeOf(picked)}</span>
                       {pickedNow !== undefined && <span className="font-numeric font-medium text-ink-2">Now {money(pickedNow, picked.market)}</span>}
@@ -220,7 +220,7 @@ export default function Note() {
                     type="button"
                     aria-label="Change stock"
                     onClick={changeStock}
-                    className="keep-round flex h-10 w-10 shrink-0 items-center justify-center text-muted hover:bg-surface hover:text-ink"
+                    className="keep-round flex h-8 w-8 shrink-0 items-center justify-center text-muted hover:bg-surface hover:text-ink"
                   >
                     <X size={18} />
                   </button>
@@ -228,11 +228,11 @@ export default function Note() {
               </>
             ) : (
               <>
-                <label htmlFor="note-stock-name" className="mb-1.5 block text-sm font-medium text-ink @min-[640px]:text-[13px] @min-[640px]:leading-normal">
+                <label htmlFor="note-stock-name" className="mb-1 block text-[13px] font-medium text-muted">
                   Stock
                 </label>
                 <div className="relative">
-                  <Search size={20} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+                  <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                   <input
                     ref={searchRef}
                     id="note-stock-name"
@@ -251,14 +251,14 @@ export default function Note() {
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={onSearchKey}
                     className={cn(
-                        'h-14 w-full min-w-0 scroll-mb-32 scroll-mt-28 border border-line bg-surface pl-12 text-lg uppercase text-ink transition-colors @min-[640px]:text-base',
+                        'h-11 w-full min-w-0 scroll-mb-32 scroll-mt-28 border border-line bg-surface pl-9 text-base uppercase text-ink transition-colors @min-[640px]:h-10 @min-[640px]:text-sm',
                         'placeholder:normal-case placeholder:text-faint hover:border-slate-300 dark:hover:border-slate-700',
                         // Room for the clear button only once there is something to clear.
-                        query ? 'pr-12' : 'pr-2',
+                        query ? 'pr-10' : 'pr-2',
                       )}
                   />
                   {searching ? (
-                    <span role="status" aria-label="Searching" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-primary-ink">
+                    <span role="status" aria-label="Searching" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-primary-ink">
                       <Loader2 size={18} className="animate-spin" />
                     </span>
                   ) : (
@@ -270,7 +270,7 @@ export default function Note() {
                           setQuery('');
                           searchRef.current?.focus();
                         }}
-                        className="keep-round absolute right-2 top-2 flex h-10 w-10 items-center justify-center text-muted hover:bg-surface-hover hover:text-ink"
+                        className="keep-round absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-muted hover:bg-surface-hover hover:text-ink"
                       >
                         <X size={18} />
                       </button>
@@ -305,8 +305,8 @@ export default function Note() {
           </div>
 
           {!picked && !query && suggestions.length > 0 && (
-            <div className="-mt-2 min-w-0 @min-[640px]:order-1 @min-[640px]:col-span-full @min-[640px]:mt-0 @min-[640px]:flex @min-[640px]:items-center @min-[640px]:gap-3">
-              <p className="mb-2 shrink-0 text-xs text-muted @min-[640px]:mb-0">Or tap one you sold recently</p>
+            <div className="-mt-1 min-w-0 @min-[640px]:order-1 @min-[640px]:col-span-full @min-[640px]:mt-0 @min-[640px]:flex @min-[640px]:items-center @min-[640px]:gap-3">
+              <p className="mb-2 shrink-0 text-xs text-muted @min-[640px]:mb-0">Recently sold</p>
               <div className="min-w-0 @min-[640px]:flex-1">
                 <FadeScrollRow>
                   {suggestions.map((x) => (
@@ -314,10 +314,10 @@ export default function Note() {
                       key={buyNoteKey(x)}
                       type="button"
                       onClick={() => chooseSale(x)}
-                      className="flex min-h-12 shrink-0 flex-col items-start justify-center whitespace-nowrap border border-line px-3.5 py-1.5 text-xs font-semibold uppercase text-ink transition-colors hover:border-brand-600 hover:bg-primary-soft @min-[640px]:min-h-10 @min-[640px]:flex-row @min-[640px]:items-center @min-[640px]:gap-3"
+                      className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border border-line px-2.5 text-[11px] font-medium uppercase text-ink transition-colors hover:border-brand-600 hover:bg-primary-soft"
                     >
                       <span className="max-w-[11rem] truncate">{x.name}</span>
-                      <span className="font-numeric font-medium text-muted">{money(x.price, x.market)}</span>
+                      <span className="font-numeric text-muted">{money(x.price, x.market)}</span>
                     </button>
                   ))}
                 </FadeScrollRow>
@@ -326,13 +326,13 @@ export default function Note() {
           )}
 
           <div className="min-w-0 @min-[640px]:col-span-3 @min-[880px]:col-span-1">
-            <NumberBox big ref={targetRef} label="Target price" sign={sign} value={price} onChange={setPrice} />
+            <NumberBox ref={targetRef} label="Target price" sign={sign} value={price} onChange={setPrice} />
           </div>
 
           {/* Helpers for the target: under it on phones, along the bottom of the box on a laptop. */}
           <div
             aria-live="polite"
-            className="-mt-2 space-y-3 empty:hidden @min-[640px]:order-1 @min-[640px]:col-span-full @min-[640px]:mt-0 @min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:items-center @min-[640px]:gap-x-5 @min-[640px]:gap-y-2 @min-[640px]:space-y-0"
+            className="-mt-1 space-y-3 empty:hidden @min-[640px]:order-1 @min-[640px]:col-span-full @min-[640px]:mt-0 @min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:items-center @min-[640px]:gap-x-5 @min-[640px]:gap-y-2 @min-[640px]:space-y-0"
           >
             {base !== undefined && (
               <div className="@min-[640px]:flex @min-[640px]:items-center @min-[640px]:gap-3">
@@ -347,7 +347,7 @@ export default function Note() {
                         aria-pressed={price === value}
                         onClick={() => setPrice(value)}
                         className={cn(
-                          'h-10 border text-[13px] font-semibold transition-colors @min-[640px]:px-3',
+                          'h-8 border text-xs font-medium transition-colors @min-[640px]:px-3',
                           price === value ? 'border-brand-600 bg-primary-soft text-primary-ink' : 'border-line text-ink-2 hover:bg-surface-hover',
                         )}
                       >
@@ -359,8 +359,8 @@ export default function Note() {
               </div>
             )}
             {preview && preview.amount > 0 && (
-              <div className="rounded-xl bg-positive-soft px-4 py-3 @min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:items-baseline @min-[640px]:gap-x-3 @min-[640px]:py-2">
-                <p className="font-numeric text-lg font-semibold text-positive @min-[640px]:text-base">
+              <div className="rounded-lg bg-positive-soft px-3 py-2 @min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:items-baseline @min-[640px]:gap-x-3 @min-[640px]:py-1.5">
+                <p className="font-numeric text-sm font-semibold text-positive">
                   You gain {money(preview.amount, market)}
                   {optional(qty) ? '' : ' per share'}
                 </p>
@@ -391,10 +391,10 @@ export default function Note() {
 
           <div className="@min-[640px]:order-2 @min-[640px]:col-span-6 @min-[880px]:order-none @min-[880px]:col-span-1">
             {/* Same height as a field label, so the button lines up with the boxes. */}
-            <span aria-hidden className="invisible mb-1.5 hidden text-[13px] font-medium @min-[880px]:block">
+            <span aria-hidden className="invisible mb-1 hidden text-[13px] font-medium @min-[880px]:block">
               Add
             </span>
-            <Button type="submit" disabled={!canAdd} className="!h-14 w-full !text-base @min-[880px]:px-6">
+            <Button type="submit" disabled={!canAdd} className="!h-11 w-full !text-sm @min-[640px]:!h-10 @min-[880px]:px-5">
               Add note
             </Button>
             {missing && <p className="mt-2 text-center text-xs text-muted @min-[640px]:hidden">{missing}</p>}

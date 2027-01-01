@@ -65,6 +65,7 @@ import { computePortfolioXirr } from '../utils/portfolioXirr';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import type { Asset } from '../types';
 import { Button, Input, PageHeader, SegmentedControl } from '../components/ui';
+import StockNameLink from '../components/StockNameLink';
 
 // ---------------------------------------------------------------------------
 // Small local helpers
@@ -551,7 +552,7 @@ function SoldRow({
         <div className="flex items-center gap-2.5">
           <AssetBadge asset={h.asset} size={32} />
           <div className="min-w-0">
-            <p className="max-w-[120px] sm:max-w-[220px] text-[13.5px] font-semibold text-ink truncate">{h.asset.name}</p>
+            <p className="max-w-[120px] sm:max-w-[220px] text-[13.5px] font-semibold text-ink truncate"><StockNameLink asset={h.asset} /></p>
             <p className="text-[11.5px] text-slate-500 dark:text-slate-500">{ASSET_CLASS_LABELS[h.asset.assetClass]}</p>
           </div>
         </div>
@@ -678,7 +679,7 @@ function ActivityRow({ entry, currency, privacy }: { entry: ActivityEntry; curre
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-[13.5px] font-semibold text-ink truncate">
-            {isBuy ? 'Buy' : 'Sell'} · {entry.asset.name}
+            {isBuy ? 'Buy' : 'Sell'} · <StockNameLink asset={entry.asset} />
           </p>
           <p className="text-[12px] text-slate-500 dark:text-slate-500">
             {hideNumber(entry.quantity.toLocaleString(undefined, { maximumFractionDigits: 4 }))} {entry.unitLabel} × {fmt(entry.price, currency, privacy, true)} · {formatShortDate(entry.date)}

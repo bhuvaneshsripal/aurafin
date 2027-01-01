@@ -10,6 +10,7 @@ import { ASSET_CLASS_LABELS } from '../../utils/currency';
 import { useAnalyticsSettingsStore } from '../../store/analyticsSettingsStore';
 import type { DriftRow } from '../../utils/portfolioAnalytics';
 import type { AnalyticsData } from './useAnalyticsData';
+import StockNameLink from '../../components/StockNameLink';
 
 /** Sell-side rebalance: which holdings to trim, the estimated tax, and where the money goes. */
 export default function RebalanceTradePlan({ data, rows }: { data: AnalyticsData; rows: DriftRow[] }) {
@@ -42,7 +43,7 @@ export default function RebalanceTradePlan({ data, rows }: { data: AnalyticsData
             {plan.sells.map((s) => (
               <li key={s.asset.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-ink">{s.asset.name}</div>
+                  <div className="truncate font-medium text-ink"><StockNameLink asset={s.asset} /></div>
                   <div className="text-xs text-muted">{ASSET_CLASS_LABELS[s.asset.assetClass]}</div>
                 </div>
                 <div className="shrink-0 text-right">

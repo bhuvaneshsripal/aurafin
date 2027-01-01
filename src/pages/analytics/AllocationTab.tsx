@@ -21,6 +21,7 @@ import {
 import type { AnalyticsData } from './useAnalyticsData';
 import CategoryBreakdownList from './CategoryBreakdown';
 import RebalanceTradePlan from './RebalanceTradePlan';
+import StockNameLink from '../../components/StockNameLink';
 
 const LIMIT_OPTIONS = ['10', '15', '20', '25'];
 
@@ -244,7 +245,7 @@ export default function AllocationTab({ data }: { data: AnalyticsData }) {
                     {conc.top.map((r) => (
                       <Tr key={r.asset.id}>
                         <Td>
-                          <span className="block max-w-[14rem] truncate font-medium text-ink">{r.asset.name}</span>
+                          <span className="block max-w-[14rem] truncate font-medium text-ink"><StockNameLink asset={r.asset} /></span>
                         </Td>
                         <Td className="text-right">
                           <Amount value={r.value} currency={currency} />

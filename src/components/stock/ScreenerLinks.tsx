@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import InfoTip from '../ui/InfoTip';
 
 const PAGES = [
   ['Profit & Loss', 'profit-loss'],
@@ -20,7 +21,12 @@ export default function ScreenerLinks({ symbol }: { symbol: string }) {
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[19px] font-semibold tracking-tight text-ink-2">Financial statements</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-[19px] font-semibold tracking-tight text-ink-2">Financial statements</h2>
+          <InfoTip label="About financial statements" size={16}>
+            Opens on Screener.in. If consolidated figures are blank there, choose Standalone.
+          </InfoTip>
+        </div>
         <div className="flex gap-2" role="group" aria-label="Figures to open">
           {[true, false].map((c) => (
             <button
@@ -50,7 +56,6 @@ export default function ScreenerLinks({ symbol }: { symbol: string }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[13px] text-muted">Opens on Screener.in. If consolidated figures are blank there, choose Standalone.</p>
     </section>
   );
 }

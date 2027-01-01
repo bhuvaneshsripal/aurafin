@@ -7,6 +7,7 @@ import { computeRisk, type RiskSeverity } from '../../utils/portfolioAnalytics';
 import { ASSET_CLASS_LABELS } from '../../utils/currency';
 import { parametricVar, riskContributions, runStress } from '../../utils/stress';
 import type { AnalyticsData } from './useAnalyticsData';
+import StockNameLink from '../../components/StockNameLink';
 
 const SEV: Record<RiskSeverity, { icon: typeof Info; tone: string; badge: 'danger' | 'warning' | 'info' | 'success'; label: string }> = {
   high: { icon: ShieldAlert, tone: 'text-negative', badge: 'danger', label: 'High' },
@@ -104,7 +105,7 @@ export default function RiskTab({ data }: { data: AnalyticsData }) {
             <li key={h.asset.id}>
               <div className="mb-1 flex items-center justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate text-ink">
-                  {h.asset.name} <span className="text-xs text-muted">· {ASSET_CLASS_LABELS[h.asset.assetClass]}</span>
+                  <StockNameLink asset={h.asset} /> <span className="text-xs text-muted">· {ASSET_CLASS_LABELS[h.asset.assetClass]}</span>
                 </span>
                 <span className="shrink-0 text-muted">
                   <Amount value={h.value} currency={currency} /> · {hideNumber(`${h.pct.toFixed(1)}%`)}
