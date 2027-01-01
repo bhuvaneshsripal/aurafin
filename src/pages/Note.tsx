@@ -306,7 +306,6 @@ export default function Note() {
 
           {!picked && !query && suggestions.length > 0 && (
             <div className="-mt-1 min-w-0 @min-[640px]:order-1 @min-[640px]:col-span-full @min-[640px]:mt-0 @min-[640px]:flex @min-[640px]:items-center @min-[640px]:gap-3">
-              <p className="mb-2 shrink-0 text-xs text-muted @min-[640px]:mb-0">Recently sold</p>
               <div className="min-w-0 @min-[640px]:flex-1">
                 <FadeScrollRow>
                   {suggestions.map((x) => (

@@ -112,10 +112,25 @@ export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: Act
           <EmptyState icon={<ArrowUpRight size={22} />} title={allSells.length === 0 ? 'No sells recorded yet' : 'No sells in this period'} description="Sales you record on a holding in Wealth appear here." />
         </Card>
       ) : (
-        // Note page: two columns of days on a laptop, so rows aren't stretched across the screen.
-        <div className={onNote ? 'grid grid-cols-1 items-start gap-3 lg:grid-cols-2' : 'space-y-3'}>
-        {days.map(([date, rows]) => (
-          <Card key={date} padding="none" className="overflow-hidden">
+        // Note page: two columns of days on a laptop. Each day goes into the shorter
+        // column, so a short day never leaves a gap beside a long one. On a phone the
+        // column wrappers disappear and `order` keeps the days newest first.
+        <div className={cn('flex flex-col gap-3', onNote && 'lg:flex-row lg:items-start')}>
+        {days
+          .reduce(
+            (cols, day, order) => {
+              const col = cols.reduce((min, c) => (c.size < min.size ? c : min));
+              col.items.push({ day, order });
+              col.size += day[1].length + 0.5; // 0.5 ≈ the day's header
+              return cols;
+            },
+            Array.from({ length: onNote ? 2 : 1 }, () => ({ size: 0, items: [] as { day: (typeof days)[number]; order: number }[] })),
+          )
+          .map((col, i) => (
+            <div key={i} className={onNote ? 'contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-3' : 'contents'}>
+              {col.items.map(({ day: [date, rows], order }) => (
+          <div key={date} style={{ order }}>
+          <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-3 border-b border-line-soft bg-surface-muted/50 flex items-center justify-between">
               <p className="text-[13px] font-semibold text-ink">{date ? dayLabel(date) : 'No date'}</p>
               <p className="text-xs text-muted">
@@ -177,7 +192,10 @@ export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: Act
               })}
             </ul>
           </Card>
-        ))}
+          </div>
+              ))}
+            </div>
+          ))}
         </div>
       )}
     </section>
