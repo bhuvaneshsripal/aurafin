@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { Check, ChevronDown, ChevronsUpDown, Layers, Settings } from 'lucide-react';
 import { useHouseholdProfilesStore, allSlotOf } from '../store/householdProfilesStore';
 import { useAvatarUrl } from '../hooks/useAvatarUrl';
-import { useHoverMenu } from '../hooks/useHoverMenu';
 import { inToast } from '../utils/toastGuard';
 import ProfileAvatar from './ProfileAvatar';
 
@@ -32,7 +31,7 @@ export default function ProfileSwitcher({
 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const hover = useHoverMenu(setOpen, 0); // close the moment the mouse moves away
+  const toggle = () => setOpen((o) => !o); // opens on click only, never on hover
 
   useEffect(() => {
     const onClickOutside = (e: Event) => {
@@ -67,7 +66,6 @@ export default function ProfileSwitcher({
     'w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface-hover';
 
   const menu = (
-    // The padding (not a margin) covers the gap under the button, so moving into the menu never closes it.
     <div
       className={`absolute top-full pt-1.5 z-30 ${
         stack ? 'right-0 w-56' : compact ? 'left-0 w-52' : 'left-0 min-w-full w-56'
@@ -177,10 +175,10 @@ export default function ProfileSwitcher({
 
   if (titleLabel) {
     return (
-      <span className="relative inline-block" ref={ref} {...hover.trigger}>
+      <span className="relative inline-block" ref={ref}>
         <button
           type="button"
-          onClick={hover.onClick}
+          onClick={toggle}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`${activeLabel} — switch profile`}
@@ -196,12 +194,14 @@ export default function ProfileSwitcher({
 
   if (compact) {
     return (
-      <div className="relative" ref={ref} {...hover.trigger}>
+      <div className="relative" ref={ref}>
         <button
           type="button"
-          onClick={hover.onClick}
+          onClick={toggle}
           title="Switch profile"
           aria-label="Switch profile"
+          aria-haspopup="menu"
+          aria-expanded={open}
           className="tap-scale flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-md max-w-[7rem] text-slate-600 dark:text-slate-300 hover:bg-surface-hover"
         >
           <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: activeColour }} />
@@ -214,10 +214,10 @@ export default function ProfileSwitcher({
   }
 
   return (
-    <div className="relative" ref={ref} {...hover.trigger}>
+    <div className="relative" ref={ref}>
       <button
         type="button"
-        onClick={hover.onClick}
+        onClick={toggle}
         title={`Profile: ${activeLabel}`}
         aria-haspopup="menu"
         aria-expanded={open}

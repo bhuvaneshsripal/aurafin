@@ -1,3 +1,4 @@
+import { useSyncedSort } from '../../store/tableSortStore';
 import { toast } from '../../store/toastStore';
 import CustomSelect from '../../components/CustomSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -92,7 +93,7 @@ export default function BudgetTab() {
   const [newCategory, setNewCategory] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [sortKey, setSortKey] = useState<SortKey>('added');
+  const [sortKey, setSortKey] = useSyncedSort<SortKey>('budget', 'added');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [panel, setPanel] = useState<null | 'suggest' | 'copy'>(null);
 

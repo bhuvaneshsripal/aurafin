@@ -1,4 +1,4 @@
 import { create } from 'zustand';
 
-/** True while any Note page stock is at or below its target price. Set by useBuyAlerts. */
-export const useNoteDotStore = create<{ reached: boolean }>(() => ({ reached: false }));
+/** How many Note page stocks are at or below their target price. Set by useBuyAlerts. */
+export const useNoteDotStore = create<{ count: number }>(() => ({ count: 0 }));

@@ -1446,7 +1446,10 @@ function AssetsTab({
   const setSort = (key: SortKey, dir: 'asc' | 'desc') => {
     if (key === sortKey && dir === sortDir) return;
     useWealthFilterStore.setState({ sortKey: key, sortDir: dir });
-    if (user) saveWealthSort(user, { sortKey: key, sortDir: dir }).catch((err) => console.error('Failed to save sort', err));
+    if (user) saveWealthSort(user, { sortKey: key, sortDir: dir }).catch((err) => {
+      console.error('Failed to save sort', err);
+      toast.error('Could not save your sort to your account.');
+    });
   };
   // Tags, Analysis and the "Advanced" filters (Demat account / Profit-loss / Today's move / Holding period /
   // Sector) live in the same synced store as Category/Type/Currency, so they survive a refresh and follow the

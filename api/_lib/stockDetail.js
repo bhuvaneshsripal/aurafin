@@ -86,6 +86,68 @@ export async function fetchHistory(rawSymbol, market, exchange, rangeKey) {
   return null;
 }
 
+// ---------------------------------------------------------------- day + 52-week figures
+
+/** Open / low / high / volume of the latest session, the close before it and the 52-week range,
+ *  worked out from a year of daily candles. This is the most dependable Yahoo feed, so it backs
+ *  up NSE and the summary when they block or omit something. (The feed's chartPreviousClose is
+ *  NOT yesterday's close on a 1-year request - it is the close before the whole year.) */
+export function statsFromDaily(result) {
+  const ts = result?.timestamp;
+  const q = result?.indicators?.quote?.[0];
+  if (!Array.isArray(ts) || !q) return null;
+  const meta = result.meta ?? {};
+  const offset = num(meta.gmtoffset) ?? 0;
+  const days = new Map(); // exchange-local date -> candle; a repeated date keeps the newest row
+  for (let i = 0; i < ts.length; i++) {
+    const close = pos(num(q.close?.[i]));
+    if (close === null) continue;
+    days.set(new Date((ts[i] + offset) * 1000).toISOString().slice(0, 10), {
+      close,
+      open: pos(num(q.open?.[i])),
+      high: pos(num(q.high?.[i])),
+      low: pos(num(q.low?.[i])),
+      volume: pos(num(q.volume?.[i])),
+    });
+  }
+  const rows = [...days.entries()];
+  if (!rows.length) return null;
+  const [lastDate, last] = rows[rows.length - 1];
+  const metaTime = num(meta.regularMarketTime);
+  // The live figures in meta apply only when they belong to the same session as the last candle.
+  const live = metaTime !== null && new Date((metaTime + offset) * 1000).toISOString().slice(0, 10) === lastDate;
+  const highs = rows.map(([, r]) => r.high ?? r.close);
+  const lows = rows.map(([, r]) => r.low ?? r.close);
+  return {
+    open: last.open,
+    previousClose: rows.length > 1 ? rows[rows.length - 2][1].close : null,
+    dayLow: (live ? pos(num(meta.regularMarketDayLow)) : null) ?? last.low,
+    dayHigh: (live ? pos(num(meta.regularMarketDayHigh)) : null) ?? last.high,
+    volume: (live ? pos(num(meta.regularMarketVolume)) : null) ?? last.volume,
+    weekLow52: pos(num(meta.fiftyTwoWeekLow)) ?? Math.min(...lows),
+    weekHigh52: pos(num(meta.fiftyTwoWeekHigh)) ?? Math.max(...highs),
+  };
+}
+
+async function fetchStats(candidates) {
+  for (const sym of candidates) {
+    for (const host of ['query1', 'query2']) {
+      try {
+        const res = await fetch(
+          `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=1y`,
+          { headers: { 'User-Agent': UA } }
+        );
+        if (!res.ok) continue;
+        const stats = statsFromDaily((await res.json())?.chart?.result?.[0]);
+        if (stats) return { ...stats, symbol: sym };
+      } catch {
+        /* try the other host / exchange */
+      }
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- dividends
 
 /** Past dividend payments (ex-date + amount per share), newest first, from Yahoo's chart events. */
@@ -503,6 +565,9 @@ export async function fetchDetail(rawSymbol, market, exchange) {
     ? within(nseSafe(`corporate-share-holdings-master?index=equities&symbol=${encodeURIComponent(firstBare)}`, 'https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern'), 5000, null)
     : Promise.resolve(null);
 
+  // Backup for the Performance panel, fetched alongside everything else.
+  const statsP = within(fetchStats(candidates), 8000, null);
+
   let sym = null;
   let sum_ = null;
   for (const c of candidates) {
@@ -523,26 +588,25 @@ export async function fetchDetail(rawSymbol, market, exchange) {
   if (!sym) {
     const [nseQ, nseH, tsF] = await Promise.all([nseQuoteP, nseHoldP, tsP]);
     const nseOk = nseQ && String(nseQ?.info?.symbol ?? '').toUpperCase() === firstBare ? nseQ : null;
-    const hist = await within(fetchHistory(rawSymbol, market, exchange, '1Y'), 6000, null);
-    if (!nseOk && !hist) return null;
-    const pi = nseOk?.priceInfo ?? {};
-    const closes = hist ? hist.points.map((p) => p[4]) : [];
+    const stats = await statsP;
+    if (!nseOk && !stats) return null;
+    const pi = (exchange === 'NSE' ? nseOk?.priceInfo : null) ?? {};
     const quarterlyF = buildPeriods(tsF.quarterlyTotalRevenue, tsF.quarterlyNetIncome, 365, 5);
     const yearlyF = buildPeriods(tsF.annualTotalRevenue, tsF.annualNetIncome, 365, 5);
     const partial = {
       symbol: firstBare,
-      yahooSymbol: hist?.symbol ?? first,
+      yahooSymbol: stats?.symbol ?? first,
       name: nseOk?.info?.companyName ?? null,
-      currency: hist?.currency ?? (market === 'US' ? 'USD' : 'INR'),
+      currency: market === 'US' ? 'USD' : 'INR',
       exchange: market === 'US' ? 'US' : exchange,
       performance: {
-        open: pos(num(pi.open)),
-        previousClose: pos(num(pi.previousClose)) ?? hist?.previousClose ?? null,
-        dayLow: pos(num(pi.intraDayHighLow?.min)),
-        dayHigh: pos(num(pi.intraDayHighLow?.max)),
-        weekLow52: pos(num(pi.weekHighLow?.min)) ?? (closes.length ? Math.min(...closes) : null),
-        weekHigh52: pos(num(pi.weekHighLow?.max)) ?? (closes.length ? Math.max(...closes) : null),
-        volume: null,
+        open: pos(num(pi.open)) ?? stats?.open ?? null,
+        previousClose: pos(num(pi.previousClose)) ?? stats?.previousClose ?? null,
+        dayLow: pos(num(pi.intraDayHighLow?.min)) ?? stats?.dayLow ?? null,
+        dayHigh: pos(num(pi.intraDayHighLow?.max)) ?? stats?.dayHigh ?? null,
+        weekLow52: pos(num(pi.weekHighLow?.min)) ?? stats?.weekLow52 ?? null,
+        weekHigh52: pos(num(pi.weekHighLow?.max)) ?? stats?.weekHigh52 ?? null,
+        volume: stats?.volume ?? null,
         lowerCircuit: pos(num(pi.lowerCP)),
         upperCircuit: pos(num(pi.upperCP)),
       },
@@ -581,7 +645,11 @@ export async function fetchDetail(rawSymbol, market, exchange) {
 
   // NSE's own answer for the symbol, never another company's.
   const nse = nseQuote && String(nseQuote?.info?.symbol ?? '').toUpperCase() === bare ? nseQuote : null;
-  const pi = nse?.priceInfo ?? {};
+  // NSE's prices are only right for an NSE listing, never for a BSE one.
+  const pi = (sym.endsWith('.BO') ? null : nse?.priceInfo) ?? {};
+  const stats = await statsP;
+  // Use the chart backup only if it is for the same listing.
+  const st = (stats?.symbol === sym ? stats : await within(fetchStats([sym]), 6000, null)) ?? {};
   const sd = sum_.summaryDetail ?? {};
   const ks = sum_.defaultKeyStatistics ?? {};
   const fd = sum_.financialData ?? {};
@@ -611,13 +679,14 @@ export async function fetchDetail(rawSymbol, market, exchange) {
     currency: pr.currency ?? (market === 'US' ? 'USD' : 'INR'),
     exchange: market === 'US' ? 'US' : sym.endsWith('.BO') ? 'BSE' : 'NSE',
     performance: {
-      open: pos(num(pi.open)) ?? pos(raw(sd.open)) ?? pos(raw(pr.regularMarketOpen)),
-      previousClose: pos(num(pi.previousClose)) ?? pos(raw(sd.previousClose)) ?? pos(raw(pr.regularMarketPreviousClose)),
-      dayLow: pos(num(pi.intraDayHighLow?.min)) ?? pos(raw(sd.dayLow)) ?? pos(raw(pr.regularMarketDayLow)),
-      dayHigh: pos(num(pi.intraDayHighLow?.max)) ?? pos(raw(sd.dayHigh)) ?? pos(raw(pr.regularMarketDayHigh)),
-      weekLow52: pos(num(pi.weekHighLow?.min)) ?? pos(raw(sd.fiftyTwoWeekLow)),
-      weekHigh52: pos(num(pi.weekHighLow?.max)) ?? pos(raw(sd.fiftyTwoWeekHigh)),
-      volume: pos(num(nse?.preOpenMarket?.totalTradedVolume)) ?? pos(raw(pr.regularMarketVolume)) ?? pos(raw(sd.volume)),
+      open: pos(num(pi.open)) ?? pos(raw(sd.open)) ?? pos(raw(pr.regularMarketOpen)) ?? st.open ?? null,
+      previousClose: pos(num(pi.previousClose)) ?? pos(raw(sd.previousClose)) ?? pos(raw(pr.regularMarketPreviousClose)) ?? st.previousClose ?? null,
+      dayLow: pos(num(pi.intraDayHighLow?.min)) ?? pos(raw(sd.dayLow)) ?? pos(raw(pr.regularMarketDayLow)) ?? st.dayLow ?? null,
+      dayHigh: pos(num(pi.intraDayHighLow?.max)) ?? pos(raw(sd.dayHigh)) ?? pos(raw(pr.regularMarketDayHigh)) ?? st.dayHigh ?? null,
+      weekLow52: pos(num(pi.weekHighLow?.min)) ?? pos(raw(sd.fiftyTwoWeekLow)) ?? st.weekLow52 ?? null,
+      weekHigh52: pos(num(pi.weekHighLow?.max)) ?? pos(raw(sd.fiftyTwoWeekHigh)) ?? st.weekHigh52 ?? null,
+      // (NSE's preOpenMarket volume is only the pre-open auction, not the day's volume.)
+      volume: pos(raw(pr.regularMarketVolume)) ?? pos(raw(sd.volume)) ?? st.volume ?? null,
       lowerCircuit: pos(num(pi.lowerCP)),
       upperCircuit: pos(num(pi.upperCP)),
     },

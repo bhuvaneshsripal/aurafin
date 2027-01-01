@@ -1,3 +1,4 @@
+import ScreenerLinks from '../components/stock/ScreenerLinks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bell, BellRing, Bookmark, ChevronsUpDown, Link2, Scale, Search } from 'lucide-react';
@@ -7,9 +8,6 @@ import DividendChip from '../components/stock/DividendChip';
 import InPortfolioCard from '../components/stock/InPortfolioCard';
 import StockChart, { STOCK_DOWN, STOCK_UP } from '../components/stock/StockChart';
 import {
-  AboutSection,
-  FinancialSection,
-  FundamentalsSection,
   PerformanceSection,
   Pill,
   ShareholdingSection,
@@ -201,7 +199,7 @@ export default function StockQuote() {
   const points = history?.points ?? [];
   const lastPoint = points.length ? points[points.length - 1][4] : null;
   const price = quote?.price ?? lastPoint;
-  const prevClose = quote?.previousClose ?? history?.previousClose ?? detail?.performance.previousClose ?? null;
+  const prevClose = quote?.previousClose ?? (history?.range === '1D' ? history.previousClose : null) ?? detail?.performance.previousClose ?? null;
   // 1D compares with yesterday's close; longer ranges with the first price of the range.
   const baseline = range === '1D' ? (history?.range === '1D' ? history.previousClose : null) ?? prevClose : points.length ? points[0][4] : null;
   const change = price !== null && baseline !== null && baseline > 0 ? price - baseline : null;
@@ -462,19 +460,16 @@ export default function StockQuote() {
 
           {/* ---------------------------------------------------------- details */}
           <div id="stock-analysis" className="mt-10 scroll-mt-4 space-y-12 sm:mt-12 sm:space-y-14">
-            {detailState === 'loading' && !detail ? (
-              <DetailSkeleton />
-            ) : detail ? (
+            {detail ? (
               <>
                 <PerformanceSection detail={detail} price={price} market={market} />
-                <FundamentalsSection detail={detail} market={market} />
-                {(detail.financials.quarterly.length > 0 || detail.financials.yearly.length > 0) && <FinancialSection key={`${bare}-${exchange}`} detail={detail} market={market} />}
                 {market === 'IN' && detail.shareholding.length > 0 && <ShareholdingSection key={`${bare}-${exchange}-h`} quarters={detail.shareholding} />}
-                <AboutSection detail={detail} symbol={bare.toUpperCase()} />
               </>
             ) : (
               <DetailSkeleton />
             )}
+            {/* Screener covers Indian companies only. */}
+            {market === 'IN' && <ScreenerLinks symbol={bare} />}
           </div>
         </Card>
       )}

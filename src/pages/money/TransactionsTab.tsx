@@ -1,3 +1,4 @@
+import { useSyncedSort } from '../../store/tableSortStore';
 import { useMemo, useRef, useState, useEffect } from 'react';
 import { isViewOnly } from '../../utils/viewOnly';
 import { hideNumber } from '../../utils/privateFormat';
@@ -186,8 +187,9 @@ export default function TransactionsTab() {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [sortKey, setSortKey] = useState<'date' | 'amount'>('date');
-  const [sortDesc, setSortDesc] = useState(true);
+  const [sortId, setSortId] = useSyncedSort<string>('transactions', 'date:desc');
+  const sortKey: 'date' | 'amount' = sortId.startsWith('amount') ? 'amount' : 'date';
+  const sortDesc = sortId.endsWith('desc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // How many rows are drawn (see ROWS_PER_BATCH). Starts over whenever the filters,
@@ -583,17 +585,9 @@ export default function TransactionsTab() {
           <Button
             variant="secondary"
             onClick={() => {
-              if (sortKey === 'date' && sortDesc) {
-                setSortDesc(false);
-              } else if (sortKey === 'date') {
-                setSortKey('amount');
-                setSortDesc(true);
-              } else if (sortDesc) {
-                setSortDesc(false);
-              } else {
-                setSortKey('date');
-                setSortDesc(true);
-              }
+              // Date ↓ → Date ↑ → Amount ↓ → Amount ↑ → Date ↓
+              if (sortDesc) setSortId(`${sortKey}:asc`);
+              else setSortId(sortKey === 'date' ? 'amount:desc' : 'date:desc');
             }}
             leftIcon={<ArrowUpDown size={15} />}
           >

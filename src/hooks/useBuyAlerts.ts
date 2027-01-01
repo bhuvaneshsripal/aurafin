@@ -51,11 +51,12 @@ export function useBuyAlerts() {
   const signature = reached.map((n) => `${n.id}@${n.buyPrice}`).join(',');
   const uid = user && !isAnonymousUser(user) ? user.uid : null;
 
-  // The red dot shows even with alerts switched off: it makes no sound or pop-up.
-  const anyReached = reached.length > 0;
+  // The red badge shows even with alerts switched off: it makes no sound or pop-up.
+  // A stock noted twice counts once.
+  const reachedCount = new Set(reached.map(buyNoteKey)).size;
   useEffect(() => {
-    useNoteDotStore.setState({ reached: anyReached });
-  }, [anyReached]);
+    useNoteDotStore.setState({ count: reachedCount });
+  }, [reachedCount]);
 
   useEffect(() => {
     if (!signature || !user || !enabled) return;

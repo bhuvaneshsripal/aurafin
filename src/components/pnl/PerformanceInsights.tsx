@@ -1,3 +1,4 @@
+import { useSyncedSort } from '../../store/tableSortStore';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts';
 import { SegmentedControl, Table, TableContainer, TBody, Td, Th, THead, Tr } from '../ui';
@@ -46,7 +47,12 @@ const Note = ({ children }: { children: React.ReactNode }) => <p className="mt-3
 type SortKey = 'name' | 'invested' | 'value' | 'pnl' | 'return' | 'weight' | 'breakeven';
 
 function HoldingsTab({ holdings, totalValue, onOpen, ...m }: Money & { holdings: HoldingPnl[]; totalValue: number; onOpen: (h: HoldingPnl) => void }) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'pnl', dir: 'asc' });
+  const [sortId, saveSortId] = useSyncedSort<string>('performance', 'pnl:asc');
+  const sort = useMemo(() => {
+    const [key, dir] = sortId.split(':');
+    return { key: key as SortKey, dir: dir as 'asc' | 'desc' };
+  }, [sortId]);
+  const setSort = (next: { key: SortKey; dir: 'asc' | 'desc' }) => saveSortId(`${next.key}:${next.dir}`);
   const rows = useMemo(() => {
     const list = holdings.map((h) => ({
       h,
@@ -71,7 +77,7 @@ function HoldingsTab({ holdings, totalValue, onOpen, ...m }: Money & { holdings:
       textSort={key === 'name'}
       active={sort.key === key}
       dir={sort.dir}
-      onSort={() => setSort((s) => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }))}
+      onSort={() => setSort({ key, dir: sort.key === key && sort.dir === 'desc' ? 'asc' : 'desc' })}
       className={`whitespace-nowrap ${show}`}
     >
       {label}

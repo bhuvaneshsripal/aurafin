@@ -1,3 +1,4 @@
+import { useSyncedSort } from '../../store/tableSortStore';
 import { exportSheet } from '../../utils/exportSheet';
 import { useState } from 'react';
 import { Download, RotateCcw, Search } from 'lucide-react';
@@ -95,7 +96,7 @@ export default function SoldList({
 }) {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<Result>('all');
-  const [sort, setSort] = useState<Sort>('latest');
+  const [sort, setSort] = useSyncedSort<Sort>('sold', 'latest');
 
   const [period, setPeriod] = useState<Period>('30');
   const [customFrom, setCustomFrom] = useState(() => daysAgo(29));

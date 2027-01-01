@@ -1,3 +1,4 @@
+import { useTableSortSync } from './hooks/useTableSortSync';
 import { KEEP_PAGE_FLAG } from './utils/hardRefresh';
 import { doc, onSnapshot, getDocFromServer, type DocumentSnapshot } from 'firebase/firestore';
 import { db } from './firebase/config';
@@ -368,6 +369,7 @@ function DataSync() {
   useAvatarSync();
   useAppLockSync();
   useWealthFilterSync();
+  useTableSortSync();
   useWatchlistSync();
   useAccountStateSync();
   // Keeps the view-only share link (Settings > Shared access) current while it is switched on.

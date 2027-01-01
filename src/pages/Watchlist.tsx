@@ -1,3 +1,4 @@
+import { useSyncedSort } from '../store/tableSortStore';
 import { exportSheet } from '../utils/exportSheet';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -79,14 +80,14 @@ const SORT_OPTIONS: SortOption[] = [
   { id: 'range:desc', label: 'Near 52-week high', hint: '52-week range, High → Low' },
   { id: 'range:asc', label: 'Near 52-week low', hint: '52-week range, Low → High' },
 ];
-function readSort(): { key: SortKey; dir: SortDirW } {
+function readSort(): string {
   try {
-    const [k, d] = (localStorage.getItem(SORT_KEY) || '').split(':');
-    if (SORT_OPTIONS.some((o) => o.id === `${k}:${d}`)) return { key: k as SortKey, dir: d as SortDirW };
+    const old = localStorage.getItem(SORT_KEY) || '';
+    if (SORT_OPTIONS.some((o) => o.id === old)) return old;
   } catch {
     /* ignore */
   }
-  return DEFAULT_SORT;
+  return `${DEFAULT_SORT.key}:${DEFAULT_SORT.dir}`;
 }
 const ALL = 'all';
 const ALLSTOCKS = 'all-stocks';
@@ -174,14 +175,13 @@ export default function Watchlist() {
   useEffect(() => setMoveFilter(null), [active]);
   const [pickKey, setPickKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDirW }>(readSort);
-  useEffect(() => {
-    try {
-      localStorage.setItem(SORT_KEY, `${sort.key}:${sort.dir}`);
-    } catch {
-      /* ignore */
-    }
-  }, [sort]);
+  // Saved to the account. The older on-device choice is only the starting value until one is saved there.
+  const [sortId, saveSortId] = useSyncedSort('watchlist', readSort(), (v) => SORT_OPTIONS.some((o) => o.id === v));
+  const sort = useMemo(() => {
+    const [key, dir] = sortId.split(':');
+    return { key: key as SortKey, dir: dir as SortDirW };
+  }, [sortId]);
+  const setSort = (next: { key: SortKey; dir: SortDirW }) => saveSortId(`${next.key}:${next.dir}`);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [listMenu, setListMenu] = useState(false);
   const [noteKey, setNoteKey] = useState<string | null>(null);
@@ -384,7 +384,7 @@ export default function Watchlist() {
   }, [listRows, quotes]);
 
   // Header taps: High → Low, then Low → High, then back to your own order (A → Z / Z → A for the name).
-  const onSort = (key: SortKey) => setSort((s) => nextSort(s, key, DEFAULT_SORT, ['name']));
+  const onSort = (key: SortKey) => setSort(nextSort(sort, key, DEFAULT_SORT, ['name']));
   const thProps = (key: SortKey) => ({
     sortable: true,
     // "Biggest movers" is a % sort too, so the % header shows it as active.

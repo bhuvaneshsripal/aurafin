@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, NotebookPen } from 'lucide-react';
-import { Button, Card, DateInput, EmptyState, IconButton, SegmentedControl, StatCard, cn, inputClasses } from './ui';
+import { Button, Card, DateInput, EmptyState, SegmentedControl, StatCard, cn, inputClasses } from './ui';
 import StockNameLink from './StockNameLink';
 import LoadingDots from './LoadingDots';
 import { useQuotesStatus } from '../hooks/useQuotes';
@@ -112,7 +112,9 @@ export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: Act
           <EmptyState icon={<ArrowUpRight size={22} />} title={allSells.length === 0 ? 'No sells recorded yet' : 'No sells in this period'} description="Sales you record on a holding in Wealth appear here." />
         </Card>
       ) : (
-        days.map(([date, rows]) => (
+        // Note page: two columns of days on a laptop, so rows aren't stretched across the screen.
+        <div className={onNote ? 'grid grid-cols-1 items-start gap-3 lg:grid-cols-2' : 'space-y-3'}>
+        {days.map(([date, rows]) => (
           <Card key={date} padding="none" className="overflow-hidden">
             <div className="px-5 py-3 border-b border-line-soft bg-surface-muted/50 flex items-center justify-between">
               <p className="text-[13px] font-semibold text-ink">{date ? dayLabel(date) : 'No date'}</p>
@@ -162,9 +164,11 @@ export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: Act
                       </div>
                       {soldLookup(t.asset) && (
                         <div className="ml-auto shrink-0">
-                          {onNote && <IconButton label={`Add a note for ${t.asset.name}`} onClick={() => onNote(t)}>
-                            <NotebookPen size={15} />
-                          </IconButton>}
+                          {onNote && (
+                            <Button variant="soft" size="sm" aria-label={`Add a note for ${t.asset.name}`} leftIcon={<NotebookPen size={14} />} onClick={() => onNote(t)}>
+                              Add note
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -173,7 +177,8 @@ export default function SoldHistory({ onNote, swingOnly }: { onNote?: (sale: Act
               })}
             </ul>
           </Card>
-        ))
+        ))}
+        </div>
       )}
     </section>
   );
