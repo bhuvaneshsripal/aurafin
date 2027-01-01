@@ -267,10 +267,10 @@ html:has(.access-sandal) body { background: transparent; }
   transform: scaleX(0); transform-origin: left;
 }
 
-/* "Tap to expand" label, phones only. */
+/* Small expand icon in the corner, phones only, so the video stays clear. */
 .access-expand {
-  display: none; position: absolute; right: 8px; bottom: 10px; align-items: center; gap: 4px;
-  padding: 4px 9px; border-radius: 999px; background: rgb(0 0 0 / 0.72); color: #fff; font-size: 11px; font-weight: 600;
+  display: none; position: absolute; right: 6px; bottom: 8px; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 999px; background: rgb(0 0 0 / 0.45); color: #fff;
 }
 /* Full-screen video with its own Back and rotate buttons. On an upright phone the whole stage, buttons included,
    can turn a quarter, so tilting the phone gives a full landscape view. */

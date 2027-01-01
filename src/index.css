@@ -623,8 +623,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   box-shadow: 0 2px 8px rgb(17 60 38 / 0.22);
   transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
+@media (hover: hover) {
 .fab-button:hover {
   background: var(--color-brand-700);
+}
 }
 .fab-button:active {
   background: var(--color-brand-800);
@@ -641,8 +643,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   border-radius: 9999px !important;
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
+@media (hover: hover) {
 .mini-fab:hover {
   box-shadow: var(--shadow-md);
+}
 }
 
 /* Quiet outlined round icon button (close buttons, edit-photo). Was a heavy
@@ -658,15 +662,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .dark .icon-outline-green {
   color: var(--color-slate-300);
 }
+@media (hover: hover) {
 .icon-outline-green:hover {
   background: var(--color-brand-50);
   color: var(--color-brand-700);
   border-color: var(--color-brand-200);
 }
+}
+@media (hover: hover) {
 .dark .icon-outline-green:hover {
   background: var(--color-primary-soft);
   color: var(--color-primary-ink);
   border-color: var(--color-brand-700);
+}
 }
 
 /* Tap feedback: a whisper of scale, not a squish. */
@@ -1220,7 +1228,9 @@ input.global-search-input:focus,
     .tap-scale,
     [draggable="true"]
   ) {
-  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  /* transform/translate/rotate are listed so this rule doesn't cancel slide and
+     chevron-rotate transitions set on the same element. */
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale, transform, translate, rotate, filter;
   transition-duration: 160ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2266,4 +2276,18 @@ html[data-hide-bottom-nav] nav[aria-label="Primary"] {
 @media (min-width: 380px) and (max-width: 767px) {
   .tb-phone { gap: 0.5rem; }
   .tb-phone > button, .tb-phone > div > button { width: 2.75rem; height: 2.75rem; }
+}
+
+/* Touch screens: full-width rows and tappable cards don't shrink, so dim them
+   while pressed to confirm the tap landed. */
+@media (hover: none) and (pointer: coarse) {
+  :is(button.w-full, a[href].block, [role="button"], [role="menuitem"], summary):not(:disabled, [aria-disabled="true"], [draggable="true"]):active {
+    opacity: 0.7;
+    transition-duration: 40ms;
+  }
+}
+
+/* Reaching the end of a list inside a dialog or sheet shouldn't scroll the page behind it. */
+[role="dialog"] .overflow-y-auto {
+  overscroll-behavior-y: contain;
 }

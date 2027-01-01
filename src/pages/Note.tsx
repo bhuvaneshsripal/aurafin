@@ -193,7 +193,7 @@ export default function Note() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Note" description="Set the price you want to buy at. A stock that gets there is marked here." />
+      <PageHeader title="Note" />
 
       {/* The layout follows the width of this box (not the screen), so the sidebar never squeezes it:
         stacked on phones, two rows in between, one horizontal row on a laptop. */}

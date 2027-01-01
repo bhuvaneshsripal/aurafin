@@ -425,7 +425,21 @@ export default function StockQuote() {
           <div className="mt-6">
             <div className={cn('relative transition-opacity', historyState === 'loading' && history && 'opacity-50')}>
               {points.length > 1 ? (
-                <StockChart points={points} baseline={baseline} range={range} market={market} timezone={timezone} mode={mode} height={chartHeight} />
+                <StockChart
+                  points={points}
+                  baseline={baseline}
+                  range={range}
+                  market={market}
+                  timezone={timezone}
+                  mode={mode}
+                  height={chartHeight}
+                  title={name}
+                  price={price}
+                  change={change}
+                  changePct={changePct}
+                  onRangeChange={setRange}
+                  onModeChange={setMode}
+                />
               ) : (
                 <Skeleton className="w-full rounded-xl" style={{ height: chartHeight }} />
               )}

@@ -97,8 +97,10 @@ void dashboardImport();
 const wealthImport = () => import('./pages/Wealth');
 const Wealth = lazyWithRetry(wealthImport);
 const transactionsImport = () => import('./pages/Transactions');
-const InvestmentPnL = lazyWithRetry(() => import('./pages/InvestmentPnL'));
-const Essentials = lazyWithRetry(() => import('./pages/Essentials'));
+const investmentPnLImport = () => import('./pages/InvestmentPnL');
+const InvestmentPnL = lazyWithRetry(investmentPnLImport);
+const essentialsImport = () => import('./pages/Essentials');
+const Essentials = lazyWithRetry(essentialsImport);
 const Transactions = lazyWithRetry(transactionsImport);
 // Warm the other bottom-nav tabs once the browser is idle, so swiping to
 // them never waits on a network fetch (which showed as a blank flash).
@@ -112,14 +114,25 @@ if (typeof window !== 'undefined') {
   if (idle) idle.call(window, warm, { timeout: 3000 });
   else setTimeout(warm, 1500);
 }
+// A little later, warm the other frequently opened pages too. Skipped when the
+// user has Data Saver on.
+if (typeof window !== 'undefined' && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+  setTimeout(() => {
+    for (const load of [investmentPnLImport, essentialsImport, watchlistImport, settingsImport]) {
+      load().catch(() => {}); // offline: the page loads when it's opened
+    }
+  }, 6000);
+}
 const Import = lazyWithRetry(() => import('./pages/Import'));
 const ImportRealizedPnl = lazyWithRetry(() => import('./pages/ImportRealizedPnl'));
 const Valuation = lazyWithRetry(() => import('./pages/Valuation'));
 const StockQuote = lazyWithRetry(() => import('./pages/StockQuote'));
 const Calculators = lazyWithRetry(() => import('./pages/Calculators'));
-const Settings = lazyWithRetry(() => import('./pages/Settings'));
+const settingsImport = () => import('./pages/Settings');
+const Settings = lazyWithRetry(settingsImport);
 const Indices = lazyWithRetry(() => import('./pages/Indices'));
-const Watchlist = lazyWithRetry(() => import('./pages/Watchlist'));
+const watchlistImport = () => import('./pages/Watchlist');
+const Watchlist = lazyWithRetry(watchlistImport);
 const Note = lazyWithRetry(() => import('./pages/Note'));
 const AuraToday = lazyWithRetry(() => import('./pages/AuraToday'));
 const WhatsNew = lazyWithRetry(() => import('./pages/WhatsNew'));

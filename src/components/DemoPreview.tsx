@@ -60,7 +60,7 @@ export default function DemoPreview() {
           aria-label="Aurafin app preview with sample data"
         />
         <span className="access-expand" aria-hidden="true">
-          <Maximize2 size={12} /> Tap to expand
+          <Maximize2 size={12} />
         </span>
         <span ref={line} className="access-progress" aria-hidden="true" />
       </button>
